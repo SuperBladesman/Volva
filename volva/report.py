@@ -132,6 +132,8 @@ def text_report(res: AnalysisResult) -> str:
         for p in res.peaks:
             dd = f"{p.two_theta - p.two_theta_calc:+.3f}" if np.isfinite(p.two_theta_calc) else ""
             L.append(f"  {p.two_theta:8.3f} {p.status:<15} {p.phase:<8} {p.hkl:<24} {dd:>7}  {p.index_note}")
+    if res.stacking is not None:
+        L += stacking_lines(res)
     L.append("")
     L.append("METHOD NOTES")
     for r in res.methods.values():
@@ -320,7 +322,9 @@ def write_peaks_csv(res: AnalysisResult, path: str):
                     "G_sample_deg", "L_sample_deg", "beta_sample_rad", "beta_sample_err_rad",
                     "beta_L_sample_rad", "beta_G_sample_rad", "broadening_ratio", "resolution_limited",
                     "scherrer_size_nm", "scherrer_lower_bound_nm", "group_R2", "group_size", "flags"]
-                   + (["phase", "status", "two_theta_calc_deg", "components", "index_note"] if res.indexing else []))
+                   + (["phase", "status", "two_theta_calc_deg", "components", "index_note"] if res.indexing else [])
+                   + (["family", "fault_factor_F", "phi_deg"] if res.stacking else []))
+        fam = {round(r.two_theta, 6): r for r in res.stacking.lines} if res.stacking else {}
         for p in res.peaks:
             rl = p.resolution_limited
             D = K * lam / (p.beta_s * np.cos(p.theta)) if p.beta_s > 0 and not rl else None
@@ -336,7 +340,10 @@ def write_peaks_csv(res: AnalysisResult, path: str):
                         _f(p.fit.r2), p.fit.group_size, ";".join(p.flags + p.fit.flags)]
                        + ([p.phase, p.status, _f(p.two_theta_calc, "{:.4f}"),
                            "; ".join(f"{c['phase']} {c['hkl']} {c['two_theta']:.3f}" for c in p.components),
-                           p.index_note] if res.indexing else []))
+                           p.index_note] if res.indexing else [])
+                       + ([fam[round(p.two_theta, 6)].family, _f(fam[round(p.two_theta, 6)].F, "{:.4f}"),
+                           _f(fam[round(p.two_theta, 6)].phi_deg, "{:.2f}")] if round(p.two_theta, 6) in fam
+                          else ["", "", ""] if res.stacking else []))
 
 
 def write_summary_csv(res: AnalysisResult, path: str):
@@ -398,6 +405,8 @@ def session_dict(res: AnalysisResult) -> dict:
     }
     if res.indexing is not None:
         d["indexing"] = res.indexing.to_dict()
+        if res.stacking is not None:
+            d["stacking"] = res.stacking.to_dict()
         if res.guided:
             d["indexing"]["guided"] = [dict(hkl=a.hkl, two_theta_calc=round(a.two_theta_calc, 4), accepted=a.accepted,
                                             area_sigma=a.area_sigma, note=a.note) for a in res.guided]
@@ -426,6 +435,10 @@ def write_bundle(res: AnalysisResult, out_dir: str, base: str | None = None, fig
     with open(p, "w", encoding="utf-8") as f:
         json.dump(session_dict(res), f, indent=2, ensure_ascii=False)
     paths.append(p)
+    if res.stacking is not None:
+        p = os.path.join(out_dir, f"{base}_families.csv")
+        write_families_csv(res, p)
+        paths.append(p)
     p = os.path.join(out_dir, f"{base}_methods.txt")
     with open(p, "w", encoding="utf-8") as f:
         f.write(methods_text(res) + "\n")
@@ -434,16 +447,74 @@ def write_bundle(res: AnalysisResult, out_dir: str, base: str | None = None, fig
         from matplotlib.figure import Figure
         from . import plots
         meta = {"Software": f"Völva {__version__}", "Source": res.pattern.name}
-        for name, fn in [("pattern", lambda fg: plots.plot_pattern(fg, res)),
+        for name, fn in ([("pattern", lambda fg: plots.plot_pattern(fg, res)),
                          ("sizes", lambda fg: plots.plot_sizes(fg, res)),
                          ("comparison", lambda fg: plots.plot_comparison(fg, res)),
                          ("wh", lambda fg: plots.plot_linear(fg, res, "wh")),
                          ("voigt_wh", lambda fg: plots.plot_linear(fg, res, "voigt_wh")),
                          ("hw", lambda fg: plots.plot_linear(fg, res, "hw")),
-                         ("instrument", lambda fg: plots.plot_instrument(fg, res.profile, res))]:
+                         ("instrument", lambda fg: plots.plot_instrument(fg, res.profile, res))]
+                        + ([("faults", lambda fg: plots.plot_faults(fg, res))] if res.stacking is not None else [])):
             fig = Figure(figsize=(9, 5.5))
             fn(fig)
             p = os.path.join(out_dir, f"{base}_{name}.png")
             fig.savefig(p, dpi=dpi, facecolor="white", metadata=meta)
             paths.append(p)
     return paths
+
+
+# ------------------------------------------------------------------ stacking (4.2)
+def stacking_lines(res: AnalysisResult) -> list:
+    """The STACKING section of the text report: families, the family fit and each line."""
+    st = res.stacking
+    lab = st.size_label
+    L = ["", "STACKING AND REFLECTION FAMILIES",
+         f"  {st.phase}: {st.model} stacking, a = {10 * st.a_nm:.4f} Å, c = {10 * st.c_nm:.4f} Å, "
+         f"layer spacing d = {10 * st.layer_nm:.4f} Å"]
+    if st.fit_ok:
+        L.append(f"  Family fit (ellipsoid about c{', isotropic' if st.isotropic else ''}): "
+                 f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm; "
+                 + "; ".join(f"B_rod ({k}) {1000 * v:.2f} ± {1000 * st.B_rod_err[k]:.2f} × 10⁻³ nm⁻¹"
+                             for k, v in st.B_rod.items())
+                 + f"; χ² {st.chi2:.1f} for {st.dof} degrees of freedom")
+    else:
+        L.append(f"  No family fit: {st.fit_note}.")
+    for n in st.notes:
+        L.append(f"  {n}")
+    L.append(f"  {'family':<18} {'lines':<28} {'size / nm':>14} {'strain / %':>16}  method")
+    for f in st.families:
+        sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
+        e = f"{100 * f.strain:.3f} ± {100 * f.strain_err:.3f}" if np.isfinite(f.strain) else "—"
+        L.append(f"  {f.family:<18} {', '.join(f.lines):<28} {sz:>14} {e:>16}  {f.method}")
+    L.append(f"  {'2θ':>8} {'hkl':<9} {'family':<18} {'F':>6} {'φ/°':>6} {'β*L/nm⁻¹':>11} {'model':>8} "
+             f"{'excess':>9} {'±':>7}  fit")
+    for r in st.lines:
+        ex = f"{r.excess:+9.4f} {r.excess_err:7.4f}" if np.isfinite(r.excess) else f"{'':>9} {'':>7}"
+        md = f"{r.model_size:8.4f}" if np.isfinite(r.model_size) else f"{'':>8}"
+        L.append(f"  {r.two_theta:8.3f} {r.label:<9} {r.family:<18} {r.F:6.3f} {r.phi_deg:6.1f} {r.beta_L:11.4f} "
+                 f"{md} {ex}  {'yes' if r.in_fit else 'no'}{' (guided)' if r.guided else ''}")
+    return L
+
+
+def write_families_csv(res: AnalysisResult, path: str):
+    """One row per family: lines, size, strain and method; then one row per line."""
+    st = res.stacking
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        for h in _header_lines(res):
+            f.write(f"# {h}\n")
+        f.write(f"# Stacking model: {st.model}; phase {st.phase}; layer spacing {10 * st.layer_nm:.4f} Å\n")
+        w = csv.writer(f)
+        w.writerow(["family", "lines", "size_nm", "size_err_nm", "size_from", "strain", "strain_err", "method"])
+        for s in st.families:
+            w.writerow([s.family, " ".join(s.lines), _f(s.size_nm, "{:.2f}"), _f(s.size_err, "{:.2f}"), s.size_what,
+                        _f(s.strain, "{:.6f}"), _f(s.strain_err, "{:.6f}"), s.method])
+        w.writerow([])
+        w.writerow(["two_theta_deg", "hkl", "family", "fault_factor_F", "phi_deg", "dstar_per_nm", "used", "in_fit",
+                    "beta_L_per_nm", "beta_L_err_per_nm", "beta_G_per_nm", "beta_G_err_per_nm",
+                    "size_model_per_nm", "excess_L_per_nm", "excess_L_err_per_nm", "strain", "strain_err", "guided"])
+        for r in st.lines:
+            w.writerow([_f(r.two_theta), r.label, r.family, _f(r.F), _f(r.phi_deg, "{:.2f}"), _f(r.dstar, "{:.5f}"),
+                        r.used, r.in_fit, _f(r.beta_L, "{:.6f}"), _f(r.beta_L_err, "{:.6f}"),
+                        _f(r.beta_G, "{:.6f}"), _f(r.beta_G_err, "{:.6f}"), _f(r.model_size, "{:.6f}"),
+                        _f(r.excess, "{:.6f}"), _f(r.excess_err, "{:.6f}"), _f(r.strain, "{:.6f}"),
+                        _f(r.strain_err, "{:.6f}"), r.guided])

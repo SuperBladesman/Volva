@@ -1,0 +1,370 @@
+"""
+Stacking faults in layered structures (4.2): reflection families and the family fit.
+
+A phase has a stacking model when its space group is that of slab stacking along c:
+ABC stacking (R-3m, R3m: P3, O3) or two-layer stacking (P6_3/mmc, P6_3mc: P2, hcp, wurtzite).
+Indices are hexagonal, with c along the stacking direction; a rhombohedral cell is converted.
+
+Any fault that only shifts or turns whole layers sideways leaves every reflection with
+h - k = 3n sharp, and spreads the others along c* into rods of one breadth B_rod (to first
+order the same at every l). A powder line samples the rod radially, so its breadth gains
+F * B_rod, where F = |l| / (c d*) = cos(phi) and phi is the angle between d* and c*.
+
+Families
+- 00l: size along c (L_c), and strain along c.
+- hk0: in-plane size (L_ab). In R-3m every hk0 reflection has h - k = 3n.
+- control: h - k = 3n with l != 0 (113, 116, ...). They feel cross strain but not faults, so
+  they test the fit; they are not used in it unless no hk0 line is available.
+- affected: h - k != 3n with |l| >= FAULT_MIN_L (ABC); in two-layer stacking split by the parity
+  of l into "affected, l even" and "affected, l odd", which carry different fault slopes.
+- l = 1 (ABC only): 101, 021; reported, not fitted.
+
+The family fit models the Lorentzian part of every used single line as
+    beta*_L = K * sqrt((cos(phi) / L_c)^2 + (sin(phi) / L_ab)^2) + F * B_rod   (affected lines only)
+(an ellipsoid of revolution about c, the uniaxial size model GSAS-II also uses), with one B_rod
+per affected family. Uncertainties come from refitting the model to FAMILY_MC_DRAWS draws of
+every line's Monte Carlo breadths. The Gaussian parts give a strain for each family.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+
+from . import constants as C
+
+ABC, TWO_LAYER = "ABC", "two-layer"
+STACKING_BY_SG = {166: ABC, 160: ABC, 194: TWO_LAYER, 186: TWO_LAYER}
+LAYERS_PER_CELL = {ABC: 3, TWO_LAYER: 2}
+
+F00L, FHK0, FCONTROL, FAFFECTED, FL1 = "00l", "hk0", "control", "affected", "l = 1"
+FEVEN, FODD = "affected, l even", "affected, l odd"
+UNAFFECTED = (F00L, FHK0, FCONTROL)
+
+
+@dataclass
+class LineRecord:
+    """One single peak of the analysed phase, placed in its family."""
+    two_theta: float
+    hkl: Tuple[int, int, int]            # hexagonal indices, l > 0 where possible
+    label: str
+    family: str
+    F: float                             # |l| / (c d*) = cos(phi)
+    phi_deg: float
+    dstar: float                         # 1/nm
+    used: bool                           # used for size and strain (p.use)
+    in_fit: bool = False
+    beta_L: float = np.nan               # 1/nm, Lorentzian part
+    beta_L_err: float = np.nan
+    beta_G: float = np.nan               # 1/nm, Gaussian part
+    beta_G_err: float = np.nan
+    model_size: float = np.nan           # 1/nm, the size term of the fitted model at phi
+    excess: float = np.nan               # beta_L - model_size
+    excess_err: float = np.nan
+    strain: float = np.nan               # beta_G / (2 d*)
+    strain_err: float = np.nan
+    lclass: int = 0                      # ABC: l mod 3 of the l > 0 representative; two-layer: l mod 2
+    guided: bool = False
+
+
+@dataclass
+class FamilySummary:
+    family: str
+    lines: List[str]
+    size_nm: float = np.nan
+    size_err: float = np.nan
+    size_what: str = ""
+    strain: float = np.nan
+    strain_err: float = np.nan
+    method: str = ""
+
+
+@dataclass
+class StackingResult:
+    model: str                           # ABC or two-layer
+    phase: str
+    a_nm: float
+    c_nm: float
+    layer_nm: float                      # interlayer spacing d = c / layers per cell
+    size_label: str
+    K: float
+    lines: List[LineRecord] = field(default_factory=list)
+    families: List[FamilySummary] = field(default_factory=list)
+    fit_ok: bool = False
+    fit_note: str = ""
+    isotropic: bool = False              # L_c = L_ab was imposed
+    controls_in_fit: bool = False
+    L_c: float = np.nan
+    L_c_err: float = np.nan
+    L_ab: float = np.nan
+    L_ab_err: float = np.nan
+    B_rod: Dict[str, float] = field(default_factory=dict)       # per affected family, 1/nm
+    B_rod_err: Dict[str, float] = field(default_factory=dict)
+    B_rod_draws: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
+    chi2: float = np.nan
+    dof: int = 0
+    notes: List[str] = field(default_factory=list)
+    # filled in by the fault analysis (faults.py)
+    faults: Optional[object] = None
+
+    def lines_in(self, fam) -> List[LineRecord]:
+        return [r for r in self.lines if r.family == fam]
+
+    def to_dict(self) -> dict:
+        return dict(model=self.model, phase=self.phase, a_nm=self.a_nm, c_nm=self.c_nm, layer_nm=self.layer_nm,
+                    size_label=self.size_label, K=self.K, fit_ok=self.fit_ok, fit_note=self.fit_note,
+                    isotropic=self.isotropic, controls_in_fit=self.controls_in_fit,
+                    L_c_nm=self.L_c, L_c_err_nm=self.L_c_err, L_ab_nm=self.L_ab, L_ab_err_nm=self.L_ab_err,
+                    B_rod_per_nm={k: float(v) for k, v in self.B_rod.items()},
+                    B_rod_err_per_nm={k: float(v) for k, v in self.B_rod_err.items()},
+                    chi2=self.chi2, dof=self.dof, notes=list(self.notes),
+                    families=[f.__dict__ for f in self.families],
+                    lines=[{k: (list(v) if isinstance(v, tuple) else v) for k, v in r.__dict__.items()}
+                           for r in self.lines],
+                    faults=self.faults.to_dict() if self.faults is not None else None)
+
+
+# ------------------------------------------------------------------ geometry
+def stacking_kind(phase) -> Optional[str]:
+    try:
+        return STACKING_BY_SG.get(int(phase.spacegroup.number))
+    except Exception:
+        return None
+
+
+def _rhombohedral_axes(cell) -> bool:
+    a, b, c, al, be, ga = cell
+    return abs(a - b) < 1e-6 and abs(b - c) < 1e-6 and abs(al - 90) > 1e-3 and abs(al - be) < 1e-6
+
+
+def hexagonal_cell(cell) -> Tuple[float, float]:
+    """(a, c) in Å of the hexagonal cell, from a hexagonal or a rhombohedral (obverse) cell."""
+    a, b, c, al, be, ga = cell
+    if _rhombohedral_axes(cell):
+        ca = np.cos(np.radians(al))
+        a_h = a * np.sqrt(2 * (1 - ca))
+        c_h = a * np.sqrt(3 * (1 + 2 * ca))
+        return float(a_h), float(c_h)
+    return float(a), float(c)
+
+
+def hexagonal_hkl(hkl, cell) -> Tuple[int, int, int]:
+    h, k, l = hkl
+    if _rhombohedral_axes(cell):
+        return (h - k, k - l, h + k + l)
+    return (int(h), int(k), int(l))
+
+
+def _positive_l(hkl) -> Tuple[int, int, int]:
+    h, k, l = hkl
+    return (-h, -k, -l) if l < 0 else (h, k, l)
+
+
+def classify(hkl, kind: str) -> str:
+    h, k, l = hkl
+    if h == 0 and k == 0:
+        return F00L
+    if l == 0:
+        return FHK0
+    if (h - k) % 3 == 0:
+        return FCONTROL
+    if kind == ABC:
+        return FL1 if abs(l) < C.FAULT_MIN_L else FAFFECTED
+    return FEVEN if l % 2 == 0 else FODD
+
+
+def geometry(hkl, a_nm, c_nm) -> Tuple[float, float, float]:
+    """(d* in 1/nm, F = |l|/(c d*), phi in degrees) for hexagonal indices."""
+    h, k, l = hkl
+    dz = abs(l) / c_nm
+    dxy = np.sqrt(4.0 / 3.0 * (h * h + h * k + k * k)) / a_nm
+    ds = float(np.hypot(dxy, dz))
+    F = dz / ds if ds > 0 else 0.0
+    return ds, float(F), float(np.degrees(np.arctan2(dxy, dz)))
+
+
+def affected_families(kind) -> Tuple[str, ...]:
+    return (FAFFECTED,) if kind == ABC else (FEVEN, FODD)
+
+
+# ------------------------------------------------------------------ the fit
+def _model(params, rows, fams, K, iso):
+    u = params[0]
+    v = params[0] if iso else params[1]
+    off = 1 if iso else 2
+    out = []
+    for r in rows:
+        c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
+        m = K * np.hypot(c * u, s * v)
+        if r.family in fams:
+            m = m + r.F * params[off + fams.index(r.family)]
+        out.append(m)
+    return np.array(out)
+
+
+def _fit(y, sig, rows, fams, K, iso, x0=None):
+    from scipy.optimize import least_squares
+    n = (1 if iso else 2) + len(fams)
+    if x0 is None:
+        x0 = np.full(n, 0.0)
+        x0[: (1 if iso else 2)] = max(np.median(y), 1e-3) / max(K, 1e-9)
+        x0[(1 if iso else 2):] = 1e-3
+    res = least_squares(lambda p: (_model(p, rows, fams, K, iso) - y) / sig, x0,
+                        bounds=(np.zeros(n), np.full(n, np.inf)), method="trf")
+    return res.x, float(np.sum(res.fun ** 2))
+
+
+def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) -> None:
+    """Fit the ellipsoid size model and the fault term(s) to the used single lines (in place)."""
+    kind = st.model
+    fams_all = affected_families(kind)
+    used = [r for r in st.lines if r.used and r.family != FL1 and np.isfinite(r.beta_L)]
+    unaff = [r for r in used if r.family in (F00L, FHK0)]
+    ctrl = [r for r in used if r.family == FCONTROL]
+    aff = [r for r in used if r.family in fams_all]
+    if not any(r.family == FHK0 for r in unaff) and ctrl:
+        unaff = unaff + ctrl
+        st.controls_in_fit = True
+        st.notes.append("No hk0 line is available, so the control lines (h − k = 3n, l ≠ 0) are used in the fit "
+                        "and cannot test it.")
+    fit_rows = unaff + aff
+    fams = tuple(f for f in fams_all if any(r.family == f for r in aff))
+    if len(fit_rows) < 2:
+        st.fit_note = "fewer than two usable single lines"
+        return
+    st.isotropic = not any(r.phi_deg > 45.0 for r in unaff)
+    if st.isotropic:
+        st.notes.append("No unaffected line lies more than 45° from c*, so L_c and L_ab cannot be told apart: "
+                        "an isotropic size (L_c = L_ab) is imposed.")
+    npar = (1 if st.isotropic else 2) + len(fams)
+    if len(fit_rows) <= npar:
+        st.fit_note = f"{len(fit_rows)} usable single lines for {npar} parameters"
+        return
+    for r in fit_rows:
+        r.in_fit = True
+    y = np.array([r.beta_L for r in fit_rows])
+    sig = np.array([max(r.beta_L_err, 0.02 * abs(r.beta_L), 1e-4) for r in fit_rows])
+    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic)
+    st.chi2, st.dof = chi2, len(fit_rows) - npar
+    # Monte Carlo: refit to draws of every line's breadth
+    draws = []
+    for r in fit_rows:
+        d = peaks_by_label[r.label].mc.get("beta_Ls")
+        pk = peaks_by_label[r.label]
+        conv = np.cos(pk.theta) / pk_lambda(pk)
+        draws.append(np.asarray(d)[:n_draws] * conv if d is not None and len(d) else np.full(n_draws, r.beta_L))
+    nd = min(len(d) for d in draws)
+    P = np.empty((nd, npar))
+    for j in range(nd):
+        yj = np.array([d[j] for d in draws])
+        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy())
+    with np.errstate(divide="ignore"):
+        Lc = 1.0 / P[:, 0]
+        Lab = 1.0 / (P[:, 0] if st.isotropic else P[:, 1])
+    st.L_c = float(1.0 / p[0]) if p[0] > 0 else np.inf
+    st.L_ab = float(1.0 / (p[0] if st.isotropic else p[1])) if (p[0] if st.isotropic else p[1]) > 0 else np.inf
+    st.L_c_err = _robust_sd(Lc)
+    st.L_ab_err = _robust_sd(Lab)
+    off = 1 if st.isotropic else 2
+    for i, f in enumerate(fams):
+        st.B_rod[f] = float(p[off + i])
+        st.B_rod_draws[f] = P[:, off + i]
+        st.B_rod_err[f] = float(np.std(P[:, off + i]))
+    st.fit_ok = True
+    # model size term and excess for every line, fitted or not
+    for r in st.lines:
+        if not np.isfinite(r.beta_L):
+            continue
+        c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
+        r.model_size = float(st.K * np.hypot(c * p[0], s * (p[0] if st.isotropic else p[1])))
+        r.excess = r.beta_L - r.model_size
+        size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1]))
+        r.excess_err = float(np.hypot(r.beta_L_err, np.std(size_draws)))
+
+
+def _robust_sd(x) -> float:
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if len(x) < 3:
+        return np.nan
+    q16, q84 = np.percentile(x, [16, 84])
+    return float((q84 - q16) / 2)
+
+
+def pk_lambda(pk) -> float:
+    """Kα1 wavelength in nm, from the peak's d and theta."""
+    return float(2 * pk.d_nm * np.sin(pk.theta))
+
+
+def _family_summaries(st: StackingResult, peaks_by_label, lam, K) -> None:
+    from .methods import williamson_hall
+    fams = [F00L, FHK0, FCONTROL] + list(affected_families(st.model)) + ([FL1] if st.model == ABC else [])
+    for f in fams:
+        rows = [r for r in st.lines_in(f) if r.used]
+        if not rows:
+            continue
+        s = FamilySummary(family=f, lines=[r.label for r in rows])
+        if f == F00L and np.isfinite(st.L_c):
+            s.size_nm, s.size_err, s.size_what = st.L_c, st.L_c_err, "L_c (family fit)"
+        elif f == FHK0 and np.isfinite(st.L_ab):
+            s.size_nm, s.size_err, s.size_what = st.L_ab, st.L_ab_err, "L_ab (family fit)"
+        ok = [r for r in rows if np.isfinite(r.strain)]
+        if ok:
+            w = np.array([1.0 / max(r.strain_err, 1e-6) ** 2 for r in ok])
+            e = np.array([r.strain for r in ok])
+            s.strain = float(np.sum(w * e) / np.sum(w))
+            s.strain_err = float(1.0 / np.sqrt(np.sum(w)))
+        if len(rows) >= C.MIN_PEAKS_LINEAR:
+            wh = williamson_hall([peaks_by_label[r.label] for r in rows], lam, K)
+            if wh.size_nm and np.isfinite(wh.size_nm):
+                s.method = f"Williamson–Hall within the family: {wh.size_text()}, strain {wh.strain_text()}"
+        if not s.method:
+            s.method = (f"per line ({len(rows)} line{'s' if len(rows) > 1 else ''}; a Williamson–Hall fit needs "
+                        f"{C.MIN_PEAKS_LINEAR})")
+        st.families.append(s)
+
+
+def analyse(res) -> Optional[StackingResult]:
+    """Families and the family fit for the analysed phase, if it has a stacking model."""
+    ix = res.indexing
+    if ix is None or not ix.phases:
+        return None
+    setting = getattr(res.settings, "stacking", "auto")
+    if setting == "none":
+        return None
+    phase = ix.phases[0]
+    kind = stacking_kind(phase) if setting == "auto" else {"abc": ABC, "two-layer": TWO_LAYER}.get(setting)
+    if kind is None:
+        return None
+    a_A, c_A = hexagonal_cell(phase.cell)
+    a_nm, c_nm = a_A / 10.0, c_A / 10.0
+    lam = res.wavelength["ka1"]
+    K = res.settings.K
+    st = StackingResult(model=kind, phase=phase.name, a_nm=a_nm, c_nm=c_nm,
+                        layer_nm=c_nm / LAYERS_PER_CELL[kind], size_label=res.settings.size_label, K=K)
+    lines = {(L.phase, L.label): L for L in ix.lines}
+    by_label = {}
+    for p in res.peaks:
+        if p.status != "single" or p.phase != phase.name:
+            continue
+        L = lines.get((p.phase, p.hkl))
+        if L is None:
+            continue
+        hkl = _positive_l(hexagonal_hkl(L.hkls[0], phase.cell))
+        ds, F, phi = geometry(hkl, a_nm, c_nm)
+        conv = np.cos(p.theta) / lam
+        r = LineRecord(two_theta=p.two_theta, hkl=hkl, label=p.hkl, family=classify(hkl, kind), F=F, phi_deg=phi,
+                       dstar=ds, used=bool(p.use), beta_L=p.beta_Ls * conv, beta_L_err=p.beta_Ls_err * conv,
+                       beta_G=p.beta_Gs * conv, beta_G_err=p.beta_Gs_err * conv,
+                       guided="guided" in p.fit.flags)
+        r.lclass = (hkl[2] % 3) if kind == ABC else (hkl[2] % 2)
+        r.strain = r.beta_G / (2 * ds)
+        r.strain_err = r.beta_G_err / (2 * ds)
+        st.lines.append(r)
+        by_label[p.hkl] = p
+    st.lines.sort(key=lambda r: r.two_theta)
+    n_draws = min(C.FAMILY_MC_DRAWS, int(res.settings.mc_samples))
+    family_fit(st, by_label, n_draws, seed=res.settings.seed)
+    _family_summaries(st, by_label, lam, K)
+    return st

@@ -177,6 +177,22 @@ Given one or more phases, each as a CIF or as a cell and space group, Völva lis
 
 Composite and ambiguous peaks keep every component in the report, the peaks CSV and the session file; they are never given one hkl label. Any line of any phase given counts, whatever its intensity, so leave out a phase that is not in the sample. Phases that share a name are renamed. The methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason. A phase that cannot be read stops the analysis with the reason, rather than running it unindexed. Without phases or excluded ranges, Völva behaves exactly as 4.1.3: a regression test checks the session record, both CSVs, the methods text and the report of the shipped examples against what 4.1.3 wrote.
 
+### Reflection families in layered structures
+
+When the first phase has a stacking model, Völva sorts its single reflections into families and fits them together. The model comes from the space group: ABC stacking for R-3m and R3m (P3, O3) and two-layer stacking for P6₃/mmc and P6₃mc (P2, hcp, wurtzite); `--stacking` (or `AnalysisSettings(stacking=…)`) sets it by hand or turns it off. Indices are hexagonal, with c along the stacking direction; a rhombohedral cell is converted.
+
+Any fault that only shifts or turns whole layers sideways leaves every reflection with h − k = 3n sharp, and spreads the others along c* into rods of one breadth, B_rod, to first order the same at every l. A powder line samples the rod radially, so its breadth gains F × B_rod, where F = |l|/(c d*) = cos φ and φ is the angle between d* and c*. The families are:
+
+| Family | Members (P3, Cu, to 100°) | Faults | Used for |
+|---|---|---|---|
+| 00l | 003, 006, 009 | no | size along c, L_c |
+| hk0 | 110 | no | in-plane size, L_ab |
+| control (h − k = 3n, l ≠ 0) | 116; 113 and 119 when resolved | no | a test of the fit: they feel cross strain but not faults |
+| affected (h − k ≠ 3n) | 012, 104, 015, 107, 018, 202, 024, 205 … | yes | the rod breadth B_rod; in two-layer stacking split by the parity of l |
+| l = 1 (ABC only) | 101, 021 | yes, distorted | reported, not fitted |
+
+The Lorentzian parts of the used lines are fitted together as β*_L = K √((cos φ / L_c)² + (sin φ / L_ab)²) + F B_rod, the second term on affected lines only: an ellipsoid of revolution about c, the uniaxial size model GSAS-II also uses, plus one fault term per affected family. Control lines are left out of the fit so that they can test it, unless no hk0 line is available. When no unaffected line lies more than 45° from c*, L_c and L_ab cannot be told apart and an isotropic size is imposed. Uncertainties come from refitting the model to Monte Carlo draws of every line's breadths. The Gaussian parts give a strain for each family; a Williamson–Hall fit is made within a family only when it has at least three lines. The report, a `_families.csv` file, the peaks CSV (family, F and φ), the session file and a fault plot (excess Lorentzian breadth against F; faulting puts the affected lines on a line through the origin) record it all.
+
 CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). When a file lists symmetry operators, they decide the group, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not; a symbol naming a different group is reported. A cell given with a symbol uses the angles to choose rhombohedral or hexagonal axes.
 
 ## Outputs
@@ -229,6 +245,8 @@ Every default in `volva/constants.py` is marked there as sourced, with its refer
 | `GUIDED_AREA_SIGMA` | 3σ | A line fitted at its calculated position is accepted at this area significance (5σ for detected peaks) | Unsourced: the usual detection convention; the lower bar is allowed because the cell fixes the position |
 | `GUIDED_MIN_INTENSITY` | 0.5 % | Lines weaker than this, relative to the phase's strongest calculated line, are not tried | Unsourced: judgement, to avoid fitting hundreds of weak lines on background |
 | `GUIDED_CENTRE_FWHM` | 0.25 | A guided fit holds its centre within 0.25 × the expected FWHM of the calculated position | Unsourced: judgement, the same as `INDEX_TOL_FWHM` |
+| `MIN_FAULT_UNAFFECTED`, `MIN_FAULT_AFFECTED` | 2, 2 | Fewest unaffected and affected single lines for a fault assessment | Unsourced: the fewest that leave one degree of freedom for the three-parameter fit |
+| `FAULT_MIN_L` | 2 | In ABC stacking, affected lines with l = 1 are reported but not fitted | Provisional: the forward-model check in the 4.2 design, to be replaced by the validation |
 | `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre, and nearer it than any other fitted peak, are its components: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
 | `MIN_DISPLACEMENT_LINES` | 3 | Fewest peaks for the specimen-displacement correction | Unsourced |
 | `DISPLACEMENT_SEARCH_DEG` | 0.2° | For that fit, a peak is paired with a line only if it is the only line within 0.2° (or the composite window, if wider) | Unsourced: the low-angle shift of a specimen about 0.4 mm off a 240 mm focusing circle |
@@ -238,13 +256,14 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 98 tests, in under a minute on a laptop:
+`python -m pytest` runs 106 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
 - **Method algebra:** exact recovery from noise-free breadths; SSP ≡ Halder–Wagner.
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
 - **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
+- **Families:** classification for ABC and two-layer stacking; F and φ; rhombohedral cells converted; a synthetic P3 pattern built on the family model (L_c = 20 nm, L_ab = 40 nm) gives back the sizes, with B_rod within 2σ of zero when unfaulted and within 15 % of 0.02 nm⁻¹ when faulted; the report, families CSV, peaks columns and fault plot.
 - **Guided fitting:** a CeO₂ line too weak for detection is found at its calculated position and used; a line left out of the pattern is reported as not detected; lines within one FWHM of another line are not tried; the methods text and session file record each attempt.
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
 - **Release:** every copy of the version string agrees.
