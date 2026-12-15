@@ -97,6 +97,13 @@ volva-cli calibrate LaB6_scan.xy -o my_instrument_Cu.json --note "Cu, 1/4° dive
 volva-cli analyse data/*.xy --profile my_instrument_Cu.json -o results
 ```
 
+To index the peaks against the phases present, give a CIF for each (the first is the phase analysed), or a cell and space group, and any 2θ ranges to leave out:
+
+```bash
+volva-cli analyse sample.xy --profile my_instrument_Cu.json --cif P3.cif --cif NiO.cif --exclude 25-26 -o results
+volva-cli analyse sample.xy --profile my_instrument_Cu.json --cell "5.411 5.411 5.411 90 90 90" --space-group Fm-3m
+```
+
 `volva-cli calibrate --help` and `volva-cli analyse --help` list the options. Radiation, Kα₂, size convention, background width, detection threshold and minimum R² can be set there; the resolution limit only in the application and from Python, for now.
 
 ### From Python
@@ -148,18 +155,34 @@ To update, rebuild, then reinstall or replace the folder. Instrument profiles (`
 
 1. **Instrument profile (once per instrument configuration).** Measure NIST SRM 660c LaB₆ with exactly the optics, slits and scan programme used for samples. Use **Calibrate…**, check the **Instrument** tab and save the profile (`.json`). Völva reloads the last profile at start-up. Recalibrate after any change to the optics, or at the lab's agreed interval.
 2. **Open** the sample pattern: `.xy`, `.xye`, `.txt`, `.dat`, `.csv`, `.asc` or `.xrdml`. For XRDML files, the wavelength recorded by the instrument is used.
-3. **Analyse.** Völva fits the background, detects peaks, fits every peak as a pseudo-Voigt Kα₁ + Kα₂ doublet (overlapping peaks together), removes the instrument profile and runs all six methods.
+3. **Analyse.** Völva fits the background, detects peaks, fits every peak as a pseudo-Voigt Kα₁ + Kα₂ doublet (overlapping peaks together), removes the instrument profile and runs all six methods. Given phases (for now from the command line or Python, `AnalysisSettings(phases=…)`), it first indexes the peaks: see [Indexing](#indexing).
 4. **Check the fits.** Use the *Pattern*, *Peak* (◀ ▶, or Alt+← and Alt+→; moving through the peak table moves it too) and *Gallery* tabs. Untick doubtful peaks in the table, and type hkl labels if known; the results update straight away.
 5. **Read the *Result* tab.** It gives a short verdict (a resolved size, size and strain, a lower bound only, anisotropic, or not reported), the headline value, what the methods say together, and the full method table. Each tab's tooltip says what it shows and, for the method tabs, what the method assumes.
 6. **Edit ▸ Copy methods text** (Ctrl+Shift+C) copies a Methods paragraph describing the analysis as run, with the version, DOI and citation; the *Result* tab shows it too.
 7. **File ▸ Export results** writes a report, CSV tables, figures, the methods text and a session file (see [Outputs](#outputs)).
+
+## Indexing
+
+Given one or more phases, each as a CIF or as a cell and space group, Völva lists the allowed reflections of each in the scan range, with calculated powder intensities (|F|² over the whole cell × multiplicity × Lorentz–polarisation) when a CIF has atoms. It fits one specimen-displacement correction, Δ2θ = p cos θ, from the peaks that have only one line within reach (at least three; outliers are refitted without), and assigns each fitted peak:
+
+| Status | Meaning | Used |
+|---|---|---|
+| single | one reflection (or reflections at the same d) of one phase, within the tolerance | yes, if of the first phase |
+| composite | two or more reflections of one phase within the observed FWHM, which one fitted peak cannot separate | no |
+| ambiguous | reflections of more than one phase within the observed FWHM | no |
+| unindexed | no reflection within the tolerance; another phase may be present | no |
+| excluded range | inside a 2θ range given with `--exclude` | no |
+
+Composite and ambiguous peaks keep every component in the report, the peaks CSV and the session file; they are never given one hkl label. Any line of any phase given counts, whatever its intensity, so leave out a phase that is not in the sample. Phases that share a name are renamed. The methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason. A phase that cannot be read stops the analysis with the reason, rather than running it unindexed. Without phases or excluded ranges, Völva behaves exactly as 4.1.3: a regression test checks the session record, both CSVs, the methods text and the report of the shipped examples against what 4.1.3 wrote.
+
+CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). When a file lists symmetry operators, they decide the group, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not; a symbol naming a different group is reported. A cell given with a symbol uses the angles to choose rhombohedral or hexagonal axes.
 
 ## Outputs
 
 | File | Contents |
 |---|---|
 | `<name>_report.txt` | headline, findings, method table, per-reflection table, method notes, instrument profile, full log |
-| `<name>_peaks.csv` | per reflection: position, FWHM, η, G/L (observed, instrument, sample), breadths, ratio, Scherrer size or bound, flags |
+| `<name>_peaks.csv` | per reflection: position, FWHM, η, G/L (observed, instrument, sample), breadths, ratio, Scherrer size or bound, flags; when indexed, also phase, status, calculated position and components |
 | `<name>_summary.csv` | per method: size ± error or bound, strain ± error or limit, R², n, warnings |
 | `<name>_session.json` | complete record: software and library versions, SHA-256 of sample and standard files, all settings, profile parameters, results, log |
 | `<name>_methods.txt` | a Methods paragraph describing the analysis as run, with the version, DOI and citation |
@@ -199,17 +222,24 @@ Every default in `volva/constants.py` is marked there as sourced, with its refer
 | `BG_MIN_HALF_WIDTH`, `BG_MAX_HALF_WIDTH`, `BG_WIDTH_FACTOR` | 0.8°, 6.0°, 2.5 | SNIP half-width: 2.5 × the 75th-percentile FWHM, within 0.8–6.0° | SNIP is sourced (Ryan *et al.* 1988); the limits and factor are unsourced (4.1.0) |
 | `INST_REL_UNC_FLOOR` | 0.03 | 3 % of the instrument G and L widths, added in quadrature to the calibration uncertainty | Unsourced |
 | `ETA_BOUND_UNC` | 0.15 | Uncertainty given to a standard peak's η at 0 or 1, so it is down-weighted in the η trend | Unsourced (4.1.1) |
+| `INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM` | 3σ, 0.25 × FWHM | A peak is assigned to a reflection within 3 s.u. of its fitted centre or 0.25 × its FWHM, whichever is larger | Unsourced: 3σ is a statistical convention; 0.25 × FWHM is judgement |
+| `INDEX_TOL_MAX_FWHM` | 0.5 | The assignment tolerance never exceeds half the FWHM, however large the centre's s.u. | Unsourced |
+| `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre, and nearer it than any other fitted peak, are its components: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
+| `MIN_DISPLACEMENT_LINES` | 3 | Fewest peaks for the specimen-displacement correction | Unsourced |
+| `DISPLACEMENT_SEARCH_DEG` | 0.2° | For that fit, a peak is paired with a line only if it is the only line within 0.2° (or the composite window, if wider) | Unsourced: the low-angle shift of a specimen about 0.4 mm off a 240 mm focusing circle |
+| `DISPLACEMENT_OUTLIER_SIGMA` | 3 | Lines further than 3 × the robust scatter from the first fit are left out of the refit | Unsourced: statistical convention |
 
 The reference values in the same file are sourced: X-ray wavelengths from *International Tables for Crystallography* Vol. C, Table 4.2.2.1 (the Kα₂/Kα₁ intensity ratio of 0.5 is the usual approximation, not a value from the table); L_vol with K = 1 from Stokes and Wilson (1942) and the sphere conversion from Langford and Wilson (1978); the LaB₆ lattice parameter from the SRM 660c certificate. The silicon lattice parameter is nominal; it is used only for the position check.
 
 ## Tests
 
-`python -m pytest` runs 52 tests, in under a minute on a laptop:
+`python -m pytest` runs 92 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
 - **Method algebra:** exact recovery from noise-free breadths; SSP ≡ Halder–Wagner.
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
+- **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
 - **Release:** every copy of the version string agrees.
 

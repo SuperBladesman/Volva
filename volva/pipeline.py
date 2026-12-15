@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import datetime as _dt
 from dataclasses import asdict, dataclass, field
-from typing import Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional
 
 import numpy as np
 
@@ -19,6 +19,9 @@ from .instrument import InstrumentProfile
 from .io import Pattern
 from .methods import MethodResult, run_methods
 from .peaks import Candidate, PeakFit, detect_peaks, fit_all
+
+if TYPE_CHECKING:  # indexing imports gemmi, so it is loaded only when a phase is given
+    from .indexing import IndexResult  # noqa: F401
 
 
 @dataclass
@@ -39,6 +42,10 @@ class AnalysisSettings:
     two_theta_max: Optional[float] = None
     mc_samples: int = C.DEFAULT_MC_SAMPLES
     seed: int = C.DEFAULT_SEED
+    # Indexing (4.2). Each phase is {"cif": path} or {"cell": [a, b, c, alpha, beta, gamma],
+    # "space_group": symbol}, optionally with "name"; the first is the phase analysed.
+    phases: List[dict] = field(default_factory=list)
+    excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
 
     @property
     def K(self) -> float:
@@ -90,6 +97,7 @@ class AnalysisResult:
     warnings: List[str] = field(default_factory=list)
     critical: List[str] = field(default_factory=list)
     systematic: dict = field(default_factory=dict)
+    indexing: Optional["IndexResult"] = None
     timestamp: str = ""
     version: str = __version__
 
@@ -196,10 +204,50 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
         res.warnings.append(
             f"{len(out)} peak(s) lie outside the calibrated range {lo:.0f}–{hi:.0f}° "
             f"({', '.join(f'{p.two_theta:.1f}°' for p in out)}); the instrument profile is extrapolated there.")
+    if settings.phases or settings.excluded_ranges:
+        if progress:
+            progress("Indexing")
+        _index(res)
     if progress:
         progress("Size/strain methods")
     _run(res)
     return res
+
+
+def _index(res: AnalysisResult):
+    """Assign reflections and phases to the corrected peaks (4.2), and set which are used.
+
+    A phase that cannot be read raises CifError: indexing was asked for, so carrying on without it
+    would describe an analysis that was not the one requested."""
+    from .indexing import AMBIGUOUS, COMPOSITE, SINGLE, Assignment, IndexResult, exclusion, index_peaks
+    s, log = res.settings, res.log
+    excluded = [tuple(r) for r in s.excluded_ranges]
+    if s.phases:
+        from .cif import phase_from_spec
+        phases = [phase_from_spec(spec) for spec in s.phases]
+        tt = res.two_theta
+        pk = [(p.two_theta, p.fit.center_err, p.fit.fwhm) for p in res.peaks]
+        ix = index_peaks(pk, phases, res.wavelength["ka1"], (float(tt.min()), float(tt.max())), excluded)
+    else:
+        ix = IndexResult(phases=[], lines=[], assignments=[exclusion(p.two_theta, excluded) or Assignment(status="")
+                                                           for p in res.peaks])
+    res.indexing = ix
+    for p, a in zip(res.peaks, ix.assignments):
+        if not a.status:                    # exclusions only, and this peak is outside them
+            continue
+        p.status, p.phase, p.index_note = a.status, a.phase, a.note
+        p.components, p.two_theta_calc = a.components, a.two_theta_calc
+        p.hkl = a.label if a.status in (SINGLE, COMPOSITE, AMBIGUOUS) else ""
+        p.use = a.status == SINGLE and a.phase == ix.primary if ix.phases else False
+    if ix.phases:
+        names = ", ".join(f"{ph.name} ({ph.source}, {ph.space_group})" for ph in ix.phases)
+        log.append(f"Indexing against {names}: " + ", ".join(f"{n} {k}" for k, n in ix.counts().items()))
+    n_ex = sum(1 for p in res.peaks if p.status == "excluded range")
+    if excluded:
+        log.append(f"Excluded ranges {', '.join(f'{min(a, b):g}–{max(a, b):g}°' for a, b in excluded)}: "
+                   f"{n_ex} peak(s) left out")
+    for n in ix.notes:
+        log.append(f"  {n}")
 
 
 def _run(res: AnalysisResult):
@@ -209,6 +257,8 @@ def _run(res: AnalysisResult):
     res.interpretation = interpret(res.methods, res.peaks, res.profile is not None, s.size_label,
                                    setup_critical=res.critical)
     it = res.interpretation
+    if res.indexing is not None:
+        _indexing_findings(res)
     r = res.methods.get(it.headline_key) if it.headline_key else None
     if r is not None and "size_sys" in r.extra and np.isfinite(it.headline_size):
         it.headline_size_sys = r.extra["size_sys"]
@@ -216,6 +266,32 @@ def _run(res: AnalysisResult):
         if it.strain_state == "resolved" and "strain_sys" in r.extra:
             extra += f", ± {100 * r.extra['strain_sys']:.2g} % strain"
         it.headline += extra + "."
+
+
+def _indexing_findings(res: AnalysisResult):
+    ix, it = res.indexing, res.interpretation
+    ex = [p for p in res.peaks if p.status == "excluded range"]
+    if ix.phases:
+        c = ix.counts()
+        n_prim = sum(1 for p in res.peaks if p.status == "single" and p.phase == ix.primary)
+        used = sum(1 for p in res.peaks if p.use)
+        it.add("info", "Indexing",
+               f"{len(res.peaks)} fitted peaks against {len(ix.phases)} phase(s): "
+               + ", ".join(f"{n} {k}" for k, n in c.items())
+               + f". {n_prim} are single reflections of {ix.primary}; {used} are used.")
+    if ex:
+        it.add("info", "Excluded ranges", "Not used, as asked: " + ", ".join(f"{p.two_theta:.2f}°" for p in ex) + ".")
+    comp = [p for p in res.peaks if p.status in ("composite", "ambiguous")]
+    if comp:
+        it.add("info", "Overlaps",
+               "Not used, because one fitted peak holds more than one reflection: "
+               + "; ".join(f"{p.two_theta:.2f}° ({p.hkl})" for p in comp) + ".")
+    un = [p for p in res.peaks if p.status == "unindexed"]
+    if un:
+        it.add("warning", "Unindexed peaks",
+               f"{len(un)} peak(s) match no reflection of the phases given: "
+               + ", ".join(f"{p.two_theta:.2f}°" for p in un)
+               + ". Another phase may be present, or a cell may be wrong.")
 
 
 def _systematic(res: AnalysisResult):

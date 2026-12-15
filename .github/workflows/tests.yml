@@ -32,7 +32,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[test]"
-          python -c "import volva, numpy, scipy, lmfit, PySide6; print('volva', volva.__version__, '| numpy', numpy.__version__, '| scipy', scipy.__version__, '| lmfit', lmfit.__version__, '| PySide6', PySide6.__version__)"
+          python -c "import volva, numpy, scipy, lmfit, PySide6, gemmi; print('volva', volva.__version__, '| numpy', numpy.__version__, '| scipy', scipy.__version__, '| lmfit', lmfit.__version__, '| PySide6', PySide6.__version__, '| gemmi', gemmi.__version__)"
       - name: Test suite
         run: python -m pytest -q
       - name: Desktop application, offscreen
