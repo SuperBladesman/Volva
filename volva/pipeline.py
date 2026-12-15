@@ -46,6 +46,7 @@ class AnalysisSettings:
     # "space_group": symbol}, optionally with "name"; the first is the phase analysed.
     phases: List[dict] = field(default_factory=list)
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
+    guided: bool = True                # with a phase: fit missed lines at their calculated positions
 
     @property
     def K(self) -> float:
@@ -98,6 +99,7 @@ class AnalysisResult:
     critical: List[str] = field(default_factory=list)
     systematic: dict = field(default_factory=dict)
     indexing: Optional["IndexResult"] = None
+    guided: list = field(default_factory=list)      # GuidedAttempt records (4.2)
     timestamp: str = ""
     version: str = __version__
 
@@ -208,6 +210,10 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
         if progress:
             progress("Indexing")
         _index(res)
+        if settings.phases and settings.guided:
+            if progress:
+                progress("Guided fitting")
+            _guided(res, ysub, sig_local, min_fwhm)
     if progress:
         progress("Size/strain methods")
     _run(res)
@@ -250,6 +256,24 @@ def _index(res: AnalysisResult):
         log.append(f"  {n}")
 
 
+def _guided(res: AnalysisResult, ysub, noise, min_fwhm):
+    """Fit the missed lines of the analysed phase at their calculated positions, then index again."""
+    from .guided import guided_fits
+    s = res.settings
+    res.log.append("Guided fitting of lines that detection missed:")
+    fits, res.guided = guided_fits(res.two_theta, ysub, noise, res.indexing, res.peaks, res.wavelength, s,
+                                   res.profile, min_fwhm, res.log)
+    if not res.guided:
+        res.log.append("  none to try")
+    if not fits:
+        return
+    new = correct_peaks(fits, res.wavelength, res.profile, resolution_ratio=s.resolution_ratio,
+                        n_mc=s.mc_samples, seed=s.seed + 1)
+    res.fits = sorted(res.fits + fits, key=lambda f: f.center)
+    res.peaks = sorted(res.peaks + new, key=lambda p: p.two_theta)
+    _index(res)
+
+
 def _run(res: AnalysisResult):
     s = res.settings
     res.methods = run_methods(res.peaks, res.wavelength["ka1"], s.K)
@@ -286,6 +310,16 @@ def _indexing_findings(res: AnalysisResult):
         it.add("info", "Overlaps",
                "Not used, because one fitted peak holds more than one reflection: "
                + "; ".join(f"{p.two_theta:.2f}° ({p.hkl})" for p in comp) + ".")
+    tried = [a for a in res.guided if not a.note.startswith("not tried")]
+    if tried:
+        got = [f"{a.hkl} ({a.area_sigma:.1f}σ)" for a in tried if a.accepted]
+        miss = [a.hkl for a in tried if not a.accepted]
+        it.add("info", "Guided fitting",
+               f"{len(tried)} {ix.primary} line(s) missed by detection were fitted at their calculated positions: "
+               + (", ".join(got) + " accepted" if got else "none accepted")
+               + (f"; not detected: {', '.join(miss)}." if miss else ".")
+               + f" Guided lines are accepted at {C.GUIDED_AREA_SIGMA:g}σ on the area, because the cell fixes "
+                 "their position.")
     un = [p for p in res.peaks if p.status == "unindexed"]
     if un:
         it.add("warning", "Unindexed peaks",

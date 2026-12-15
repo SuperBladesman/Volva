@@ -299,7 +299,8 @@ def _covariance(res, m):
 
 def fit_group(two_theta, y_sub, group: List[Candidate], wl, doublet=True,
               reach=3.0, min_half_window=0.3, group_id=0, noise=1.0,
-              min_r2=C.DEFAULT_MIN_R2, asymmetry=True, min_fwhm=None, log=None) -> List[PeakFit]:
+              min_r2=C.DEFAULT_MIN_R2, asymmetry=True, min_fwhm=None, log=None,
+              min_area_sigma=C.MIN_AREA_SIGNIFICANCE_ACCEPT, centre_halfwidth=None) -> List[PeakFit]:
     """
     Fit a group of overlapping peaks. Candidates that turn out to be spurious
     (amplitude not significant, or narrower than ``min_fwhm``) are removed and
@@ -320,7 +321,7 @@ def fit_group(two_theta, y_sub, group: List[Candidate], wl, doublet=True,
     group = list(group)
     while True:
         fits, spurious = _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetry,
-                                   min_fwhm)
+                                   min_fwhm, min_area_sigma, centre_halfwidth)
         if not spurious or len(group) == 1:
             break
         # drop the least significant spurious candidate and refit the rest
@@ -335,7 +336,10 @@ def fit_group(two_theta, y_sub, group: List[Candidate], wl, doublet=True,
     return fits + dropped
 
 
-def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetry, min_fwhm):
+def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetry, min_fwhm,
+              min_area_sigma=C.MIN_AREA_SIGNIFICANCE_ACCEPT, centre_halfwidth=None):
+    # centre_halfwidth: a guided fit (4.2) holds the centre within this many degrees of its calculated
+    # position, which is what lets it accept a weaker peak than blind detection does.
     n = len(group)
     npar = _NP * n + 2
     if len(x) < max(12, npar + 5):
@@ -356,8 +360,9 @@ def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetr
         # features then finish on this bound and are pruned
         s_min = max(0.5 * float(min_fwhm(c.pos)) if min_fwhm is not None else 0.0, step * 0.25, 1e-4)
         v0[i + 2] = max(v0[i + 2], 1.05 * s_min)
-        lo[i:i + _NP] = [0.0, c.pos - (0.6 * w + 2 * step), s_min, 0.0, -0.7]
-        hi[i:i + _NP] = [np.inf, c.pos + (0.6 * w + 2 * step), max(6.0 * w, 5 * step, 2.0 * s_min), 1.0, 0.7]
+        half = (0.6 * w + 2 * step) if centre_halfwidth is None else max(float(centre_halfwidth), step)
+        lo[i:i + _NP] = [0.0, c.pos - half, s_min, 0.0, -0.7]
+        hi[i:i + _NP] = [np.inf, c.pos + half, max(6.0 * w, 5 * step, 2.0 * s_min), 1.0, 0.7]
         if not asymmetry:
             lo[i + 4], hi[i + 4], free[i + 4] = -1e-12, 1e-12, False
 
@@ -441,6 +446,8 @@ def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetr
             f.flags.append("eta_at_bound")
         if sigma >= 0.99 * hi[i + 2] or sigma <= 1.01 * lo[i + 2]:
             f.flags.append("width_at_bound")
+        if centre_halfwidth is not None and abs(cen - c.pos) >= 0.99 * (hi[i + 1] - c.pos):
+            f.flags.append("centre_at_bound")
         others = [abs(cen - cc) for j, cc in enumerate(centers) if j != k]
         if others and min(others) < 1.5 * fwhm:
             f.flags.append("overlapped")
@@ -461,14 +468,16 @@ def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetr
             reasons.append(f"R² = {r2:.3f} < {min_r2} and residuals exceed counting noise (χ²ν = {chi2r:.2f})")
         if "width_at_bound" in f.flags:
             reasons.append("width hit its bound")
+        if "centre_at_bound" in f.flags:
+            reasons.append("centre moved to the edge of the window allowed around its calculated position")
         if amp <= 0:
             reasons.append("zero amplitude")
         if not (x[0] < cen < x[-1]):
             reasons.append("centre outside window")
         if "not_converged" in f.flags:
             reasons.append("fit did not converge")
-        if np.isfinite(f.snr_fit) and f.snr_fit < C.MIN_AREA_SIGNIFICANCE_ACCEPT:
-            reasons.append(f"too weak for a reliable width (area {f.snr_fit:.1f}σ < {C.MIN_AREA_SIGNIFICANCE_ACCEPT:g}σ)")
+        if np.isfinite(f.snr_fit) and f.snr_fit < min_area_sigma:
+            reasons.append(f"too weak for a reliable width (area {f.snr_fit:.1f}σ < {min_area_sigma:g}σ)")
         if narrow is not None:
             reasons.append(f"narrower than the instrument allows (FWHM {fwhm:.4f}° < {narrow:.4f}°): noise or a spike")
         f.accepted = not reasons
@@ -501,3 +510,14 @@ def fit_all(two_theta, y_sub, cands, wl, doublet=True, min_r2=C.DEFAULT_MIN_R2,
         else:
             out.append(f)
     return out
+
+
+def peak_model(f: PeakFit, x, wl) -> np.ndarray:
+    """A fitted peak (Kα1 and, if it was fitted, Kα2) evaluated on any grid, without background."""
+    x = np.asarray(x, float)
+    y = _spv(x, f.amplitude, f.center, f.fwhm / 2.0, f.eta, f.skew)
+    if f.doublet:
+        r = wl["ka2"] / wl["ka1"]
+        y = y + _spv(x, float(wl.get("ratio", 0.0)) * f.amplitude, _ka2_center(f.center, r), f.fwhm / 2.0,
+                     f.eta, f.skew)
+    return y

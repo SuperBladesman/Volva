@@ -176,3 +176,24 @@ DISPLACEMENT_OUTLIER_SIGMA = 3.0
 # strongest line is a numerical zero (an extinction of the structure), and the
 # reflection is not listed as a line.
 INDEX_NIL_INTENSITY = 1e-6
+
+# ---------------------------------------------------------------------------
+# Guided fitting (4.2)
+# ---------------------------------------------------------------------------
+# UNSOURCED (detection convention). A line fitted at its calculated position is
+# accepted when its fitted area is at least 3 standard errors, against 5 for a
+# peak found by blind detection. The lower bar is allowed because the cell fixes
+# the position, so there is no search over positions and no look-elsewhere
+# penalty. Every other acceptance test is the same as for a detected peak.
+GUIDED_AREA_SIGMA = 3.0
+
+# UNSOURCED (judgement). A guided fit is attempted only for lines whose calculated
+# intensity is at least 0.5 % of the phase's strongest line, so that a cell with
+# many weak reflections does not turn into hundreds of fits on the background.
+# A phase given by a cell alone has no intensities, and every line is tried.
+GUIDED_MIN_INTENSITY = 0.5
+
+# UNSOURCED (judgement, the same as INDEX_TOL_FWHM). A guided fit holds the
+# centre within 0.25 x the expected FWHM of the displacement-corrected
+# calculated position; a fit that ends on that limit is not accepted.
+GUIDED_CENTRE_FWHM = 0.25
