@@ -13,6 +13,7 @@ from typing import Dict, List
 
 import numpy as np
 
+from . import constants as C
 from .correction import CorrectedPeak
 from .methods import MethodResult
 
@@ -103,7 +104,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     if len(valid) >= 2:
         s = np.array([np.sin(p.theta) for p in valid])
         span = s.max() - s.min()
-        if span < 0.25:
+        if span < C.ANGULAR_SPAN_MIN:
             out.add("warning", "Angular range",
                     f"sin θ spans only {span:.2f}: intercepts and slopes of the linear plots are poorly constrained.")
     n_ov = sum("overlapped" in p.fit.flags for p in used)
@@ -128,9 +129,9 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     n_bound = sum(p.fit.eta <= 0.005 or p.fit.eta >= 0.995 for p in valid)
     if len(lf) and n_bound <= len(valid) / 2:
         m = float(np.mean(lf))
-        if m > 0.75:
+        if m > C.LORENTZ_FRACTION_HIGH:
             txt = f"Sample profiles are mostly Lorentzian (mean fraction {m:.2f}): typical of size broadening."
-        elif m < 0.35:
+        elif m < C.LORENTZ_FRACTION_LOW:
             txt = f"Sample profiles are mostly Gaussian (mean fraction {m:.2f}): typical of strain / defect broadening."
         else:
             txt = f"Sample profiles are mixed (mean Lorentzian fraction {m:.2f}): size and strain both contribute."
@@ -142,8 +143,9 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     # or is very uncertain, that split is not determined by the data and these two methods
     # must not decide anything.
     comp_methods = ("single_line", "voigt_wh")
-    free = [p for p in valid if 0.005 < p.fit.eta < 0.995 and np.isfinite(p.fit.eta_err) and p.fit.eta_err < 0.25]
-    if len(valid) >= 2 and len(free) < max(2, 0.5 * len(valid)):
+    free = [p for p in valid if C.ETA_BOUND_LOW < p.fit.eta < C.ETA_BOUND_HIGH and np.isfinite(p.fit.eta_err)
+            and p.fit.eta_err < C.ETA_SIGMA_MAX]
+    if len(valid) >= 2 and len(free) < max(2, C.ETA_FREE_FRACTION * len(valid)):
         out.shape_determined = False
         n1 = sum(p.fit.eta >= 0.995 for p in valid)
         n0 = sum(p.fit.eta <= 0.005 for p in valid)
@@ -177,7 +179,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         if e is None or not np.isfinite(e) or e <= 0:
             return False, 0.0
         f = float(np.mean([4 * e * np.tan(p.theta) / p.beta_s for p in top]))
-        return f >= 0.15, f
+        return f >= C.MATERIAL_STRAIN_FRACTION, f
 
     evidence = []
     for key in ("wh", "voigt_wh", "hw", "single_line"):
@@ -197,7 +199,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
             evidence.append((r.name, sig))
     if sch and sch.success and "r_sin" in sch.extra:
         rr, pp = sch.extra["r_sin"], sch.extra["p_sin"]
-        trend = rr < -0.5 and pp < 0.05
+        trend = rr < C.SCHERRER_TREND_R and pp < C.SCHERRER_TREND_P
         evidence.append(("Scherrer size vs angle", trend))
         out.add("info", "Size vs angle",
                 f"Scherrer sizes vs sin θ: r = {rr:+.2f} (p = {pp:.2g}). "
@@ -209,13 +211,13 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         if n_yes == 0:
             out.strain_state = "not_resolved"
             out.add("ok", "Strain", "No method finds material strain. Size-only analysis (Scherrer) is appropriate.")
-        elif n_yes / len(evidence) <= 0.25:
+        elif n_yes / len(evidence) <= C.STRAIN_EVIDENCE_NONE:
             out.strain_state = "not_resolved"
             out.add("ok", "Strain",
                     f"Only {names_yes} indicates strain; the other {len(evidence) - n_yes} tests do not. "
                     "Treated as not resolved (a lone small strain is typical of the approximations in that "
                     "method). Size-only analysis (Scherrer) is appropriate.")
-        elif 2 * n_yes > len(evidence):
+        elif n_yes > C.STRAIN_EVIDENCE_RESOLVED * len(evidence):
             out.strain_state = "resolved"
             out.add("info", "Strain",
                     f"Strain broadening is detected ({names_yes}). Scherrer sizes are therefore lower bounds; "
@@ -258,13 +260,13 @@ def _interpret(out, methods, peaks, has_profile, size_label):
             # Robustness: the claim must survive dropping the single most deviant reflection,
             # so that one weak or overlapped peak cannot make a whole sample "anisotropic".
             single = None
-            if cv > 20 and p < 0.01 and len(D) >= 4:
+            if cv > C.ANISOTROPY_CV_PCT and p < C.ANISOTROPY_P and len(D) >= 4:
                 k = int(np.argmax(np.abs(D - mw) / sD))
                 keep = np.arange(len(D)) != k
                 c2b, dofb, pb, cvb, _ = _test(D[keep], sD[keep])
-                if not (cvb > 20 and pb < 0.01):
+                if not (cvb > C.ANISOTROPY_CV_PCT and pb < C.ANISOTROPY_P):
                     single = (rows[k], cvb, c2b / dofb)
-            if cv > 20 and p < 0.01 and single is None:
+            if cv > C.ANISOTROPY_CV_PCT and p < C.ANISOTROPY_P and single is None:
                 out.anisotropic = True
                 why = ("without a strain trend" if out.strain_state != "resolved" else "after separating strain")
                 out.add("warning", "Anisotropy",
@@ -280,7 +282,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
                         f"CV is {cvb:.0f}% (χ²/dof = {c2b_red:.1f}), below the anisotropy criterion. Check that peak for weak intensity, "
                         "overlap or an impurity before concluding anything about crystallite shape; consider "
                         "unticking it.")
-            elif cv > 20:
+            elif cv > C.ANISOTROPY_CV_PCT:
                 out.add("info", "Anisotropy",
                         f"Per-reflection sizes scatter (CV {cv:.0f}%) but within their uncertainties "
                         f"(χ²/dof = {chi2 / dof:.1f}): noisy data rather than demonstrated anisotropy.")
@@ -307,7 +309,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
             yp = (r.slope * x + r.intercept) * r.plot.get("scale", 1.0)
             rel = float(np.sqrt(np.mean((y - yp) ** 2)) / np.mean(np.abs(y)))
             r.extra["relative_scatter"] = rel
-            if rel > 0.15:
+            if rel > C.LINEARITY_SCATTER_MAX:
                 out.add("warning", "Linearity",
                         f"{r.name}: points scatter by {100 * rel:.0f} % about the line; the isotropic model "
                         "does not describe this sample well.")
@@ -315,7 +317,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     # ------------------------------------------------------------ method agreement
     sizes = {r.name: r.size_nm for r in methods.values()
              if r.success and r.size_nm is not None and np.isfinite(r.size_nm) and r.size_nm > 0}
-    if mo and mo.success and abs(mo.extra.get("slope_t", 0) or 0) > 2:
+    if mo and mo.success and abs(mo.extra.get("slope_t", 0) or 0) > C.MONSHI_SLOPE_T:
         sizes.pop(mo.name, None)   # Monshi size meaningless when slope != 1
     if not use_comp:
         for key in comp_methods:
@@ -326,7 +328,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         out.size_range = (float(v.min()), float(v.max()))
         spread = (v.max() - v.min()) / np.median(v)
         if len(v) >= 3:
-            if spread < 0.15:
+            if spread < C.METHODS_AGREE_SPREAD:
                 out.add("ok", "Agreement", f"Methods agree on size within {100 * spread:.0f}% "
                         f"({v.min():.1f}–{v.max():.1f} nm).")
             else:
@@ -346,7 +348,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         d_max = float(np.median([K_over / (p.beta_min * np.cos(p.theta)) for p in mids])) if K_over else None
     if d_max and sch and sch.size_nm:
         out.d_max = d_max
-        if sch.size_nm > 0.5 * d_max:
+        if sch.size_nm > C.SIZE_RANGE_WARNING * d_max:
             out.add("warning", "Measurable range",
                     f"The Scherrer size ({sch.size_nm:.0f} nm) is more than half the largest size this instrument "
                     f"resolves (≈ {d_max:.0f} nm at the resolution threshold). Sizes this large are sensitive to the "

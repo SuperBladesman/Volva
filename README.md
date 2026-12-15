@@ -289,6 +289,18 @@ Every default in `volva/constants.py` is marked there as sourced, with its refer
 | `SHIFT_MIN_UNAFFECTED` | 3 | Fewest unaffected lines for the shift test | Unsourced |
 | `SHIFT_TEST_SIGMA`, `PARITY_TEST_SIGMA` | 2σ | Opposite shifts, and different parity slopes, are significant | Unsourced: statistical convention |
 | `LINE_SIGMA_FLOOR`, `LINE_SIGMA_SNR_REF` | 5 %, 50 | Least standard deviation of a line's Lorentzian breadth, and the area significance below which it is scaled up | Unsourced: set on 16 synthetic P3 patterns, where the fit's own spread gave χ² tests that failed unfaulted patterns |
+| `SIGNIFICANCE_SIGMA` | 2σ | A breadth component, a slope or intercept, or a strain is significant; unresolved values are quoted as 2σ limits | Unsourced: statistical convention (moved from the code in 4.2, value unchanged) |
+| `SINGLE_LINE_STRAIN_CV` | 50 % | Single-line strain is significant only if the per-reflection strains agree | Unsourced (moved in 4.2) |
+| `MONSHI_SLOPE_T` | 2 | The Monshi slope differs from 1 | Unsourced: statistical convention (moved in 4.2) |
+| `MATERIAL_STRAIN_FRACTION` | 15 % | A significant strain is material only if 4e tan θ is this share of the breadth at the three highest-angle reflections | Unsourced (moved in 4.2) |
+| `STRAIN_EVIDENCE_NONE`, `STRAIN_EVIDENCE_RESOLVED` | 25 %, 50 % | Share of strain tests that make strain not resolved, or resolved | Unsourced (moved in 4.2) |
+| `SCHERRER_TREND_R`, `SCHERRER_TREND_P` | −0.5, 0.05 | Scherrer sizes falling with angle count as evidence of strain | Unsourced (moved in 4.2) |
+| `ANISOTROPY_CV_PCT`, `ANISOTROPY_P` | 20 %, 0.01 | The sample is reported as anisotropic | Unsourced (4.1.0; moved in 4.2) |
+| `ETA_BOUND_LOW`, `ETA_BOUND_HIGH`, `ETA_SIGMA_MAX`, `ETA_FREE_FRACTION` | 0.005, 0.995, 0.25, 50 % | Whether the Gaussian/Lorentzian split is determined | Unsourced (4.1.2; moved in 4.2) |
+| `LORENTZ_FRACTION_HIGH`, `LORENTZ_FRACTION_LOW` | 0.75, 0.35 | Profiles described as mostly Lorentzian or mostly Gaussian | Unsourced (moved in 4.2) |
+| `LINEARITY_SCATTER_MAX`, `METHODS_AGREE_SPREAD` | 15 %, 15 % | A linear method is not linear enough; the methods agree | Unsourced (moved in 4.2) |
+| `SIZE_RANGE_WARNING`, `ANGULAR_SPAN_MIN` | 0.5, 0.25 | Measurable-range and angular-range warnings | Unsourced (moved in 4.2) |
+| `WAVELENGTH_MATCH_REL`, `BG_HALF_WIDTH_WARN` | 2 × 10⁻⁴, 1.5 | Profile and sample at different wavelengths (no values reported); background half-width warning | Unsourced (moved in 4.2) |
 | `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre, and nearer it than any other fitted peak, are its components: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
 | `MIN_DISPLACEMENT_LINES` | 3 | Fewest peaks for the specimen-displacement correction | Unsourced |
 | `DISPLACEMENT_SEARCH_DEG` | 0.2° | For that fit, a peak is paired with a line only if it is the only line within 0.2° (or the composite window, if wider) | Unsourced: the low-angle shift of a specimen about 0.4 mm off a 240 mm focusing circle |

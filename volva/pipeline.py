@@ -115,7 +115,7 @@ def _compatibility(profile: Optional[InstrumentProfile], wl, settings, pattern, 
     if profile is None:
         return
     pw = profile.wavelength or {}
-    if pw and abs(pw.get("ka1", 0) - wl["ka1"]) / wl["ka1"] > 2e-4:
+    if pw and abs(pw.get("ka1", 0) - wl["ka1"]) / wl["ka1"] > C.WAVELENGTH_MATCH_REL:
         critical.append(
             f"The instrument profile was calibrated at λ = {pw.get('ka1'):.5f} nm but the sample uses "
             f"{wl['ka1']:.5f} nm. The profile does not apply to this sample.")
@@ -194,7 +194,7 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
         fl = f" [{', '.join(f.flags)}]" if f.flags else ""
         log.append(f"  {f.center:8.3f}°  FWHM {f.fwhm:.4f}°  η {f.eta:.2f}  R² {f.r2:.4f}{fl}{tag}")
     widest = max((f.fwhm for f in res.fits if f.accepted), default=0.0)
-    if widest > 0 and hw < 1.5 * widest:
+    if widest > 0 and hw < C.BG_HALF_WIDTH_WARN * widest:
         res.warnings.append(
             f"Background half-width ({hw:.2f}°) is less than 1.5 × the widest peak FWHM ({widest:.2f}°); "
             "the background may cut into peak tails. Increase it in Settings and compare.")
@@ -361,7 +361,8 @@ def _systematic(res: AnalysisResult):
     for mode in ("offset", "tilt"):
         for k in (-1.0, 1.0):
             peaks = correct_peaks(res.fits, res.wavelength, _ShiftedProfile(res.profile, k, mode),
-                                  resolution_ratio=res.settings.resolution_ratio, n_mc=200, seed=res.settings.seed)
+                                  resolution_ratio=res.settings.resolution_ratio, n_mc=C.SYSTEMATIC_MC_SAMPLES,
+                                  seed=res.settings.seed)
             for q in peaks:
                 q.use, q.hkl = use.get(q.two_theta, (True, ""))
             runs[(mode, k)] = run_methods(peaks, res.wavelength["ka1"], res.settings.K)
@@ -383,9 +384,9 @@ def _systematic(res: AnalysisResult):
             r.extra["strain_sys"] = ss
             if r.strain_significant and r.strain is not None:
                 tot = np.sqrt((r.strain_err or 0.0) ** 2 + ss**2)
-                if r.strain < 2 * tot:
+                if r.strain < C.SIGNIFICANCE_SIGMA * tot:
                     r.strain_significant = False
-                    r.strain_upper = float(max(r.strain, 0.0) + 2 * tot)
+                    r.strain_upper = float(max(r.strain, 0.0) + C.SIGNIFICANCE_SIGMA * tot)
                     r.warnings.append(
                         f"Strain {100 * r.strain:.3f} % is within the instrument-calibration uncertainty "
                         f"(± {100 * ss:.3f} %); reported as an upper limit.")

@@ -2,7 +2,7 @@
 
 The acceptance defaults that users can change are in `volva/constants.py`, each marked as sourced or unsourced, and tabulated in the README. The thresholds below are still written into the code where they are used. None of them can be changed without editing the code, and none has a source beyond the statistical conventions noted. Each is marked the same way.
 
-This list was taken from 4.1.2. Moving the ones that decide results into `constants.py` is an open issue.
+This list was taken from 4.1.2. In 4.2 (#4) the thresholds that decide results, the significance levels and the interpretation's tests, moved into `constants.py` with their values unchanged; a regression test confirms that 4.1.3's results are reproduced. They are marked **moved** below with the name of their constant. The rest are fitting and calibration mechanics (bounds, merge distances, outlier rules); they stay in the code, and each is still listed here.
 
 ## Detection and fitting
 
@@ -37,39 +37,39 @@ This list was taken from 4.1.2. Moving the ones that decide results into `consta
 
 | Value | Where | What it decides | Source |
 |---|---|---|---|
-| Excess over the instrument > 2σ (fit and calibration combined) | `correction.py`, `correct_peaks` | A Gaussian or Lorentzian sample component is assigned; otherwise the whole excess breadth goes to the other component | Unsourced (statistical convention) |
-| Sample breadth < 2σ | `correction.py`, `correct_peaks` | The reflection is resolution-limited: it gives only a lower bound on size (from β + 2σ) and is left out of means | Unsourced (statistical convention) |
+| Excess over the instrument > 2σ (fit and calibration combined) | `correction.py`, `correct_peaks` **moved**: `SIGNIFICANCE_SIGMA` | A Gaussian or Lorentzian sample component is assigned; otherwise the whole excess breadth goes to the other component | Unsourced (statistical convention) |
+| Sample breadth < 2σ | `correction.py`, `correct_peaks` **moved**: `SIGNIFICANCE_SIGMA` | The reflection is resolution-limited: it gives only a lower bound on size (from β + 2σ) and is left out of means | Unsourced (statistical convention) |
 
 ## Methods
 
 | Value | Where | What it decides | Source |
 |---|---|---|---|
-| Component breadth > 2σ | `methods.py`, `single_line` | A reflection's Lorentzian part gives a size, or its Gaussian part a strain | Unsourced (statistical convention) |
-| Most reflections strained, mean > 2 standard errors, and CV < 50 % | `methods.py`, `single_line` | Single-line strain is significant | Unsourced |
-| \|t\| > 2 for slope − 1 | `methods.py`, `monshi` | The Monshi slope differs from 1, so broadening is not size-only and the Monshi size is not used | Unsourced (statistical convention) |
-| \|slope\| ≤ 2σ | `methods.py`, `_strain_from_slope` | A linear-method strain is not significant and is reported as an upper limit (slope + 2σ) | Unsourced (statistical convention) |
-| Intercept > 2σ (Williamson–Hall, Voigt Williamson–Hall), slope > 2σ (Halder–Wagner) | `methods.py`, `_size_from_intercept`, `halder_wagner` | A size is given; otherwise only a lower bound | Unsourced (statistical convention) |
-| Intercept > 2σ (Halder–Wagner) | `methods.py`, `halder_wagner` | Halder–Wagner strain is significant; otherwise an upper limit | Unsourced (statistical convention) |
+| Component breadth > 2σ | `methods.py`, `single_line` **moved**: `SIGNIFICANCE_SIGMA` | A reflection's Lorentzian part gives a size, or its Gaussian part a strain | Unsourced (statistical convention) |
+| Most reflections strained, mean > 2 standard errors, and CV < 50 % | `methods.py`, `single_line` **moved**: `SIGNIFICANCE_SIGMA, SINGLE_LINE_STRAIN_CV` | Single-line strain is significant | Unsourced |
+| \|t\| > 2 for slope − 1 | `methods.py`, `monshi` **moved**: `MONSHI_SLOPE_T` | The Monshi slope differs from 1, so broadening is not size-only and the Monshi size is not used | Unsourced (statistical convention) |
+| \|slope\| ≤ 2σ | `methods.py`, `_strain_from_slope` **moved**: `SIGNIFICANCE_SIGMA` | A linear-method strain is not significant and is reported as an upper limit (slope + 2σ) | Unsourced (statistical convention) |
+| Intercept > 2σ (Williamson–Hall, Voigt Williamson–Hall), slope > 2σ (Halder–Wagner) | `methods.py`, `_size_from_intercept`, `halder_wagner` **moved**: `SIGNIFICANCE_SIGMA` | A size is given; otherwise only a lower bound | Unsourced (statistical convention) |
+| Intercept > 2σ (Halder–Wagner) | `methods.py`, `halder_wagner` **moved**: `SIGNIFICANCE_SIGMA` | Halder–Wagner strain is significant; otherwise an upper limit | Unsourced (statistical convention) |
 
 ## Interpretation
 
 | Value | Where | What it decides | Source |
 |---|---|---|---|
-| 4e tan θ ≥ 15 % of the sample breadth, over the three highest-angle reflections | `diagnostics.py`, `_interpret` | A significant strain is also material; otherwise it is treated as negligible | Unsourced |
-| Material strain in none, or at most 25 %, of the tests: not resolved; in more than 50 %: resolved; otherwise inconsistent | `diagnostics.py`, `_interpret` | Whether the headline is Scherrer or a size–strain method | Unsourced |
+| 4e tan θ ≥ 15 % of the sample breadth, over the three highest-angle reflections | `diagnostics.py`, `_interpret` **moved**: `MATERIAL_STRAIN_FRACTION` | A significant strain is also material; otherwise it is treated as negligible | Unsourced |
+| Material strain in none, or at most 25 %, of the tests: not resolved; in more than 50 %: resolved; otherwise inconsistent | `diagnostics.py`, `_interpret` **moved**: `STRAIN_EVIDENCE_NONE, STRAIN_EVIDENCE_RESOLVED` | Whether the headline is Scherrer or a size–strain method | Unsourced |
 | More than half the reflections near the resolution limit or unresolved | `diagnostics.py`, `_interpret` | The headline is a 2σ lower bound and no mean is reported | Unsourced |
-| Strain > 2 × (statistical ⊕ calibration uncertainty) | `pipeline.py`, `_systematic` | A strain survives the calibration systematic; otherwise it is an upper limit | Unsourced (statistical convention) |
-| 200 Monte Carlo draws | `pipeline.py`, `_systematic` | The re-runs with the instrument profile shifted by ±1σ use 200 draws, not `DEFAULT_MC_SAMPLES` | Unsourced |
-| r < −0.5 and p < 0.05 | `diagnostics.py`, `_interpret` | Scherrer sizes fall with angle, which counts as evidence of strain | Unsourced |
-| CV > 20 % and χ² p < 0.01 over at least three reflections; with four or more, it must survive removal of the most deviant one | `diagnostics.py`, `_interpret` | The sample is reported as anisotropic | Unsourced (4.1.0; the single-reflection check 4.1.1) |
-| Fewer than two reflections, or fewer than half of them, with η free and σ(η) < 0.25 | `diagnostics.py`, `_interpret` | The Gaussian/Lorentzian split is not determined, so single-line Voigt and Voigt Williamson–Hall are not used | Unsourced (4.1.2) |
-| Mean Lorentzian fraction > 0.75, or < 0.35 | `diagnostics.py`, `_interpret` | The profile is described as mostly Lorentzian (size) or mostly Gaussian (strain) | Unsourced |
-| Scatter > 15 % about the line, with at least four points | `diagnostics.py`, `_interpret` | Williamson–Hall or Halder–Wagner is not linear enough for the isotropic model | Unsourced |
-| Spread < 15 % of the median, with at least three methods | `diagnostics.py`, `_interpret` | The methods are said to agree | Unsourced |
-| Scherrer size > 0.5 × the largest resolvable size | `diagnostics.py`, `_interpret` | Measurable-range warning | Unsourced |
-| sin θ spans < 0.25 | `diagnostics.py`, `_interpret` | Angular-range warning for the linear methods | Unsourced |
-| Relative difference in λ(Kα₁) > 2 × 10⁻⁴ | `pipeline.py`, `_compatibility` | The profile and the sample were measured at different wavelengths; no values are reported | Unsourced |
-| SNIP half-width < 1.5 × the widest FWHM | `pipeline.py`, `run_analysis` | Warning that the background may cut into peak tails | Unsourced |
+| Strain > 2 × (statistical ⊕ calibration uncertainty) | `pipeline.py`, `_systematic` **moved**: `SIGNIFICANCE_SIGMA` | A strain survives the calibration systematic; otherwise it is an upper limit | Unsourced (statistical convention) |
+| 200 Monte Carlo draws | `pipeline.py`, `_systematic` **moved**: `SYSTEMATIC_MC_SAMPLES` | The re-runs with the instrument profile shifted by ±1σ use 200 draws, not `DEFAULT_MC_SAMPLES` | Unsourced |
+| r < −0.5 and p < 0.05 | `diagnostics.py`, `_interpret` **moved**: `SCHERRER_TREND_R, SCHERRER_TREND_P` | Scherrer sizes fall with angle, which counts as evidence of strain | Unsourced |
+| CV > 20 % and χ² p < 0.01 over at least three reflections; with four or more, it must survive removal of the most deviant one | `diagnostics.py`, `_interpret` **moved**: `ANISOTROPY_CV_PCT, ANISOTROPY_P` | The sample is reported as anisotropic | Unsourced (4.1.0; the single-reflection check 4.1.1) |
+| Fewer than two reflections, or fewer than half of them, with η free and σ(η) < 0.25 | `diagnostics.py`, `_interpret` **moved**: `ETA_BOUND_LOW, ETA_BOUND_HIGH, ETA_SIGMA_MAX, ETA_FREE_FRACTION` | The Gaussian/Lorentzian split is not determined, so single-line Voigt and Voigt Williamson–Hall are not used | Unsourced (4.1.2) |
+| Mean Lorentzian fraction > 0.75, or < 0.35 | `diagnostics.py`, `_interpret` **moved**: `LORENTZ_FRACTION_HIGH, LORENTZ_FRACTION_LOW` | The profile is described as mostly Lorentzian (size) or mostly Gaussian (strain) | Unsourced |
+| Scatter > 15 % about the line, with at least four points | `diagnostics.py`, `_interpret` **moved**: `LINEARITY_SCATTER_MAX` | Williamson–Hall or Halder–Wagner is not linear enough for the isotropic model | Unsourced |
+| Spread < 15 % of the median, with at least three methods | `diagnostics.py`, `_interpret` **moved**: `METHODS_AGREE_SPREAD` | The methods are said to agree | Unsourced |
+| Scherrer size > 0.5 × the largest resolvable size | `diagnostics.py`, `_interpret` **moved**: `SIZE_RANGE_WARNING` | Measurable-range warning | Unsourced |
+| sin θ spans < 0.25 | `diagnostics.py`, `_interpret` **moved**: `ANGULAR_SPAN_MIN` | Angular-range warning for the linear methods | Unsourced |
+| Relative difference in λ(Kα₁) > 2 × 10⁻⁴ | `pipeline.py`, `_compatibility` **moved**: `WAVELENGTH_MATCH_REL` | The profile and the sample were measured at different wavelengths; no values are reported | Unsourced |
+| SNIP half-width < 1.5 × the widest FWHM | `pipeline.py`, `run_analysis` **moved**: `BG_HALF_WIDTH_WARN` | Warning that the background may cut into peak tails | Unsourced |
 
 ## Indexing (4.2)
 
