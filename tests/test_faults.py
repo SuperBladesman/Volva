@@ -16,7 +16,7 @@ D2 = 1.12 / 2
 
 def _p3(profile, B, seed=2, **kw):
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=B, seed=seed, **kw)
-    return run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    return run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
 
 
 def test_unfaulted_p3_is_not_called_faulted(profile):
@@ -53,7 +53,7 @@ def test_shift_test_sees_opposite_shifts(profile):
 
 def _p2(profile, B):
     t, y, _ = synth.layered_pattern(P2CELL, "P 63/m m c", Lc=20, Lab=40, B_rod=B, seed=3, fault_families="two-layer")
-    return run_analysis(Pattern(t, y, path="p2.xy"), profile, AnalysisSettings(phases=[P2], mc_samples=200))
+    return run_analysis(Pattern(t, y, path="p2.xy"), profile, AnalysisSettings(phases=[P2], stacking="auto", mc_samples=200))
 
 
 def test_parity_test_finds_persistent_faults(profile):
@@ -74,7 +74,7 @@ def test_isolated_faults_leave_no_parity_difference(profile):
 def test_too_few_lines_are_not_assessed(profile):
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2,
                                     tt=np.arange(10, 40, 0.02))
-    res = run_analysis(Pattern(t, y, path="p3s.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=100))
+    res = run_analysis(Pattern(t, y, path="p3s.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=100))
     fr = res.stacking.faults
     assert not fr.assessed and ("unaffected" in fr.reason or "no family fit" in fr.reason)
 
@@ -99,7 +99,7 @@ def test_no_control_line_gives_not_separated(profile):
     # weaken the control lines 113, 116 and 119 to nothing: faulting cannot be separated from strain
     w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
-    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     fr = res.stacking.faults
     assert fr.control["status"] == "none"
     assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
@@ -109,7 +109,7 @@ def test_no_control_line_gives_not_separated(profile):
 def test_spacing_disorder_is_not_explained(profile):
     # broaden the 00l lines with l (a spread of layer spacings): the unaffected test must fail
     t, y, truth = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, spacing_spread=0.004)
-    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     assert res.stacking.faults.verdict_key == "not explained"
     assert res.interpretation.verdict.startswith("hkl-dependent broadening")
 
@@ -121,5 +121,5 @@ def test_cross_strain_with_a_weak_control_line_is_never_called_faulted(profile):
     for wt, seed in ((0.3, 2), (0.3, 5), (0.12, 2), (0.12, 5)):
         t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.0, seed=seed,
                                         weights={(1, 1, 6): wt}, cross=cross)
-        res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+        res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
         assert res.stacking.faults.verdict_key != "faulted", seed

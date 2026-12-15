@@ -1,0 +1,333 @@
+{
+ "settings": {
+  "folder": "srm_1979_cifs_20201110a",
+  "out": "results_srm1979",
+  "inst_scale": 1.0,
+  "tt_max": 27.8,
+  "mc": 500,
+  "only": null
+ },
+ "powders": {
+  "15": {
+   "files": [
+    "5857_15_nm_174.cif",
+    "5858_15_nm_068.cif",
+    "5859_15_nm_149.cif",
+    "5860_15_nm_102.cif",
+    "5866_15_nm_022.cif"
+   ],
+   "headlines": [
+    "Faulted (two-layer stacking of ZnO): L_vol along c 32.1 \u00b1 1.9 nm, in-plane 30.0 \u00b1 1.6 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 27.0 \u00b1 2.1 nm; fault probability 0.0103 \u00b1 0.0016 if persistent (growth) faults or 0.0025 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 32.5 \u00b1 1.9 nm, in-plane 30.1 \u00b1 1.6 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 29.1 \u00b1 2.4 nm; fault probability 0.0090 \u00b1 0.0016 if persistent (growth) faults or 0.0030 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 32.7 \u00b1 1.9 nm, in-plane 31.2 \u00b1 1.7 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.8 \u00b1 2.5 nm; fault probability 0.0098 \u00b1 0.0014 if persistent (growth) faults or 0.0022 \u00b1 0.0010 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 32.2 \u00b1 1.9 nm, in-plane 29.9 \u00b1 1.6 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.2 \u00b1 2.3 nm; fault probability 0.0099 \u00b1 0.0016 if persistent (growth) faults or 0.0024 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 31.8 \u00b1 1.8 nm, in-plane 29.5 \u00b1 1.5 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 27.8 \u00b1 2.2 nm; fault probability 0.0096 \u00b1 0.0017 if persistent (growth) faults or 0.0029 \u00b1 0.0012 if isolated (deformation) faults."
+   ],
+   "faults": [
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.010332354115958035,
+       0.0016142257870836686
+      ],
+      "isolated": [
+       0.002517706984879936,
+       0.001138578352970066
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.008973146287972151,
+       0.0015576428389968298
+      ],
+      "isolated": [
+       0.002964209659838095,
+       0.0011083052535202395
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.0098286339987278,
+       0.0013600708906481387
+      ],
+      "isolated": [
+       0.002211288318922977,
+       0.0010092320794017366
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.009874202143350226,
+       0.0015785515756773052
+      ],
+      "isolated": [
+       0.0024232887739270965,
+       0.0011214368149994641
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.009601823117182618,
+       0.001669482151933295
+      ],
+      "isolated": [
+       0.0029091033428158344,
+       0.0011688352119521546
+      ]
+     },
+     "control": "agree"
+    }
+   ],
+   "stacking": [
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 32.10152803596385,
+     "L_c_err_nm": 1.8796579402787874,
+     "L_ab_nm": 30.045383947039852,
+     "L_ab_err_nm": 1.5753642370266085,
+     "strain_in_fit": true,
+     "strain_e": 0.000492751222975123,
+     "strain_e_err": 0.00010709554877337271,
+     "base_lorentzian_share": 0.7497856752216243
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 32.52616649338777,
+     "L_c_err_nm": 1.906725070644113,
+     "L_ab_nm": 30.11505599586591,
+     "L_ab_err_nm": 1.5528351414133708,
+     "strain_in_fit": true,
+     "strain_e": 0.0004657202786445968,
+     "strain_e_err": 0.00010505839976910959,
+     "base_lorentzian_share": 0.7534290384481905
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 32.65887657159853,
+     "L_c_err_nm": 1.9332051269722776,
+     "L_ab_nm": 31.224575666768878,
+     "L_ab_err_nm": 1.6531610063348325,
+     "strain_in_fit": true,
+     "strain_e": 0.0005680670659971071,
+     "strain_e_err": 0.0001034511144152839,
+     "base_lorentzian_share": 0.759801710066371
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 32.24561770462291,
+     "L_c_err_nm": 1.8858560724029738,
+     "L_ab_nm": 29.93875176924375,
+     "L_ab_err_nm": 1.558615620423016,
+     "strain_in_fit": true,
+     "strain_e": 0.0004744896961895667,
+     "strain_e_err": 0.00010702218541660948,
+     "base_lorentzian_share": 0.7599452455492882
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 31.804767494742926,
+     "L_c_err_nm": 1.8490701430805678,
+     "L_ab_nm": 29.465791719718364,
+     "L_ab_err_nm": 1.5290483013932936,
+     "strain_in_fit": true,
+     "strain_e": 0.0004606781885505337,
+     "strain_e_err": 0.00010831878713314474,
+     "base_lorentzian_share": 0.7597142199276721
+    }
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    [],
+    []
+   ],
+   "within_U_vol": 21,
+   "within_U_area": 20,
+   "n_certified": 22,
+   "median_ratio_vol": 0.9960086189389132,
+   "median_ratio_area": 0.9782432100809925,
+   "fault_summary": {
+    "verdicts": [
+     "faulted",
+     "faulted",
+     "faulted",
+     "faulted",
+     "faulted"
+    ],
+    "growth_mean": 0.009722031932638165,
+    "growth_sd": 0.0004955534302865641,
+    "deformation_mean": 0.002605119416076788,
+    "deformation_sd": 0.0003229389568935331,
+    "L_c_mean": 32.2673912600632,
+    "L_ab_mean": 30.15791181972735,
+    "nist_growth": 0.01259,
+    "nist_deformation": 0.00121,
+    "nist_L_vol_sphere": 31.39
+   }
+  },
+  "60": {
+   "files": [
+    "5856_60_nm_188.cif",
+    "5862_60_nm_147.cif",
+    "5863_60_nm_077.cif",
+    "5864_60_nm_025.cif"
+   ],
+   "headlines": [
+    "Faulted (two-layer stacking of ZnO): L_vol along c 133.7 \u00b1 8.5 nm, in-plane 146.2 \u00b1 9.5 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 214.8 \u00b1 28.5 nm; fault probability 0.00132 \u00b1 0.00029 if persistent (growth) faults or 0.00030 \u00b1 0.00023 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 131.9 \u00b1 8.0 nm, in-plane 145.0 \u00b1 8.5 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 213.1 \u00b1 26.5 nm; fault probability 0.00138 \u00b1 0.00026 if persistent (growth) faults or 0.00025 \u00b1 0.00022 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 127.2 \u00b1 7.6 nm, in-plane 138.6 \u00b1 7.9 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 194.4 \u00b1 22.7 nm; fault probability 0.00151 \u00b1 0.00028 if persistent (growth) faults or 0.00028 \u00b1 0.00023 if isolated (deformation) faults.",
+    "Faulted (two-layer stacking of ZnO): L_vol along c 128.8 \u00b1 7.7 nm, in-plane 139.2 \u00b1 7.9 nm (fitted to 3 00l, 5 hk0 and 12 affected lines); stacking coherence length \u039b_c = 200.4 \u00b1 23.9 nm; fault probability 0.00138 \u00b1 0.00027 if persistent (growth) faults or 0.00035 \u00b1 0.00023 if isolated (deformation) faults."
+   ],
+   "faults": [
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.0013186673953210046,
+       0.0002928799674865267
+      ],
+      "isolated": [
+       0.0002972658349183561,
+       0.00023001719736722088
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.0013797656772089213,
+       0.0002606035485854072
+      ],
+      "isolated": [
+       0.00024878953981035654,
+       0.00022137213022143193
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.0015090571617787905,
+       0.00027601652448374937
+      ],
+      "isolated": [
+       0.0002761990107873746,
+       0.00022874612004893848
+      ]
+     },
+     "control": "agree"
+    },
+    {
+     "verdict": "faulted",
+     "probabilities": {
+      "persistent": [
+       0.0013814943177119581,
+       0.00026955191757275945
+      ],
+      "isolated": [
+       0.00035035171237356746,
+       0.0002261033209085668
+      ]
+     },
+     "control": "agree"
+    }
+   ],
+   "stacking": [
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 133.71601712310652,
+     "L_c_err_nm": 8.450986548875484,
+     "L_ab_nm": 146.22721353904603,
+     "L_ab_err_nm": 9.480048561071978,
+     "strain_in_fit": true,
+     "strain_e": 0.00020022311709199766,
+     "strain_e_err": 2.6353499611637407e-05,
+     "base_lorentzian_share": 0.9674285872544937
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 131.93333452612075,
+     "L_c_err_nm": 7.971326181721183,
+     "L_ab_nm": 145.0003916139762,
+     "L_ab_err_nm": 8.483637612594759,
+     "strain_in_fit": true,
+     "strain_e": 0.00020626837302894528,
+     "strain_e_err": 2.519233395312781e-05,
+     "base_lorentzian_share": 0.9265007589166852
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 127.215965793572,
+     "L_c_err_nm": 7.567335045426989,
+     "L_ab_nm": 138.58809952444327,
+     "L_ab_err_nm": 7.884987192743081,
+     "strain_in_fit": true,
+     "strain_e": 0.0001930655447856668,
+     "strain_e_err": 2.551390216147124e-05,
+     "base_lorentzian_share": 0.9210996728989935
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 128.8458962447432,
+     "L_c_err_nm": 7.735935450897568,
+     "L_ab_nm": 139.18010421705557,
+     "L_ab_err_nm": 7.915623436579712,
+     "strain_in_fit": true,
+     "strain_e": 0.0001957132090727333,
+     "strain_e_err": 2.539531297029125e-05,
+     "base_lorentzian_share": 0.9291269729469456
+    }
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "within_U_vol": 22,
+   "within_U_area": 13,
+   "n_certified": 22,
+   "median_ratio_vol": 0.998801098919341,
+   "median_ratio_area": 0.8476677677441785,
+   "fault_summary": {
+    "verdicts": [
+     "faulted",
+     "faulted",
+     "faulted",
+     "faulted"
+    ],
+    "growth_mean": 0.0013972461380051685,
+    "growth_sd": 8.006249682035536e-05,
+    "deformation_mean": 0.0002931515244724137,
+    "deformation_sd": 4.2989000336407454e-05,
+    "L_c_mean": 130.42780342188559,
+    "L_ab_mean": 142.24895222363028,
+    "nist_growth": 0.00157,
+    "nist_deformation": 0.00028,
+    "nist_L_vol_sphere": 138.9
+   }
+  }
+ }
+}

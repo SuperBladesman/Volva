@@ -26,9 +26,10 @@ from volva.io import load_pattern  # noqa: E402
 from volva.pipeline import AnalysisSettings, run_analysis  # noqa: E402
 
 
-def analyse(path, prof, cell, sg="R -3 m", mc=300, breadth="lorentzian"):
+def analyse(path, prof, cell, sg="R -3 m", mc=300, breadth="total"):
     res = run_analysis(load_pattern(path), prof, AnalysisSettings(
-        phases=[{"cell": cell, "space_group": sg, "name": "P3"}], mc_samples=mc, stacking_breadth=breadth))
+        phases=[{"cell": cell, "space_group": sg, "name": "P3"}], mc_samples=mc, stacking="auto",
+        stacking_breadth=breadth))
     st = res.stacking
     fr = st.faults if st is not None else None
     row = dict(file=os.path.basename(path), verdict=fr.verdict_key if fr is not None else "",
@@ -73,7 +74,7 @@ def main(argv=None):
     ap.add_argument("--patterns", default=os.path.join(HERE, "patterns"))
     ap.add_argument("--out", default=os.path.join(HERE, "results.csv"))
     ap.add_argument("--mc", type=int, default=300)
-    ap.add_argument("--breadth", default="lorentzian", choices=["lorentzian", "total", "auto"])
+    ap.add_argument("--breadth", default="total", choices=["lorentzian", "total", "auto"])
     a = ap.parse_args(argv)
     prof = InstrumentProfile.load(os.path.join(os.path.dirname(HERE), "examples", "SYNTHETIC_LaB6_profile.json"))
     truth = json.load(open(os.path.join(HERE, "truth.json"), encoding="utf-8"))

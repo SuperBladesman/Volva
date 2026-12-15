@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-For 4.2.0. The changes for 4.1.4 are in the next section.
+For 4.2.0, which also carries the changes prepared for 4.1.4 (listed at the end of this section); there will be no separate 4.1.4.
 
 ### Added
 - **Indexing against a CIF or a cell** (#36). `AnalysisSettings(phases=[...], excluded_ranges=[...])`, or `volva-cli analyse --cif FILE ... --cell "a b c α β γ" --space-group SG --exclude LO-HI`; the first phase given, by `--cif` or `--cell`, is the one analysed. Völva lists each phase's allowed reflections in the scan range, with calculated powder intensities (|F|² over the whole cell × multiplicity × Lorentz–polarisation) when the CIF has atoms. It fits a specimen-displacement correction (Δ2θ = p cos θ) from peaks with only one line within reach, refitted without outliers, and gives each fitted peak a status: single, composite (two or more reflections of one phase within the observed FWHM), ambiguous (reflections of more than one phase), unindexed, or in an excluded range. Only single reflections of the first phase are used. The report gains an INDEXING section; the peaks CSV and the session file gain phase, status, calculated position and components; the session file records each CIF's SHA-256; the methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason (`volva/indexing.py`). A phase that cannot be read raises `CifError` (the command line exits with status 2) rather than leaving the analysis unindexed.
@@ -16,6 +16,22 @@ For 4.2.0. The changes for 4.1.4 are in the next section.
 - New thresholds in `constants.py` and the README table, each marked unsourced with its reason: `INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM`, `INDEX_TOL_MAX_FWHM`, `UNRESOLVED_FWHM`, `MIN_DISPLACEMENT_LINES`, `DISPLACEMENT_SEARCH_DEG`, `DISPLACEMENT_OUTLIER_SIGMA`.
 - A regression test: an analysis without a cell gives exactly what 4.1.3 wrote for the shipped examples (session record, both CSVs, methods text and report; `tests/data/regression_4_1_3.json`), and a cell for CeO₂ changes only the labels.
 
+- **Powder CIF (pdCIF) patterns** are read, as NIST, APS 11-BM and the ICDD distribute them: measured data on a corrected angle scale are preferred, calculated patterns are never used, weights become standard deviations, and the wavelength is taken from the file. The log names the block used.
+- **Certified-standard validation** (#64): `validation/srm1979.py` runs Völva on NIST's SRM 1979 certification data (data release mds2-2269) and compares each reflection's ⟨L⟩vol and ⟨L⟩area with the certificate (`validation/srm1979_certified.json`, Tables 3–5 of Cline *et al.*, 2020). Results are in VALIDATION.md.
+- **Family fit: crystallite shape** (#60). A cylinder (platelet or rod; height L_c, diameter 3π L_ab / 8) is fitted beside the ellipsoid, and the shape with the lower Akaike criterion is kept and reported. On unfaulted synthetic disc-shaped crystallites the false fault signal fell from p ≈ 0.013 to 0.006, and the verdict became *no faulting*.
+- **Family fit: strain.** An isotropic strain term S d* is added when an F-test keeps it (`FAMILY_STRAIN_P`, `FAMILY_STRAIN_DSTAR_SPAN`). Without it the SRM 1979 15 nm data failed the unaffected test.
+
+### Changed
+- **The stacking-fault analysis is opt-in** (#61). `stacking` now defaults to `"none"`; `"auto"` (command line `--stacking auto`) takes the model from the space group as before. When the space group allows layer stacking, the log says that the analysis is available.
+- **The family fit uses total sample breadths by default**, and adds the fault term to the Lorentzian part of a Voigt fault-free profile, not to the total breadth (exact for Voigt profiles, whose Fourier coefficients multiply). Lorentzian parts alone overstated sizes by 25–90 % on synthetic and SRM 1979 data. `stacking_breadth="lorentzian"` keeps the old behaviour.
+- **Control test power** raised from 2σ to 3.65σ (`CONTROL_POWER_SIGMA`), so that a cross strain makes a control line "agree" by chance less than 5 % of the time; at 2σ a weak 116 did so half the time. Control lines narrower than the fault-free model now make the verdict *not explained*.
+- Verdicts list the three lines with the largest residuals when a χ² test fails, and give small probabilities to two significant figures.
+
+### Fixed
+- **Peak fitting (affects 4.1 results too):** two peaks whose cores fell inside each other's minimum fitting window (0.3°) but outside the grouping reach were fitted separately, each with the other unmodelled in its window. Both fits failed: on the SRM 1979 60 nm data the 112 and 201 lines (0.26° apart, 0.018° wide) were lost. Such peaks are now fitted together, and a window otherwise stops short of a neighbour (`WINDOW_MERGE_CORE_FWHM`, `WINDOW_CLEAR_FWHM`). The shipped examples, and the 4.1.3 regression test, are unchanged.
+- **Indexing:** a peak with a line of the same phase within 2 × its FWHM that no peak was fitted to is now composite, not single (`BLEND_FWHM`, `BLEND_MIN_INTENSITY`); on SRM 1979, 315 and 322 (0.13° apart) had been fitted as one line.
+- **CIF reading:** gemmi gave a block with an incomplete cell a 1 Å cubic cell without a word. Missing parameters are now filled in where the crystal system fixes them, with a note, and refused otherwise; a cell that lacks the space group's symmetry is refused (NIST's SRM 1979 block gives γ = 90° for P6₃mc); a space group given only by its number is accepted when the number has one setting.
+
 ### Dependencies
 - gemmi (MPL-2.0), `>=0.7`, for CIFs, space groups and structure factors.
 
@@ -27,22 +43,22 @@ For 4.2.0. The changes for 4.1.4 are in the next section.
 - A stacking model forced on a cell that is neither hexagonal nor rhombohedral is refused with a warning; one that does not match the space group is warned about.
 - An upper bound above 0.20 now hands over instead of being quoted. The methods text says when the size was isotropic or the controls had to be fitted. Three literals that duplicated moved thresholds now use the constants.
 
-## Unreleased, for 4.1.4
-
-### Added
+### Prepared for 4.1.4: added
 - **Methods text.** Edit ▸ Copy methods text (Ctrl+Shift+C) copies a Methods paragraph describing the analysis as run: the version and its DOI, the peak model and Kα2 handling, the background, the reflections used, the standard and the instrument model, how the instrument was removed, the size convention and K, the six methods, the Monte Carlo and calibration uncertainties, and which method the quoted value comes from, followed by the citation. The *Result* tab shows it, every export writes it as `<name>_methods.txt`, and `volva.report.methods_text(result)` returns it (#32).
 - `volva/citation.py` holds the DOI for all versions and the DOI of each release; the About box gives the citation.
 - **Verdict.** A few words above the headline say what kind of answer the analysis gives (size and strain resolved, size resolved, a lower bound only, anisotropic, approximate, or not reported), coloured by level. It is also the first line of the result in the text report, and a `# Verdict:` header line in the summary CSV (`Interpretation.verdict`, `verdict_level`) (#33).
 - Each tab carries a tooltip saying what it shows; the method tabs say what the method assumes (`volva.methods.ASSUMPTIONS`) (#33).
 - Alt+← and Alt+→ step through the reflections on the *Peak* tab, and moving through the peak table moves the *Peak* tab with it (#33).
 
-### Changed
+### Prepared for 4.1.4: changed
 - Axis labels are written as quantity / unit (2θ / °, Size / nm, β cos θ / mrad), in place of quantity (unit) (#33).
 
-### Repository
+### Prepared for 4.1.4: repository
 - CI uses actions/checkout@v5 and actions/setup-python@v6, which run on Node.js 24; GitHub has deprecated Node.js 20 (#22).
+- `volva-cli --help` names the program `volva-cli`, not `volva`, which starts the desktop app (#26).
+- Documentation fixes (#25): no test count in `environment.yml`; copyright 2025–2026; generic instrument examples in the calibration note; dates with ordinals everywhere, including those `tools/bump_version.py` writes; users' own patterns, profiles, CIFs and tables at the top level are ignored by git.
 
-## 4.1.3: 16 November 2026
+## 4.1.3: 16th November 2026
 
 Preparation for the first public release. No change to any result.
 
@@ -67,7 +83,7 @@ Preparation for the first public release. No change to any result.
 - README rewritten for the public repository: installation with pip, a check on the synthetic examples, the command line and the Python interface. Corrected: 4.1.2 had 48 tests, not 42 (there are now 52), and asymmetry is fitted (split pseudo-Voigts, from 4.1.1), so the limitation that said it was not modelled has gone.
 
 
-## 4.1.2: 24 September 2026
+## 4.1.2: 24th September 2026
 
 Prompted by slow, noise-dominated analyses of four real laboratory patterns run at a 3σ detection threshold.
 
@@ -91,7 +107,7 @@ Prompted by slow, noise-dominated analyses of four real laboratory patterns run 
 - Method table in the text report no longer runs columns together.
 
 
-## 4.1.1: 24 September 2026
+## 4.1.1: 24th September 2026
 
 Changes prompted by the first calibration from a real LaB₆ scan.
 
@@ -112,7 +128,7 @@ Changes prompted by the first calibration from a real LaB₆ scan.
 - Strain from methods that find no Gaussian broadening reads "none detected".
 
 
-## 4.1.0: 24 September 2026
+## 4.1.0: 24th September 2026
 
 This release rebuilds Völva 4.0 as a package with a PySide6 desktop application. The audit IDs (C1–C5, M1–M8) refer to *Völva 4.0 audit for lab rollout*.
 

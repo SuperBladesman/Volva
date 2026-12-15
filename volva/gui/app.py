@@ -186,7 +186,7 @@ class MainWindow(QMainWindow):
         self.cmb_standard.addItems(list(C.STANDARDS))
         f.addRow("Standard:", self.cmb_standard)
         self.ed_note = QLineEdit()
-        self.ed_note.setPlaceholderText("e.g. Aeris, Cu, 1/4° divergence slit")
+        self.ed_note.setPlaceholderText("e.g. instrument, Cu, 1/4° divergence slit")
         f.addRow("Optics note:", self.ed_note)
         row = QHBoxLayout()
         b1 = QPushButton("Calibrate…")

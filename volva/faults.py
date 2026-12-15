@@ -221,7 +221,7 @@ def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> 
 def _predicted_breadth_deg(st: StackingResult, F, phi, ds, family, lam_nm) -> float:
     """Integral breadth (degrees 2θ) the family model gives a line, sample part only."""
     c, s = np.cos(np.radians(phi)), np.sin(np.radians(phi))
-    b = st.add_lorentzian(st.K * np.hypot(c / st.L_c, s / st.L_ab) + st.strain_S * ds, F * st.B_rod.get(family, 0.0))
+    b = st.add_lorentzian(float(st.size_term(phi)) + st.strain_S * ds, F * st.B_rod.get(family, 0.0))
     th = np.arcsin(min(lam_nm * ds / 2, 1.0))
     return float(np.degrees(b * lam_nm / np.cos(th)))
 

@@ -103,7 +103,8 @@ def analyse(path, phase_cif, inst_scale, tt_max, mc):
     pat = load_pattern(path)
     wl = pat.wavelength["ka1"]
     st = AnalysisSettings(wavelength="From file", doublet=False, mc_samples=mc,
-                          phases=[{"cif": phase_cif, "name": "ZnO"}], two_theta_max=tt_max)
+                          phases=[{"cif": phase_cif, "name": "ZnO"}], stacking="auto",
+                          two_theta_max=tt_max)
     prof = profile_11bm(wl, inst_scale) if inst_scale > 0 else None
     t0 = time.time()
     res = run_analysis(pat, prof, st)
@@ -160,7 +161,7 @@ def summarise(results, cert):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder")
-    ap.add_argument("--out", default=os.path.join(HERE, "srm1979_out"))
+    ap.add_argument("--out", default=os.path.join(HERE, "results_srm1979"))
     ap.add_argument("--inst-scale", type=float, default=1.0, help="scale on the nominal 11-BM widths (0 = none)")
     ap.add_argument("--tt-max", type=float, default=None, help="upper 2θ limit (degrees)")
     ap.add_argument("--mc", type=int, default=500, help="Monte Carlo draws per analysis")
@@ -170,7 +171,8 @@ def main(argv=None):
     with open(os.path.join(HERE, "srm1979_certified.json"), encoding="utf-8") as f:
         ref = json.load(f)
     tag = f"inst{a.inst_scale:g}" + (f"_tt{a.tt_max:g}" if a.tt_max else "")
-    report = {"settings": vars(a), "powders": {}}
+    settings = dict(vars(a), folder=os.path.basename(os.path.normpath(a.folder)), out=os.path.basename(a.out))
+    report = {"settings": settings, "powders": {}}
     for powder in ("15", "60"):
         if a.only and a.only != powder:
             continue
@@ -202,7 +204,7 @@ def main(argv=None):
                         "probabilities": {p["model"]: [p["value"], p["err"]] for p in r["faults"]["probabilities"]},
                         "control": r["faults"].get("control", {}).get("status")} if r["faults"] else None
                        for r in results],
-            "stacking": [{k: r["stacking"].get(k) for k in ("L_c_nm", "L_c_err_nm", "L_ab_nm", "L_ab_err_nm",
+            "stacking": [{k: r["stacking"].get(k) for k in ("shape", "L_c_nm", "L_c_err_nm", "L_ab_nm", "L_ab_err_nm",
                                                              "strain_in_fit", "strain_e", "strain_e_err",
                                                              "base_lorentzian_share")}
                          if r["stacking"] else None for r in results],

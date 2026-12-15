@@ -473,9 +473,12 @@ def plot_faults(fig, res):
             ax.fill_between(x, 1000 * (b - st.B_rod_err[k]) * x, 1000 * (b + st.B_rod_err[k]) * x, color=col,
                             alpha=0.15, lw=0)
         ph = np.linspace(0, 90, 181)
-        u, v = 1.0 / st.L_c, 1.0 / st.L_ab
-        ax2.plot(ph, 1000 * st.K * np.hypot(np.cos(np.radians(ph)) * u, np.sin(np.radians(ph)) * v), color=INK,
-                 lw=1, label="size model")
+        ax2.plot(ph, 1000 * st.size_term(ph), color=INK, lw=1,
+                 label=f"size term ({st.shape})" + (" + strain at each line" if st.strain_in_fit else ""))
+        if st.strain_in_fit:
+            fit = [r for r in st.lines if r.in_fit and np.isfinite(r.model_size)]
+            ax2.plot([r.phi_deg for r in fit], [1000 * r.model_size for r in fit], "x", color=INK, ms=5,
+                     label="fault-free model at each line")
     ax.axhline(0, color=INK, lw=0.5)
     ax.set_xlim(0, 1.02)
     _style(ax, "F = |l| / (c d*)", "Excess Lorentzian breadth / 10⁻³ nm⁻¹", "Fault plot")

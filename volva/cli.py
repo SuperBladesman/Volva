@@ -2,7 +2,7 @@
 Command-line interface.
 
   python -m volva                         launch the GUI
-  python -m volva calibrate LaB6.xy -o profile.json [--note "Aeris, 1/4° slit"]
+  python -m volva calibrate LaB6.xy -o profile.json [--note "instrument, Cu, 1/4° divergence slit"]
   python -m volva analyse sample.xy --profile profile.json -o results/
   python -m volva analyse *.xy --profile profile.json -o results/     (batch)
 """
@@ -141,7 +141,7 @@ def cmd_analyse(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="volva", description=f"Völva {__version__}: XRD crystallite size and strain")
+    p = argparse.ArgumentParser(prog="volva-cli", description=f"Völva {__version__}: XRD crystallite size and strain")
     p.add_argument("--version", action="version", version=f"Völva {__version__}")
     sub = p.add_subparsers(dest="cmd")
 
@@ -182,8 +182,9 @@ def build_parser():
     a.add_argument("--phase-name", help="name for the --cell phase")
     a.add_argument("--exclude", action="append", metavar="LO-HI",
                    help="leave out peaks between these 2θ values; repeat for more ranges")
-    a.add_argument("--stacking", choices=["auto", "abc", "two-layer", "none"], default="auto",
-                   help="stacking model for the first phase: from its space group (auto), or as given")
+    a.add_argument("--stacking", choices=["auto", "abc", "two-layer", "none"], default="none",
+                   help="stacking-fault analysis of the first phase (off unless asked for): model from its "
+                        "space group (auto), or as given")
     a.add_argument("--no-guided", action="store_true",
                    help="with a phase, do not fit missed lines at their calculated positions")
     common(a)

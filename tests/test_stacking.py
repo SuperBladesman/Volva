@@ -15,7 +15,7 @@ P3 = {"cell": CELL, "space_group": "R -3 m", "name": "P3"}
 
 def _run(profile, B_rod, seed=2, **kw):
     t, y, truth = synth.layered_pattern(CELL, "R -3 m", Lc=20, Lab=40, B_rod=B_rod, seed=seed)
-    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=300, **kw))
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=300, **kw))
     return res, truth
 
 
@@ -102,3 +102,11 @@ def test_a_forced_model_on_a_cubic_cell_is_refused(profile):
         phases=[{"cell": [5.4113] * 3 + [90] * 3, "space_group": "F m -3 m", "name": "CeO2"}], stacking="abc",
         mc_samples=100))
     assert res.stacking is None and any("neither a hexagonal nor a rhombohedral" in w for w in res.warnings)
+
+
+def test_stacking_is_opt_in_with_a_suggestion(profile):
+    """#61: with a layered space group and no stacking setting, no fault analysis, but the log offers it."""
+    t, y, _ = synth.layered_pattern(CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.0, seed=2)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=100))
+    assert res.stacking is None
+    assert any("--stacking auto" in line for line in res.log)

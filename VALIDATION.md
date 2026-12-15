@@ -1,4 +1,4 @@
-# Völva 4.1: validation protocol
+# Völva: validation
 
 **Purpose:** show, on this lab's instruments, that Völva reports crystallite size within agreed limits and never reports a size for crystallites beyond instrumental resolution. Complete this protocol before the tool is used for reported results.
 
@@ -59,7 +59,7 @@ Re-run the SRM 1979 check after any of the following:
 **Status, 15th December 2026: in progress. The fault analysis is not yet validated, and the results below are reported as found.**
 
 ### Generator
-Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of the Aeris scans over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
+Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of a typical laboratory scan over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
 
 ### First run (small set), after the review fixes
 - Set: twin and isolated inversion, p = 0, 0.01, 0.02, 0.05, 0.10, 0.20, N = 40 (22.4 nm), W = 20 nm, no strain, three noise draws each. That is 11 cases and 33 patterns.
@@ -124,4 +124,102 @@ What this shows:
 - **Lorentzian parts are biased.** With a realistic size distribution the profile lies between Gaussian and Lorentzian. Its Lorentzian part understates the size broadening, so the default fit overestimates sizes by 60–90 % and biases the probabilities.
 - **Total breadths work.** Sizes come back within about 5 %, and probabilities within 7 % at p = 0.05–0.10 for both fault models.
 - **A small offset remains.** At low p there is an offset of about 0.01 in probability, which turns unfaulted patterns into *not separated*. The ellipsoid size model is the likely cause, since the crystals are discs (#60).
-- **The trade-off.** With total breadths, a weak control line no longer separates a Lorentzian cross strain from faults: two negative-control tests fail. So the default stays on Lorentzian parts until the joint fault and cross-strain fit (#59) is in. `stacking_breadth="total"` is available meanwhile.
+- **The trade-off.** With total breadths, a weak control line no longer separated a Lorentzian cross strain from faults: two negative-control tests failed. The SRM 1979 work (§8) resolved this: the control test now requires 95 % power, the fault term is added to the Lorentzian part of the profile, and total breadths are the default.
+
+After those changes, and the cylinder size model (#60), the same seven cases give (total breadths, two draws each): unfaulted 0.006 (*no faulting*, both draws); twins 0.029, 0.058 and 0.108 at 0.02, 0.05 and 0.10; inversions 0.026, 0.056 and 0.113. A positive bias of about 0.006–0.013 remains, and several faulted cases come out *not separated* (no usable control line) or *not explained*. The full grid (#65) will set the working range.
+
+## 8. Certified data: NIST SRM 1979 and SRM 660c (15th December 2026)
+
+**Status: per-line ⟨L⟩vol passed for both powders; ⟨L⟩area passed for the 15 nm powder and is 15 % low for the 60 nm powder, for the reason given below.** Development version on branch `srm1979-validation` (after 4.1.3).
+
+### Data
+NIST released the data behind both certificates (data release mds2-2269, https://doi.org/10.18434/M32269):
+- `srm_1979_cifs_20201110a.zip`: nine pdCIF files from APS 11-BM (λ = 0.41419 Å, capillary), five bottles of the 15 nm powder and four of the 60 nm powder. Each holds the measured pattern, the same pattern on a corrected angle scale, and NIST's recomputed fit; Völva reads the corrected measured block.
+- `srm_660c_cifs_20201029_081700.zip`: 20 laboratory scans of SRM 660c LaB₆ (NIST divergent-beam diffractometer, Cu Kα, post-specimen graphite analyser), segmented around the peaks.
+
+The files are not in the repository. Unpack the zips and run `python validation/srm1979.py FOLDER` and `python validation/srm660c_null.py FOLDER`; the outputs are in `validation/results_srm1979/`. The certified values (Tables 3–5 of Cline *et al.*, 2020, *J. Res. NIST* 125, 125020) are in `validation/srm1979_certified.json`.
+
+### What is compared
+NIST certifies ⟨L⟩area and ⟨L⟩vol for 22 reflections of each powder, from Fourier transforms of the individual 11-BM profiles. They are apparent values: each includes every kind of sample broadening (size, faults, strain). Völva's equivalents need no model: ⟨L⟩vol = λ / (β cos θ) from the integral breadth of the sample profile, and ⟨L⟩area = λ / (2 β_L cos θ) from its Lorentzian part (a Voigt's Fourier coefficients are exp(−2β_C L − πβ_G² L²), so the initial slope gives ⟨L⟩area = 1/2β_C). Each value is the mean over the bottles, against the certified value and its expanded (k = 2) Type A+B uncertainty.
+
+**Phase.** `validation/srm1979_ZnO_15nm.cif` and `_60nm.cif` hold NIST's atom sites with the certified cells. NIST's own block gives γ = 90° and no b, α or β for this hexagonal cell; Völva now refuses a cell that lacks the space group's symmetry, so the CIF was written out in full.
+
+**Instrument.** The run-specific 11-BM calibration (a high-resolution SRM 660c scan) is not in the release. The nominal GSAS-II parameters for APS 11-BM at 30 keV were used (`defaultIparms.py`: U 1.163, V −0.126, W 0.063 centideg², X = Y = 0), an instrument FWHM of 0.006–0.010°, purely Gaussian, against sample breadths of about 0.2° (15 nm) and 0.03° (60 nm).
+
+### Per-line results (all 2θ, nominal instrument profile)
+Völva / certified ± U, in nm; **✗** marks a value outside the certified uncertainty.
+
+| hkl (NIST) | Warren class | 15 nm ⟨L⟩vol: Völva / certified | 15 nm ⟨L⟩area | 60 nm ⟨L⟩vol | 60 nm ⟨L⟩area |
+|---|---|---|---|---|---|
+| 010 | unaffected | 26.7 / 26.5 ± 2.9 | 18.2 / 18.4 ± 3.0 | 116.7 / 112.4 ± 12.8 | 65.2 / 76.1 ± 15.5 |
+| 002 | unaffected | 29.1 / 28.6 ± 3.0 | 19.8 / 18.9 ± 3.1 | 107.4 / 106.0 ± 12.0 | 64.6 / 75.5 ± 12.3 |
+| 011 | affected, l odd | 23.3 / 23.5 ± 2.6 | 14.1 / 14.7 ± 2.4 | 102.4 / 101.7 ± 11.6 | 55.1 / 67.7 ± 10.9 **✗** |
+| 012 | affected, l even | 16.2 / 16.3 ± 1.9 | 8.1 / 8.3 ± 1.4 | 77.7 / 76.0 ± 8.8 | 38.8 / 39.6 ± 6.5 |
+| 110 | unaffected | 25.6 / 26.1 ± 2.8 | 17.4 / 19.2 ± 3.5 | 106.7 / 106.5 ± 11.9 | 58.0 / 71.6 ± 11.3 **✗** |
+| 013 | affected, l odd | 19.8 / 20.1 ± 2.2 | 10.6 / 11.2 ± 1.8 | 83.5 / 84.0 ± 10.4 | 43.7 / 52.1 ± 12.2 |
+| 020 | unaffected | 24.8 / 24.7 ± 2.8 | 16.0 / 16.4 ± 3.3 | 101.6 / 97.0 ± 12.9 | 56.0 / 57.6 ± 14.0 |
+| 112 | unaffected | 24.8 / 24.8 ± 2.6 | 15.8 / 16.1 ± 2.6 | 97.0 / 97.7 ± 11.0 | 51.1 / 63.7 ± 10.2 **✗** |
+| 021 | affected, l odd | 23.0 / 23.4 ± 2.8 | 14.1 / 15.5 ± 3.4 | 95.8 / 96.6 ± 10.7 | 48.2 / 61.1 ± 9.6 **✗** |
+| 004 | unaffected | 26.1 / 26.7 ± 3.0 | 16.3 / 18.8 ± 3.7 | 94.9 / 95.9 ± 11.1 | 51.1 / 63.3 ± 10.5 **✗** |
+| 022 | affected, l even | 17.7 / 17.8 ± 2.0 | 9.3 / 9.4 ± 1.5 | 79.3 / 79.1 ± 9.6 | 39.7 / 44.5 ± 10.9 |
+| 014 | affected, l even | 14.4 / 14.5 ± 1.8 | 7.2 / 7.8 ± 1.8 | 66.7 / 66.7 ± 8.7 | 33.3 / 34.4 ± 8.2 |
+| 023 | affected, l odd | 19.5 / 19.7 ± 2.2 | 10.7 / 11.1 ± 1.8 | 81.0 / 82.0 ± 9.1 | 40.5 / 50.0 ± 8.2 **✗** |
+| 210 | unaffected | 24.2 / 22.9 ± 2.5 | 16.5 / 14.1 ± 2.2 **✗** | 93.6 / 88.7 ± 10.2 | 47.4 / 48.5 ± 7.7 |
+| 211 | affected, l odd | 22.2 / 22.0 ± 2.3 | 13.3 / 13.2 ± 2.1 | 88.7 / 87.4 ± 11.0 | 44.9 / 49.4 ± 11.8 |
+| 114 | unaffected | 23.4 / 23.3 ± 2.5 | 13.8 / 13.6 ± 2.2 | 85.5 / 85.2 ± 10.3 | 43.6 / 49.9 ± 11.9 |
+| 212 | affected, l even | 18.1 / 17.8 ± 2.0 | 9.6 / 9.4 ± 1.6 | 76.4 / 76.6 ± 9.7 | 38.2 / 41.9 ± 10.1 |
+| 015 | affected, l odd | 18.2 / 18.7 ± 2.2 | 9.3 / 10.3 ± 2.4 | 74.3 / 75.8 ± 8.7 | 37.2 / 45.8 ± 7.1 **✗** |
+| 024 | affected, l even | 17.9 / 15.3 ± 1.9 **✗** | 12.8 / 8.5 ± 1.6 **✗** | 66.4 / 67.0 ± 8.7 | 33.2 / 37.4 ± 8.7 |
+| 030 | unaffected | 22.8 / 22.9 ± 2.4 | 13.9 / 14.3 ± 2.4 | 88.7 / 89.6 ± 9.7 | 44.8 / 56.3 ± 9.0 **✗** |
+| 213 | affected, l odd | 19.3 / 19.4 ± 2.1 | 10.6 / 10.8 ± 1.7 | 77.7 / 78.5 ± 9.9 | 38.8 / 44.6 ± 10.5 |
+| 032 | unaffected | 22.3 / 22.3 ± 2.4 | 13.3 / 13.6 ± 2.3 | 84.4 / 86.0 ± 10.3 | 42.2 / 50.9 ± 8.2 **✗** |
+
+| | ⟨L⟩vol within U | median ratio | ⟨L⟩area within U | median ratio |
+|---|---|---|---|---|
+| 15 nm | 21 / 22 | 0.996 | 20 / 22 | 0.979 |
+| 60 nm | 22 / 22 | 0.999 | 13 / 22 | 0.856 |
+
+Against the protocol's criteria in §4 (±15 % per line at 15 nm, ±10 % at 60 nm), ⟨L⟩vol passes for 21 of 22 lines at 15 nm (024: +17 %) and 22 of 22 at 60 nm.
+
+**Sensitivity to the instrument profile** (instrument widths × 0 and × 2):
+
+| Instrument widths | 15 nm ⟨L⟩vol | 60 nm ⟨L⟩vol | 15 nm ⟨L⟩area | 60 nm ⟨L⟩area |
+|---|---|---|---|---|
+| × 0 (none) | 21 / 22, 0.992 | 22 / 22, 0.928 | 20 / 22, 0.979 | 13 / 22, 0.849 |
+| × 1 (nominal) | 21 / 22, 0.996 | 22 / 22, 0.999 | 20 / 22, 0.979 | 13 / 22, 0.856 |
+| × 2 | 21 / 22, 1.011 | 0 / 22, 1.310 | 20 / 22, 0.979 | 21 / 22, 1.078 |
+
+What this shows:
+- **⟨L⟩vol is right** for both powders with the nominal profile, and is insensitive to the instrument at 15 nm.
+- **The 60 nm ⟨L⟩area is 15 % low.** It is the only quantity that depends on the instrument's Lorentzian part, which the nominal profile sets to zero, so any Lorentzian component of the real 11-BM profile is counted as sample broadening. Doubling the Gaussian widths moves ⟨L⟩area into agreement but puts ⟨L⟩vol 31 % high, so no Gaussian-only profile fits both; the real profile has a Lorentzian part. NIST give ⟨L⟩area the wider uncertainty (15 % against 10 %) because it is the more sensitive quantity. This needs the run-specific instrument scan to settle.
+- **The two outliers at 15 nm** are weak, broad lines: 024 (an l-even affected line, the broadest in the pattern) and the ⟨L⟩area of 210.
+
+### Stacking faults (information values, not certified)
+NIST's TOPAS fits (Table 2 of Cline *et al.*; Warren model, spherical log-normal crystallites, Lorentzian strain) give fault probabilities as information values. Völva's two-layer analysis (`stacking="auto"`; mean of the bottles, with the spread between bottles in brackets):
+
+| | Range | Verdict | Growth faults β | Deformation faults α | L_c / L_ab (nm) | Strain e |
+|---|---|---|---|---|---|---|
+| 15 nm | 2θ ≤ 27.8° (certified lines, d* ≤ 11.6 nm⁻¹) | *Faulted*, 5/5 | 0.0097 (0.0005) | 0.0026 (0.0003) | 32.3 / 30.2 | 5 × 10⁻⁴ |
+| 15 nm | all, to d* = 19 nm⁻¹ | *not explained*, 5/5 | | | 26.0 / 24.7 | |
+| 60 nm | 2θ ≤ 27.8° | *Faulted*, 4/4 | 0.0014 (0.0001) | 0.0003 (0.0000) | 130.4 / 142.2 | 2 × 10⁻⁴ |
+| 60 nm | all | *not separated*, 4/4 (no usable control line) | ≤ 0.0021 | ≤ 0.0007 | 132.4 / 144.7 | |
+| NIST, 11-BM | | | 0.0126 (15 nm), 0.00157 (60 nm) | 0.0012, 0.00028 | ⟨L⟩vol 31.4, 138.9 (spheres) | ε₀ = 200, 73 × 10⁻⁶ (TOPAS Lorentzian strain, a different quantity) |
+| NIST, laboratory | | | 0.0108, 0.00147 | 0.0016, 0.00035 | 31.7, 128.3 | |
+
+- At 60 nm Völva's probabilities and sizes agree with NIST's. At 15 nm the growth-fault probability is 23 % below NIST's 11-BM value and agrees with their laboratory value. The deformation-fault probability is twice NIST's. The sum, α + β, agrees within 4 % (0.0123 against 0.0138); the split between the two is the less certain part.
+- Over the full range the 15 nm verdict is *not explained*: the lines beyond d* ≈ 12 nm⁻¹ crowd together and their residuals are large (214, 321, 313). NIST found the same limit with whole-pattern fitting: beyond d* = 13 nm⁻¹ the Warren model's hkl dependence no longer matched their ⟨L⟩area values (Cline *et al.*, 2020, §7). Limiting the range to the resolved lines is the user's decision, and the verdict lists the lines with the largest residuals to help make it.
+- At 60 nm over the full range, no control line could detect the cross strain that would explain the faults, so the verdict stops at *not separated*, with upper bounds that include NIST's values.
+
+### SRM 660c as a sample (negative control)
+Scan 100a calibrated the instrument; the other 19 scans were analysed as samples. **All 19 gave no size**: *lower bound only, beyond the instrument's reliable range* (L_vol > 174–206 nm), with 21–23 of 24 reflections at the resolution limit (`results_srm1979/srm660c_null_profile_100a.csv`). The two lowest-angle lines (100, 110) are 20–35 % broader than the Caglioti curve predicts. This is the low-angle mismatch of the instrument model that NIST also report for this diffractometer (§7 of the SRM 1979 paper). It does not change the verdict.
+
+### Bugs found by this validation (fixed)
+- Two sharp peaks inside each other's 0.3° fitting window but outside the grouping reach were fitted separately, each with the other unmodelled in its window, and both fits failed (60 nm: 112 and 201 lost).
+- A line of the same phase 0.13° away with no fitted peak was absorbed into a "single" peak (15 nm: 315 and 322).
+- gemmi gave the NIST block, which has an incomplete cell, a 1 Å cubic cell without a word.
+- Without a strain term the family fit failed the unaffected test on the 15 nm powder; the fault term was added to total breadths (understating it); the control test passed a weak line by chance half the time.
+
+### Still to do
+- The run-specific 11-BM instrument profile, to settle the 60 nm ⟨L⟩area.
+- The IUCr CPD ceria round robin (Balzar *et al.*, 2004): its data could not be fetched from here.
+- Laboratory data on SRM 1979 (the protocol in §§1–5) on the instruments Völva will be used on.

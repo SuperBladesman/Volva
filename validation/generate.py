@@ -9,7 +9,7 @@ models). DIFFaX gives the sample's own pattern; this script then
      FWHMs the shipped profile (examples/SYNTHETIC_LaB6_profile.json) gives at each angle,
   2. adds Cu Kα2 at half the Kα1 intensity,
   3. scales the strongest point to PEAK counts over a background, resamples to the step of the
-     real Aeris scans (0.0217°, 10–100°) and adds Poisson noise with a fixed seed.
+     typical laboratory scans (0.0217°, 10–100°) and adds Poisson noise with a fixed seed.
 
 It writes one .xy file per case and draw, a JSON file of the true values, and the noise-free
 DIFFaX output (validation/sample/*.npz). The .xy files are not committed (the repository ignores

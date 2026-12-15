@@ -58,3 +58,12 @@ def test_phase_order_follows_the_command_line(tmp_path):
     assert bad.returncode != 0 and b"go with --cell" in bad.stderr
     missing = run("analyse", str(EX / "SYNTHETIC_CeO2_Lvol34nm.xy"), "--cif", "no_such.cif", "-o", "out3")
     assert missing.returncode == 2 and b"Phase not read" in missing.stderr
+
+
+def test_usage_names_volva_cli(capsys):
+    """#26: the command-line help names the installed command, volva-cli (volva starts the app)."""
+    import pytest as _pytest
+    from volva import cli
+    with _pytest.raises(SystemExit):
+        cli.main(["--help"])
+    assert capsys.readouterr().out.startswith("usage: volva-cli")

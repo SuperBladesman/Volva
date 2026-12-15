@@ -15,6 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def ordinal(n: int) -> str:
+    """16 -> '16th', 1 -> '1st', 22 -> '22nd', 13 -> '13th' (UK date style, as in docs/HISTORY.md)."""
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def sub(path, pattern, repl, count=1):
     p = ROOT / path
     with open(p, encoding="utf-8", newline="") as f:      # keep CRLF in the Windows files
@@ -48,7 +54,7 @@ def main(version, date):
     sub("README.md", r"Volva_[\d.]+_Setup\.exe", f"Volva_{version}_Setup.exe", count=0)
     sub("README.md", r"The current version is \*\*[\d.]+\*\*", f"The current version is **{version}**")
     d = __import__("datetime").date.fromisoformat(date)
-    sub("CHANGELOG.md", r"^## Unreleased$", f"## {version}: {d.day} {d.strftime('%B %Y')}")
+    sub("CHANGELOG.md", r"^## Unreleased$", f"## {version}: {ordinal(d.day)} {d.strftime('%B %Y')}")
     print(f"Version {version}, {date}. Check `git diff`, then run the tests.")
 
 

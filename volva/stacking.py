@@ -28,6 +28,7 @@ every line's Monte Carlo breadths. The Gaussian parts give a strain for each fam
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -107,6 +108,8 @@ class StackingResult:
     L_c_err: float = np.nan
     L_ab: float = np.nan
     L_ab_err: float = np.nan
+    shape: str = "ellipsoid"             # crystallite shape of the size term: ellipsoid or cylinder
+    shape_aic: Dict[str, float] = field(default_factory=dict)
     # isotropic strain term S d* (S = 2 e, Williamson–Hall apparent strain e), kept when it is significant
     strain_tested: bool = False
     strain_in_fit: bool = False
@@ -131,6 +134,15 @@ class StackingResult:
     def lines_in(self, fam) -> List[LineRecord]:
         return [r for r in self.lines if r.family == fam]
 
+    @property
+    def cylinder_D(self):
+        """Cylinder diameter (nm) from the in-plane <L>vol, when the cylinder model was chosen."""
+        return 3 * np.pi * self.L_ab / 8 if self.shape == "cylinder" and np.isfinite(self.L_ab) else None
+
+    def size_term(self, phi_deg):
+        """The fitted size term K / <L>vol (1/nm) in direction phi."""
+        return self.K * size_term(self.shape, phi_deg, 1.0 / self.L_c, 1.0 / self.L_ab)
+
     def add_lorentzian(self, base, inc):
         """Breadth of a line whose fault-free breadth is `base`, with a Lorentzian `inc` added."""
         return add_lorentzian(base, inc, self.base_rho, self.base_g)
@@ -145,6 +157,8 @@ class StackingResult:
                     size_label=self.size_label, K=self.K, fit_ok=self.fit_ok, fit_note=self.fit_note,
                     isotropic=self.isotropic, controls_in_fit=self.controls_in_fit,
                     L_c_nm=self.L_c, L_c_err_nm=self.L_c_err, L_ab_nm=self.L_ab, L_ab_err_nm=self.L_ab_err,
+                    shape=self.shape, shape_aic=dict(self.shape_aic),
+                    cylinder_D_nm=self.cylinder_D, cylinder_H_nm=self.L_c if self.shape == "cylinder" else None,
                     strain_tested=self.strain_tested, strain_in_fit=self.strain_in_fit,
                     strain_e=self.strain_S / 2, strain_e_err=self.strain_S_err / 2, strain_p=self.strain_p,
                     base_lorentzian_share=self.base_rho,
@@ -271,28 +285,81 @@ def lorentzian_increment(obs, base, rho, g=None):
     return float(brentq(f, lo, hi))
 
 
+# ------------------------------------------------------------------ crystallite shapes
+ELLIPSOID, CYLINDER = "ellipsoid", "cylinder"
+
+
+def _cyl_lvol(phi, h, ny=201, nu=601):
+    """<L>vol / H for a cylinder (axis along c, height H, diameter D = H / h) along a direction phi (rad)
+    from its axis: the integral over the projected area of chord length squared, over the volume."""
+    R, H = 0.5 / h, 1.0
+    s, c = np.sin(phi), np.cos(phi)
+    y = np.linspace(-R, R, ny)[:, None]
+    w = np.sqrt(np.clip(R * R - y * y, 0, None))
+    umax = R * c + H / 2 * s
+    u = np.linspace(-umax, umax, nu)[None, :]
+    if s < 1e-9:
+        L = np.where(u * u + y * y <= R * R, H, 0.0)
+    elif c < 1e-9:
+        L = np.where(np.abs(u) <= H / 2, 2 * w, 0.0) * np.ones_like(u)
+    else:
+        lo = np.maximum((-u * c - w) / s, (u * s - H / 2) / c)
+        hi = np.minimum((-u * c + w) / s, (u * s + H / 2) / c)
+        L = np.clip(hi - lo, 0, None)
+    return float((L ** 2).sum() / L.sum())
+
+
+@lru_cache(maxsize=1)
+def _cyl_table():
+    """ln(<L>vol / H) on a grid of ln(H / D) and phi (degrees), for interpolation."""
+    from scipy.interpolate import RegularGridInterpolator
+    lh = np.linspace(np.log(0.02), np.log(50.0), 61)
+    ph = np.linspace(0.0, 90.0, 46)
+    tab = np.array([[np.log(_cyl_lvol(np.radians(q), np.exp(a))) for q in ph] for a in lh])
+    return RegularGridInterpolator((lh, ph), tab)
+
+
+def size_term(shape, phi_deg, u, v):
+    """1 / <L>vol (1/nm) in direction phi from c, for L_c = 1/u along c and L_ab = 1/v in the plane.
+
+    ellipsoid: hypot(u cos phi, v sin phi), exact for an ellipsoid of revolution.
+    cylinder:  height H = L_c and diameter D = 3 pi L_ab / 8 (a disc's in-plane <L>vol is 8D/3pi),
+               with <L>vol(phi) from chord lengths (cf. Langford & Louër, 1991, J. Appl. Cryst. 24, 149)."""
+    phi = np.asarray(phi_deg, float)
+    u, v = np.asarray(u, float), np.asarray(v, float)
+    if shape != CYLINDER:
+        return np.hypot(np.cos(np.radians(phi)) * u, np.sin(np.radians(phi)) * v)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        h = 8.0 * v / (3.0 * np.pi * u)            # H / D
+    lh = np.clip(np.log(np.where(np.isfinite(h) & (h > 0), h, 50.0)), np.log(0.02), np.log(50.0))
+    a, b = np.broadcast_arrays(lh, np.clip(phi, 0.0, 90.0))
+    f = np.exp(_cyl_table()(np.stack([a.ravel(), b.ravel()], axis=-1))).reshape(a.shape)   # <L>vol / H
+    return u / f
+
+
 def _nsize(iso):
     return 1 if iso else 2
 
 
-def _model(params, rows, fams, K, iso, strain=False, rho=np.nan, g=np.nan):
-    """Breadth of each line (1/nm): ellipsoid size term, + S d* if strain, + F B_rod for affected lines."""
+def _model(params, rows, fams, K, iso, strain=False, rho=np.nan, g=np.nan, shape=ELLIPSOID):
+    """Breadth of each line (1/nm): size term of the shape, + S d* if strain, + F B_rod for affected lines."""
     u = params[0]
     v = params[0] if iso else params[1]
     off = _nsize(iso)
     S = params[off] if strain else 0.0
     off += 1 if strain else 0
     out = []
-    for r in rows:
-        c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
-        m = K * np.hypot(c * u, s * v) + S * r.dstar
+    phis = np.array([r.phi_deg for r in rows])
+    sizes = K * size_term(shape, phis, u, v)
+    for r, sz in zip(rows, sizes):
+        m = sz + S * r.dstar
         if r.family in fams:
             m = add_lorentzian(m, r.F * params[off + fams.index(r.family)], rho, g)
         out.append(m)
     return np.array(out)
 
 
-def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan):
+def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan, shape=ELLIPSOID):
     g = gaussian_share(rho)
     from scipy.optimize import least_squares
     ns = _nsize(iso)
@@ -301,13 +368,13 @@ def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan):
         x0 = np.full(n, 0.0)
         x0[:ns] = max(np.median(y), 1e-3) / max(K, 1e-9)
         x0[ns:] = 1e-3
-    res = least_squares(lambda p: (_model(p, rows, fams, K, iso, strain, rho, g) - y) / sig, x0,
+    res = least_squares(lambda p: (_model(p, rows, fams, K, iso, strain, rho, g, shape) - y) / sig, x0,
                         bounds=(np.zeros(n), np.full(n, np.inf)), method="trf")
     _fit.last_jac = res.jac
     return res.x, float(np.sum(res.fun ** 2))
 
 
-def _strain_needed(y, sig, rows, fams, K, iso, rho=np.nan) -> Tuple[bool, float]:
+def _strain_needed(y, sig, rows, fams, K, iso, rho=np.nan, shape=ELLIPSOID) -> Tuple[bool, float]:
     """F-test: does an isotropic strain term S d* improve the family fit significantly?
 
     The term is offered only when the lines span a factor of 1.5 or more in d* (otherwise S d* cannot
@@ -317,8 +384,8 @@ def _strain_needed(y, sig, rows, fams, K, iso, rho=np.nan) -> Tuple[bool, float]
     n0 = _nsize(iso) + len(fams)
     if len(rows) < n0 + 3 or ds.max() < C.FAMILY_STRAIN_DSTAR_SPAN * ds.min():
         return False, np.nan
-    _, chi0 = _fit(y, sig, rows, fams, K, iso, rho=rho)
-    _, chi1 = _fit(y, sig, rows, fams, K, iso, strain=True, rho=rho)
+    _, chi0 = _fit(y, sig, rows, fams, K, iso, rho=rho, shape=shape)
+    _, chi1 = _fit(y, sig, rows, fams, K, iso, strain=True, rho=rho, shape=shape)
     dof1 = len(rows) - n0 - 1
     if chi1 <= 0 or chi0 <= chi1:
         return False, 1.0
@@ -364,12 +431,22 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
                             "the total breadths directly, which understates it when the lines are partly Gaussian.")
     rho = st.base_rho
     st.base_g = gaussian_share(rho)
-    strain, st.strain_p = _strain_needed(y, sig, fit_rows, fams, st.K, st.isotropic, rho)
+    # Each shape gets its own strain test; the one with the lower Akaike criterion (chi2 + 2k) is kept.
+    best = None
+    for shape in ((ELLIPSOID,) if st.isotropic else (ELLIPSOID, CYLINDER)):
+        strain_s, sp = _strain_needed(y, sig, fit_rows, fams, st.K, st.isotropic, rho, shape)
+        k = npar + (1 if strain_s else 0)
+        p_s, chi_s = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain_s, rho=rho, shape=shape)
+        st.shape_aic[shape] = float(chi_s + 2 * k)
+        if best is None or chi_s + 2 * k < best[0]:
+            best = (chi_s + 2 * k, shape, strain_s, sp)
+    _, st.shape, strain, st.strain_p = best
+    shape = st.shape
     st.strain_tested = bool(np.isfinite(st.strain_p))
     st.strain_in_fit = strain
     if strain:
         npar += 1
-    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain, rho=rho)
+    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain, rho=rho, shape=shape)
     st.chi2, st.dof = chi2, len(fit_rows) - npar
     # Linearised standard errors from the per-line sigmas (scaled up by the Birge ratio when the
     # scatter exceeds them); each reported uncertainty is the larger of this and the Monte Carlo one.
@@ -390,7 +467,8 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     P = np.empty((nd, npar))
     for j in range(nd):
         yj = np.array([d[j] for d in draws])
-        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy(), strain=strain, rho=rho)
+        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy(), strain=strain, rho=rho,
+                       shape=shape)
     with np.errstate(divide="ignore"):
         Lc = 1.0 / P[:, 0]
         Lab = 1.0 / (P[:, 0] if st.isotropic else P[:, 1])
@@ -422,9 +500,10 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
             continue
         c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
         # the fault-free breadth: size term plus the strain term when it is in the fit
-        r.model_size = float(st.K * np.hypot(c * p[0], s * (p[0] if st.isotropic else p[1]))
+        r.model_size = float(st.K * size_term(shape, r.phi_deg, p[0], p[0] if st.isotropic else p[1])
                              + st.strain_S * r.dstar)
-        size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1])) + S_draws * r.dstar
+        size_draws = st.K * size_term(shape, r.phi_deg, P[:, 0], P[:, 0] if st.isotropic else P[:, 1]) \
+            + S_draws * r.dstar
         r.model_size_err = float(np.std(size_draws))
         # the excess is the Lorentzian breadth added to the fault-free profile; in total-breadth mode it is
         # found by inverting add_lorentzian, and its errors scale with that inversion's derivatives
@@ -505,10 +584,15 @@ def analyse(res) -> Optional[StackingResult]:
     ix = res.indexing
     if ix is None or not ix.phases:
         return None
-    setting = getattr(res.settings, "stacking", "auto")
-    if setting == "none":
-        return None
+    setting = getattr(res.settings, "stacking", "none")
     phase = ix.phases[0]
+    if setting == "none":
+        kind = stacking_kind(phase)
+        if kind is not None:
+            res.log.append(f"Stacking: {phase.name} ({phase.space_group}) could hold {kind} stacking faults. "
+                           "Völva's fault analysis is off unless asked for: set stacking to 'auto' "
+                           "(command line: --stacking auto) to analyse the line families for faults.")
+        return None
     kind = stacking_kind(phase) if setting == "auto" else {"abc": ABC, "two-layer": TWO_LAYER}.get(setting)
     if kind is None:
         return None

@@ -1,0 +1,333 @@
+{
+ "settings": {
+  "folder": "srm_1979_cifs_20201110a",
+  "out": "results_srm1979",
+  "inst_scale": 0.0,
+  "tt_max": null,
+  "mc": 500,
+  "only": null
+ },
+ "powders": {
+  "15": {
+   "files": [
+    "5857_15_nm_174.cif",
+    "5858_15_nm_068.cif",
+    "5859_15_nm_149.cif",
+    "5860_15_nm_102.cif",
+    "5866_15_nm_022.cif"
+   ],
+   "headlines": [
+    "The broadening depends on hkl in a way this fault model does not explain (the affected lines do not follow |l|/(c d*) (\u03c7\u00b2 223.2 for 21 d.o.f., p = 9.3e-36; largest residuals 214 -8.6 \u03c3 (d* 12.1 nm\u207b\u00b9), 217 -6.4 \u03c3 (d* 16.4 nm\u207b\u00b9), 104 +4.5 \u03c3 (d* 8.5 nm\u207b\u00b9)); the unaffected lines do not follow the size model (\u03c7\u00b2 24.0 for 9 d.o.f., p = 0.0043; largest residuals 006 +2.4 \u03c3 (d* 11.5 nm\u207b\u00b9), 002 -2.3 \u03c3 (d* 3.8 nm\u207b\u00b9), 310 +2.0 \u03c3 (d* 12.8 nm\u207b\u00b9)); unequal layer spacings, another hkl-dependent broadening, or line breadths distorted where lines crowd together at high angle). Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended (FAULTS, TOPAS).",
+    "The broadening depends on hkl in a way this fault model does not explain (the affected lines do not follow |l|/(c d*) (\u03c7\u00b2 149.8 for 20 d.o.f., p = 6.8e-22; largest residuals 214 -8.2 \u03c3 (d* 12.1 nm\u207b\u00b9), 321 -4.2 \u03c3 (d* 15.6 nm\u207b\u00b9), 104 +4.0 \u03c3 (d* 8.5 nm\u207b\u00b9)); the unaffected lines do not follow the size model (\u03c7\u00b2 25.6 for 9 d.o.f., p = 0.0023; largest residuals 220 +2.3 \u03c3 (d* 12.3 nm\u207b\u00b9), 002 -2.2 \u03c3 (d* 3.8 nm\u207b\u00b9), 006 +2.0 \u03c3 (d* 11.5 nm\u207b\u00b9)); unequal layer spacings, another hkl-dependent broadening, or line breadths distorted where lines crowd together at high angle). Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended (FAULTS, TOPAS).",
+    "The broadening depends on hkl in a way this fault model does not explain (the affected lines do not follow |l|/(c d*) (\u03c7\u00b2 150.7 for 20 d.o.f., p = 4.7e-22; largest residuals 214 -8.0 \u03c3 (d* 12.1 nm\u207b\u00b9), 321 -4.7 \u03c3 (d* 15.6 nm\u207b\u00b9), 104 +3.9 \u03c3 (d* 8.5 nm\u207b\u00b9)); the unaffected lines do not follow the size model (\u03c7\u00b2 31.3 for 9 d.o.f., p = 0.00026; largest residuals 006 +3.3 \u03c3 (d* 11.5 nm\u207b\u00b9), 002 -2.6 \u03c3 (d* 3.8 nm\u207b\u00b9), 220 +2.1 \u03c3 (d* 12.3 nm\u207b\u00b9)); unequal layer spacings, another hkl-dependent broadening, or line breadths distorted where lines crowd together at high angle). Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended (FAULTS, TOPAS).",
+    "The broadening depends on hkl in a way this fault model does not explain (the affected lines do not follow |l|/(c d*) (\u03c7\u00b2 153.2 for 20 d.o.f., p = 1.6e-22; largest residuals 214 -8.4 \u03c3 (d* 12.1 nm\u207b\u00b9), 104 +4.0 \u03c3 (d* 8.5 nm\u207b\u00b9), 321 -3.9 \u03c3 (d* 15.6 nm\u207b\u00b9)); the unaffected lines do not follow the size model (\u03c7\u00b2 27.9 for 9 d.o.f., p = 0.00099; largest residuals 006 +2.5 \u03c3 (d* 11.5 nm\u207b\u00b9), 002 -2.3 \u03c3 (d* 3.8 nm\u207b\u00b9), 220 +1.9 \u03c3 (d* 12.3 nm\u207b\u00b9)); unequal layer spacings, another hkl-dependent broadening, or line breadths distorted where lines crowd together at high angle). Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended (FAULTS, TOPAS).",
+    "The broadening depends on hkl in a way this fault model does not explain (the affected lines do not follow |l|/(c d*) (\u03c7\u00b2 159.0 for 20 d.o.f., p = 1.2e-23; largest residuals 214 -8.1 \u03c3 (d* 12.1 nm\u207b\u00b9), 321 -4.5 \u03c3 (d* 15.6 nm\u207b\u00b9), 104 +4.1 \u03c3 (d* 8.5 nm\u207b\u00b9)); the unaffected lines do not follow the size model (\u03c7\u00b2 30.3 for 9 d.o.f., p = 0.00038; largest residuals 006 +2.7 \u03c3 (d* 11.5 nm\u207b\u00b9), 002 -2.4 \u03c3 (d* 3.8 nm\u207b\u00b9), 310 +2.3 \u03c3 (d* 12.8 nm\u207b\u00b9)); unequal layer spacings, another hkl-dependent broadening, or line breadths distorted where lines crowd together at high angle). Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended (FAULTS, TOPAS)."
+   ],
+   "faults": [
+    {
+     "verdict": "not explained",
+     "probabilities": {
+      "persistent": [
+       0.0030775821363915193,
+       0.003779005692819573
+      ],
+      "isolated": [
+       0.0038292632927017707,
+       0.002471364508680187
+      ]
+     },
+     "control": "broadened"
+    },
+    {
+     "verdict": "not explained",
+     "probabilities": {
+      "persistent": [
+       0.0002303796691526764,
+       0.0031873785466500883
+      ],
+      "isolated": [
+       0.006534395382106213,
+       0.0021428975794077214
+      ]
+     },
+     "control": "broadened"
+    },
+    {
+     "verdict": "not explained",
+     "probabilities": {
+      "persistent": [
+       0.0014862061674203349,
+       0.0035036241839847613
+      ],
+      "isolated": [
+       0.005876870210403467,
+       0.002326851617324124
+      ]
+     },
+     "control": "broadened"
+    },
+    {
+     "verdict": "not explained",
+     "probabilities": {
+      "persistent": [
+       0.001143264205253495,
+       0.003401398706092545
+      ],
+      "isolated": [
+       0.006127507867946736,
+       0.00223272262036752
+      ]
+     },
+     "control": "broadened"
+    },
+    {
+     "verdict": "not explained",
+     "probabilities": {
+      "persistent": [
+       0.0010157265132861443,
+       0.003563910825903652
+      ],
+      "isolated": [
+       0.006336374755892154,
+       0.0023714636104597547
+      ]
+     },
+     "control": "broadened"
+    }
+   ],
+   "stacking": [
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 25.900207416700336,
+     "L_c_err_nm": 2.126797959937981,
+     "L_ab_nm": 24.35287366036799,
+     "L_ab_err_nm": 1.0563488786955906,
+     "strain_in_fit": false,
+     "strain_e": 0.0,
+     "strain_e_err": NaN,
+     "base_lorentzian_share": 0.7560234988558162
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 26.22704770578563,
+     "L_c_err_nm": 1.8288411484713272,
+     "L_ab_nm": 24.819569387941545,
+     "L_ab_err_nm": 0.9354093070329016,
+     "strain_in_fit": false,
+     "strain_e": 0.0,
+     "strain_e_err": NaN,
+     "base_lorentzian_share": 0.7686299476332261
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 25.646697663608947,
+     "L_c_err_nm": 1.828813919949357,
+     "L_ab_nm": 24.62228827041092,
+     "L_ab_err_nm": 0.9577276665178304,
+     "strain_in_fit": false,
+     "strain_e": 0.0,
+     "strain_e_err": NaN,
+     "base_lorentzian_share": 0.7711305463379974
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 25.92637742965378,
+     "L_c_err_nm": 1.8527364247004539,
+     "L_ab_nm": 24.463553058277444,
+     "L_ab_err_nm": 0.9259278623840512,
+     "strain_in_fit": false,
+     "strain_e": 0.0,
+     "strain_e_err": NaN,
+     "base_lorentzian_share": 0.7760762821535706
+    },
+    {
+     "shape": "ellipsoid",
+     "L_c_nm": 25.72266566418995,
+     "L_c_err_nm": 1.879674283544288,
+     "L_ab_nm": 24.396199814784445,
+     "L_ab_err_nm": 0.9622032511058075,
+     "strain_in_fit": false,
+     "strain_e": 0.0,
+     "strain_e_err": NaN,
+     "base_lorentzian_share": 0.7648421016158672
+    }
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    [],
+    []
+   ],
+   "within_U_vol": 21,
+   "within_U_area": 20,
+   "n_certified": 22,
+   "median_ratio_vol": 0.9922335444095103,
+   "median_ratio_area": 0.9792403753286794,
+   "fault_summary": {
+    "verdicts": [
+     "not explained",
+     "not explained",
+     "not explained",
+     "not explained",
+     "not explained"
+    ],
+    "growth_mean": 0.001390631738300834,
+    "growth_sd": 0.0010491503235036987,
+    "deformation_mean": 0.0057408823018100675,
+    "deformation_sd": 0.001096190397140031,
+    "L_c_mean": 25.884599175987727,
+    "L_ab_mean": 24.530896838356465,
+    "nist_growth": 0.01259,
+    "nist_deformation": 0.00121,
+    "nist_L_vol_sphere": 31.39
+   }
+  },
+  "60": {
+   "files": [
+    "5856_60_nm_188.cif",
+    "5862_60_nm_147.cif",
+    "5863_60_nm_077.cif",
+    "5864_60_nm_025.cif"
+   ],
+   "headlines": [
+    "Faulting likely, but not separated from cross strain (no usable control line): L_vol along c 126.5 \u00b1 6.5 nm, in-plane 137.2 \u00b1 6.8 nm (fitted to 3 00l, 7 hk0 and 22 affected lines); stacking coherence length \u039b_c \u2265 204 nm; fault probability \u2264 0.0020 if persistent (growth) faults or \u2264 0.00050 if isolated (deformation) faults.",
+    "Faulting likely, but not separated from cross strain (no usable control line): L_vol along c 124.6 \u00b1 6.3 nm, in-plane 134.9 \u00b1 6.3 nm (fitted to 3 00l, 7 hk0 and 22 affected lines); stacking coherence length \u039b_c \u2265 204 nm; fault probability \u2264 0.0022 if persistent (growth) faults or \u2264 0.00052 if isolated (deformation) faults.",
+    "Faulting likely, but not separated from cross strain (no usable control line): L_vol along c 120.8 \u00b1 6.0 nm, in-plane 130.8 \u00b1 6.0 nm (fitted to 3 00l, 7 hk0 and 22 affected lines); stacking coherence length \u039b_c \u2265 190 nm; fault probability \u2264 0.0023 if persistent (growth) faults or \u2264 0.00054 if isolated (deformation) faults.",
+    "Faulting likely, but not separated from cross strain (no usable control line): L_vol along c 122.5 \u00b1 6.1 nm, in-plane 131.8 \u00b1 6.1 nm (fitted to 3 00l, 7 hk0 and 22 affected lines); stacking coherence length \u039b_c \u2265 197 nm; fault probability \u2264 0.0022 if persistent (growth) faults or \u2264 0.00053 if isolated (deformation) faults."
+   ],
+   "faults": [
+    {
+     "verdict": "not separated",
+     "probabilities": {
+      "persistent": [
+       0.0013220662090334997,
+       0.0003565121948554323
+      ],
+      "isolated": [
+       0.0,
+       0.0002483201747974704
+      ]
+     },
+     "control": "none"
+    },
+    {
+     "verdict": "not separated",
+     "probabilities": {
+      "persistent": [
+       0.0014000165633249204,
+       0.00037551096955019085
+      ],
+      "isolated": [
+       0.0,
+       0.0002596814259289735
+      ]
+     },
+     "control": "none"
+    },
+    {
+     "verdict": "not separated",
+     "probabilities": {
+      "persistent": [
+       0.0014943420183731954,
+       0.0003984794027357437
+      ],
+      "isolated": [
+       0.0,
+       0.0002695697941331576
+      ]
+     },
+     "control": "none"
+    },
+    {
+     "verdict": "not separated",
+     "probabilities": {
+      "persistent": [
+       0.0013733782978251374,
+       0.0003931029706922327
+      ],
+      "isolated": [
+       0.0,
+       0.0002665430011390105
+      ]
+     },
+     "control": "none"
+    }
+   ],
+   "stacking": [
+    {
+     "shape": "cylinder",
+     "L_c_nm": 126.49347017810722,
+     "L_c_err_nm": 6.505818570524246,
+     "L_ab_nm": 137.15013290794104,
+     "L_ab_err_nm": 6.757609631958288,
+     "strain_in_fit": true,
+     "strain_e": 0.00023485100631427555,
+     "strain_e_err": 1.791929810639596e-05,
+     "base_lorentzian_share": 0.8669726338184234
+    },
+    {
+     "shape": "cylinder",
+     "L_c_nm": 124.64025475545836,
+     "L_c_err_nm": 6.286161846254288,
+     "L_ab_nm": 134.8796141683913,
+     "L_ab_err_nm": 6.283127282674564,
+     "strain_in_fit": true,
+     "strain_e": 0.00023576454956198556,
+     "strain_e_err": 1.7640442596553083e-05,
+     "base_lorentzian_share": 0.857912530031715
+    },
+    {
+     "shape": "cylinder",
+     "L_c_nm": 120.79424551706094,
+     "L_c_err_nm": 5.976558677913296,
+     "L_ab_nm": 130.82718056841185,
+     "L_ab_err_nm": 5.964300341985582,
+     "strain_in_fit": true,
+     "strain_e": 0.0002258307878837143,
+     "strain_e_err": 1.770683830747846e-05,
+     "base_lorentzian_share": 0.8651901770988626
+    },
+    {
+     "shape": "cylinder",
+     "L_c_nm": 122.49174910064484,
+     "L_c_err_nm": 6.141844953704777,
+     "L_ab_nm": 131.78139463823834,
+     "L_ab_err_nm": 6.053301722120159,
+     "strain_in_fit": true,
+     "strain_e": 0.00023168523068118986,
+     "strain_e_err": 1.7730615789235275e-05,
+     "base_lorentzian_share": 0.8822737801237781
+    }
+   ],
+   "warnings": [
+    [],
+    [],
+    [],
+    []
+   ],
+   "within_U_vol": 22,
+   "within_U_area": 13,
+   "n_certified": 22,
+   "median_ratio_vol": 0.9275583908844878,
+   "median_ratio_area": 0.8487983354996678,
+   "fault_summary": {
+    "verdicts": [
+     "not separated",
+     "not separated",
+     "not separated",
+     "not separated"
+    ],
+    "growth_mean": 0.0013974507721391883,
+    "growth_sd": 7.22422158561598e-05,
+    "deformation_mean": 0.0,
+    "deformation_sd": 0.0,
+    "L_c_mean": 123.60492988781783,
+    "L_ab_mean": 133.65958057074562,
+    "nist_growth": 0.00157,
+    "nist_deformation": 0.00028,
+    "nist_L_vol_sphere": 138.9
+   }
+  }
+ }
+}

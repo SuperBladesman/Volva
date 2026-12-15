@@ -48,7 +48,7 @@ class AnalysisSettings:
     phases: List[dict] = field(default_factory=list)
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
-    stacking: str = "auto"             # "auto" (from the space group), "abc", "two-layer" or "none"
+    stacking: str = "none"             # opt-in: "auto" (model from the space group), "abc", "two-layer" or "none"
     stacking_breadth: str = "total"        # family fit on "total" sample breadths (default), "lorentzian" parts, or "auto"
 
     @property
