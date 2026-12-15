@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import re
 import os
 import sys
 import warnings
@@ -55,6 +56,24 @@ def cmd_calibrate(args):
     return 0
 
 
+def _phases(args):
+    """--cif files first, in the order given; then a --cell with --space-group. The first is analysed."""
+    out = [{"cif": c} for c in (args.cif or [])]
+    if args.cell:
+        vals = [float(v) for v in args.cell.replace(",", " ").split()]
+        if len(vals) != 6 or not args.space_group:
+            raise SystemExit("--cell needs six numbers (a b c alpha beta gamma) and --space-group.")
+        out.append({"cell": vals, "space_group": args.space_group, "name": args.phase_name})
+    return out
+
+
+def _range(text):
+    m = re.fullmatch(r"\s*(\d+(?:\.\d*)?)\s*[-–]\s*(\d+(?:\.\d*)?)\s*", text)
+    if not m:
+        raise SystemExit(f"--exclude takes a range of 2θ such as 40.5-42 (got '{text}').")
+    return [float(m.group(1)), float(m.group(2))]
+
+
 def cmd_analyse(args):
     from .instrument import InstrumentProfile
     from .io import LoadError, load_pattern
@@ -78,7 +97,8 @@ def cmd_analyse(args):
             wavelength=args.wavelength, doublet=not args.no_doublet,
             size_convention=args.size, k_custom=args.k, bg_half_width=args.bg_width,
             prominence_sigma=args.prominence, min_r2=args.min_r2,
-            two_theta_min=args.tt_min, two_theta_max=args.tt_max)
+            two_theta_min=args.tt_min, two_theta_max=args.tt_max,
+            phases=_phases(args), excluded_ranges=[_range(r) for r in (args.exclude or [])])
         if args.wavelength == "Custom":
             s.custom_ka1 = args.ka1
             s.custom_ka2 = args.ka2 or args.ka1
@@ -126,6 +146,13 @@ def build_parser():
     a.add_argument("--tt-min", type=float)
     a.add_argument("--tt-max", type=float)
     a.add_argument("--no-figures", action="store_true")
+    a.add_argument("--cif", action="append", metavar="FILE",
+                   help="index against the phase in this CIF; repeat for more phases, the first being analysed")
+    a.add_argument("--cell", help="index against this cell, 'a b c alpha beta gamma' (Å, degrees)")
+    a.add_argument("--space-group", help="space group for --cell, e.g. 'R 3 m' or 160")
+    a.add_argument("--phase-name", help="name for the --cell phase")
+    a.add_argument("--exclude", action="append", metavar="LO-HI",
+                   help="leave out peaks between these 2θ values; repeat for more ranges")
     common(a)
     return p
 

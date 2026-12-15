@@ -119,6 +119,19 @@ def text_report(res: AnalysisResult) -> str:
         L.append(f"  {p.two_theta:8.3f} {p.hkl:>6} {'yes' if p.use else 'no':>4} {p.fit.fwhm:7.4f} "
                  f"{p.fit.eta:5.2f} {p.G_s:7.4f} {p.L_s:7.4f} {p.ratio:6.2f} {Dt:>10} "
                  f"{', '.join(p.flags + p.fit.flags)}")
+    if res.indexing is not None:
+        ix = res.indexing
+        L.append("")
+        L.append("INDEXING")
+        for ph in ix.phases:
+            L.append(f"  {ph.name}: {ph.source}, {ph.space_group}, cell "
+                     + ", ".join(f"{v:.5g}" for v in ph.cell))
+        for n in ix.notes:
+            L.append(f"  {n}")
+        L.append(f"  {'2θ':>8} {'status':<15} {'phase':<8} {'hkl':<24} {'Δ2θ':>7}  note")
+        for p in res.peaks:
+            dd = f"{p.two_theta - p.two_theta_calc:+.3f}" if np.isfinite(p.two_theta_calc) else ""
+            L.append(f"  {p.two_theta:8.3f} {p.status:<15} {p.phase:<8} {p.hkl:<24} {dd:>7}  {p.index_note}")
     L.append("")
     L.append("METHOD NOTES")
     for r in res.methods.values():
@@ -173,7 +186,9 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
         lo, hi = f"{lo:.1f}", f"{hi:.1f}"
         S.append(f"Only data between {lo} and {hi}° 2θ were analysed.")
     used = [p for p in res.peaks if p.use]
-    if used:
+    if res.indexing is not None:
+        S += _indexing_sentences(res, used)
+    elif used:
         t = [p.two_theta for p in used]
         span = f"{min(t):.1f}–{max(t):.1f}° 2θ"
         which = (f"All {len(used)} fitted reflections ({span}) were used" if len(used) == len(res.peaks)
@@ -231,6 +246,50 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
     return text
 
 
+def _join(items):
+    items = list(items)
+    if len(items) <= 1:
+        return "".join(items)
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def _indexing_sentences(res: AnalysisResult, used) -> list:
+    """What was indexed, which reflections were used, and why the others were not."""
+    ix, s = res.indexing, res.settings
+    S = []
+    ph = [f"{p.name} ({'from ' + p.source if p.source != 'cell' else 'from its cell'}, space group {p.space_group})"
+          for p in ix.phases]
+    S.append(f"Peaks were detected at a net area of at least {s.prominence_sigma:g}σ of the local counting noise "
+             f"and indexed against {_join(ph)}.")
+    if ix.n_displacement_lines >= C.MIN_DISPLACEMENT_LINES:
+        S.append(f"A specimen-displacement correction, Δ2θ = p cos θ, was fitted to {ix.n_displacement_lines} "
+                 f"single reflections (p = {ix.displacement:+.4f} ± {ix.displacement_err:.4f}°).")
+    if used:
+        S.append(f"Of the {len(res.peaks)} fitted peaks, {len(used)} were used: the {ix.primary} reflections "
+                 + _join([p.hkl for p in used]) + ".")
+    else:
+        S.append(f"None of the {len(res.peaks)} fitted peaks was used.")
+    why = []
+    for p in res.peaks:
+        if p.use:
+            continue
+        if p.status == "composite":
+            why.append(f"{p.two_theta:.1f}°, where {p.hkl.replace('+', ', ')} of {p.phase} overlap")
+        elif p.status == "ambiguous":
+            why.append(f"{p.two_theta:.1f}°, where {p.hkl} overlap")
+        elif p.status == "single":
+            why.append(f"{p.two_theta:.1f}°, {p.phase} {p.hkl}" + ("" if p.phase != ix.primary else ", deselected"))
+        elif p.status == "unindexed":
+            why.append(f"{p.two_theta:.1f}°, unindexed")
+        elif p.status == "excluded range":
+            why.append(f"{p.two_theta:.1f}°, in an excluded range")
+        else:
+            why.append(f"{p.two_theta:.1f}°, deselected")
+    if why:
+        S.append("Not used: " + "; ".join(why) + ".")
+    return S
+
+
 def write_peaks_csv(res: AnalysisResult, path: str):
     K, lam = res.settings.K, res.wavelength["ka1"]
     with open(path, "w", newline="", encoding="utf-8") as f:
@@ -241,7 +300,8 @@ def write_peaks_csv(res: AnalysisResult, path: str):
                     "eta_err", "skew", "integral_breadth_obs_deg", "G_obs_deg", "L_obs_deg", "G_inst_deg", "L_inst_deg",
                     "G_sample_deg", "L_sample_deg", "beta_sample_rad", "beta_sample_err_rad",
                     "beta_L_sample_rad", "beta_G_sample_rad", "broadening_ratio", "resolution_limited",
-                    "scherrer_size_nm", "scherrer_lower_bound_nm", "group_R2", "group_size", "flags"])
+                    "scherrer_size_nm", "scherrer_lower_bound_nm", "group_R2", "group_size", "flags"]
+                   + (["phase", "status", "two_theta_calc_deg", "components", "index_note"] if res.indexing else []))
         for p in res.peaks:
             rl = p.resolution_limited
             D = K * lam / (p.beta_s * np.cos(p.theta)) if p.beta_s > 0 and not rl else None
@@ -254,7 +314,10 @@ def write_peaks_csv(res: AnalysisResult, path: str):
                         _f(p.G_s, "{:.5f}"), _f(p.L_s, "{:.5f}"), _f(p.beta_s, "{:.6e}"),
                         _f(p.beta_s_err, "{:.3e}"), _f(p.beta_Ls, "{:.6e}"), _f(p.beta_Gs, "{:.6e}"),
                         _f(p.ratio, "{:.3f}"), rl, _f(D, "{:.2f}"), _f(B, "{:.0f}"),
-                        _f(p.fit.r2), p.fit.group_size, ";".join(p.flags + p.fit.flags)])
+                        _f(p.fit.r2), p.fit.group_size, ";".join(p.flags + p.fit.flags)]
+                       + ([p.phase, p.status, _f(p.two_theta_calc, "{:.4f}"),
+                           "; ".join(f"{c['phase']} {c['hkl']} {c['two_theta']:.3f}" for c in p.components),
+                           p.index_note] if res.indexing else []))
 
 
 def write_summary_csv(res: AnalysisResult, path: str):
@@ -314,6 +377,11 @@ def session_dict(res: AnalysisResult) -> dict:
         "instrument_profile_full": res.profile.to_dict() if res.profile else None,
         "log": res.log,
     }
+    if res.indexing is not None:
+        d["indexing"] = res.indexing.to_dict()
+        for row, p in zip(d["peaks"], res.peaks):
+            row.update(phase=p.phase, status=p.status, two_theta_calc=p.two_theta_calc, components=p.components,
+                       index_note=p.index_note)
     return clean(d)
 
 

@@ -131,3 +131,30 @@ INST_REL_UNC_FLOOR = 0.03
 # its fitted error (about 1e-5) means nothing, so it is given this uncertainty
 # and so down-weighted in the η trend.
 ETA_BOUND_UNC = 0.15        # uncertainty assigned to a standard peak whose eta hit 0 or 1 (censored)
+
+# ---------------------------------------------------------------------------
+# Indexing against a CIF or cell (4.2; volva/indexing.py). Used only when the
+# user gives one or more phases; without them nothing below is read.
+# ---------------------------------------------------------------------------
+
+# UNSOURCED. A fitted peak is assigned to a reflection that lies within 3 s.u.
+# of the fitted centre (a statistical convention) or within 0.25 x the observed
+# FWHM, whichever is larger (judgement: a quarter of the width allows for a
+# cell or displacement error that the fit's own s.u. does not cover).
+INDEX_TOL_SIGMA = 3.0
+INDEX_TOL_FWHM = 0.25
+
+# UNSOURCED. Two lines of a phase closer than 1.0 x the observed FWHM are not
+# separated by one fitted peak, so the peak is a composite; a Rayleigh-like
+# convention, to be tested on the synthetic composites in the 4.2 validation.
+UNRESOLVED_FWHM = 1.0
+
+# UNSOURCED. The specimen-displacement correction, delta(2theta) = p cos(theta),
+# is fitted only from at least this many single lines, so that it is not set
+# by one or two lines.
+MIN_DISPLACEMENT_LINES = 3
+
+# Not a threshold: a calculated intensity below this fraction of the phase's
+# strongest line is a numerical zero (an extinction of the structure), and the
+# reflection is not listed as a line.
+INDEX_NIL_INTENSITY = 1e-6

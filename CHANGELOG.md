@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+For 4.2.0. The changes for 4.1.4 are in the next section.
+
+### Added
+- **Indexing against a CIF or a cell** (#36). `AnalysisSettings(phases=[...], excluded_ranges=[...])`, or `volva-cli analyse --cif FILE [--cif FILE ...] --cell "a b c α β γ" --space-group SG --exclude LO-HI`. Völva lists each phase's allowed reflections in the scan range, with calculated powder intensities when the CIF has atoms, fits a specimen-displacement correction (Δ2θ = p cos θ) from at least three single reflections, and gives each fitted peak a status: single, composite (two or more reflections of one phase within the observed FWHM), ambiguous (reflections of more than one phase), unindexed, or in an excluded range. Only single reflections of the first phase are used. The report gains an INDEXING section; the peaks CSV and the session file gain phase, status, calculated position and components; the methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason (`volva/indexing.py`).
+- **CIF reading with gemmi** (#41), with the repairs Eir's reading stage needed, each recorded: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop (which gemmi reads as NaN), loops of placeholders, several data blocks, and rhombohedral groups in the reverse setting (converted to obverse). The file's symmetry operators are checked against the group it names (`volva/cif.py`).
+- New thresholds in `constants.py` and the README table: `INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM`, `UNRESOLVED_FWHM`, `MIN_DISPLACEMENT_LINES`, each marked unsourced with its reason.
+- A regression test: an analysis without a cell gives exactly the numbers 4.1.3 gives for the shipped examples (`tests/data/regression_4_1_3.json`), and a cell for CeO₂ changes only the labels.
+
+### Dependencies
+- gemmi (MPL-2.0), for CIFs and space groups. It is needed only when a phase is given.
+
+## Unreleased, for 4.1.4
+
 ### Added
 - **Methods text.** Edit ▸ Copy methods text (Ctrl+Shift+C) copies a Methods paragraph describing the analysis as run: the version and its DOI, the peak model and Kα2 handling, the background, the reflections used, the standard and the instrument model, how the instrument was removed, the size convention and K, the six methods, the Monte Carlo and calibration uncertainties, and which method the quoted value comes from, followed by the citation. The *Result* tab shows it, every export writes it as `<name>_methods.txt`, and `volva.report.methods_text(result)` returns it (#32).
 - `volva/citation.py` holds the DOI for all versions and the DOI of each release; the About box gives the citation.

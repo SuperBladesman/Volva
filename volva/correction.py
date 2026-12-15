@@ -50,6 +50,12 @@ class CorrectedPeak:
     component_mode: str = "both"
     flags: List[str] = field(default_factory=list)
     mc: dict = field(default_factory=dict, repr=False)
+    # indexing (4.2): set only when the analysis was given a cell or CIF
+    phase: str = ""
+    status: str = ""               # single, composite, ambiguous, unindexed or excluded range
+    index_note: str = ""
+    two_theta_calc: float = np.nan  # degrees, after the displacement correction
+    components: List[dict] = field(default_factory=list)
 
     @property
     def lorentz_fraction(self) -> float:
