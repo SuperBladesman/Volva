@@ -265,6 +265,16 @@ def _indexing_sentences(res: AnalysisResult, used) -> list:
         if ix.n_displacement_lines >= C.MIN_DISPLACEMENT_LINES and np.isfinite(ix.displacement):
             S.append(f"A specimen-displacement correction, Δ2θ = p cos θ, was fitted to {ix.n_displacement_lines} "
                      f"reflections (p = {ix.displacement:+.4f} ± {ix.displacement_err:.4f}°).")
+        tried = [a for a in res.guided if not a.note.startswith("not tried")]
+        if tried:
+            got = [a.hkl for a in tried if a.accepted]
+            miss = [a.hkl for a in tried if not a.accepted]
+            t = (f"{len(tried)} {ix.primary} reflection(s) missed by detection were fitted at their calculated "
+                 f"positions, with the centre held within {C.GUIDED_CENTRE_FWHM:g} × the expected FWHM and "
+                 f"accepted at an area significance of {C.GUIDED_AREA_SIGMA:g}σ")
+            t += f": {_join(got)} accepted" if got else ": none accepted"
+            t += f"; {_join(miss)} not detected." if miss else "."
+            S.append(t)
         if used:
             S.append(f"Of the {len(res.peaks)} fitted peaks, {len(used)} were used: the {ix.primary} reflections "
                      + _join([p.hkl for p in used]) + ".")
@@ -388,6 +398,9 @@ def session_dict(res: AnalysisResult) -> dict:
     }
     if res.indexing is not None:
         d["indexing"] = res.indexing.to_dict()
+        if res.guided:
+            d["indexing"]["guided"] = [dict(hkl=a.hkl, two_theta_calc=round(a.two_theta_calc, 4), accepted=a.accepted,
+                                            area_sigma=a.area_sigma, note=a.note) for a in res.guided]
         for row, p in zip(d["peaks"], res.peaks):
             row.update(phase=p.phase, status=p.status, two_theta_calc=p.two_theta_calc, components=p.components,
                        index_note=p.index_note)

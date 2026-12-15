@@ -125,7 +125,8 @@ def cmd_analyse(args):
             size_convention=args.size, k_custom=args.k, bg_half_width=args.bg_width,
             prominence_sigma=args.prominence, min_r2=args.min_r2,
             two_theta_min=args.tt_min, two_theta_max=args.tt_max,
-            phases=phases, excluded_ranges=[_range(r) for r in (args.exclude or [])])
+            phases=phases, excluded_ranges=[_range(r) for r in (args.exclude or [])],
+            guided=not args.no_guided)
         if args.wavelength == "Custom":
             s.custom_ka1 = args.ka1
             s.custom_ka2 = args.ka2 or args.ka1
@@ -181,6 +182,8 @@ def build_parser():
     a.add_argument("--phase-name", help="name for the --cell phase")
     a.add_argument("--exclude", action="append", metavar="LO-HI",
                    help="leave out peaks between these 2θ values; repeat for more ranges")
+    a.add_argument("--no-guided", action="store_true",
+                   help="with a phase, do not fit missed lines at their calculated positions")
     common(a)
     return p
 
