@@ -11,6 +11,7 @@ from typing import List, Optional
 import numpy as np
 from scipy.optimize import brentq
 
+from . import constants as C
 from .instrument import InstrumentProfile
 from .peaks import PeakFit
 from .profiles import (correct_components, decompose, gaussian_breadth,
@@ -255,8 +256,8 @@ def correct_peaks(fits: List[PeakFit], wl: dict, profile: Optional[InstrumentPro
         # breadth goes to the other component. This stops the quadrature term
         # sqrt(G_o^2 - G_i^2) turning noise into a large Gaussian breadth.
         sGo, sLo = float(np.std(Go)), float(np.std(Lo))
-        g_sig = (G_o - G_i) > 2 * np.hypot(sGo, sG)
-        l_sig = (L_o - L_i) > 2 * np.hypot(sLo, sL)
+        g_sig = (G_o - G_i) > C.SIGNIFICANCE_SIGMA * np.hypot(sGo, sG)
+        l_sig = (L_o - L_i) > C.SIGNIFICANCE_SIGMA * np.hypot(sLo, sL)
         only = None if (g_sig and l_sig) else ("G" if g_sig else "L")
         if only == "L" and not l_sig:
             only = "L"      # neither significant: treat any excess as size-like (Lorentzian)
@@ -286,9 +287,9 @@ def correct_peaks(fits: List[PeakFit], wl: dict, profile: Optional[InstrumentPro
             cp.beta_min = _min_resolvable_breadth(G_i, L_i, resolution_ratio) * DEG
             if cp.ratio < resolution_ratio:
                 cp.flags.append("near_resolution_limit")
-        if cp.beta_s < 2 * cp.beta_s_err or cp.beta_s <= 0:
+        if cp.beta_s < C.SIGNIFICANCE_SIGMA * cp.beta_s_err or cp.beta_s <= 0:
             cp.resolution_limited = True
             cp.flags.append("resolution_limited")
-        cp.beta_upper = cp.beta_s + 2 * cp.beta_s_err
+        cp.beta_upper = cp.beta_s + C.SIGNIFICANCE_SIGMA * cp.beta_s_err
         out.append(cp)
     return out

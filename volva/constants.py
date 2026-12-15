@@ -286,3 +286,59 @@ LINE_SIGMA_SNR_REF = 50.0
 # the same phase sits on that line's tail, which the background and its own fit
 # absorb; it is left out of the control test.
 CONTROL_CLEARANCE = 2.0
+
+# ---------------------------------------------------------------------------
+# Interpretation (moved from diagnostics.py in 4.2, #4; values unchanged from 4.1.3)
+# ---------------------------------------------------------------------------
+# UNSOURCED. sin(theta) must span at least 0.25 for the linear methods' angular range.
+ANGULAR_SPAN_MIN = 0.25
+# UNSOURCED. A mean Lorentzian fraction above 0.75 is "mostly Lorentzian (size)",
+# below 0.35 "mostly Gaussian (strain)".
+LORENTZ_FRACTION_HIGH = 0.75
+LORENTZ_FRACTION_LOW = 0.35
+# UNSOURCED (4.1.2). The Gaussian/Lorentzian split is determined only if at least two
+# reflections, and at least half of them, have eta free (0.005 < eta < 0.995) and
+# sigma(eta) < 0.25.
+ETA_BOUND_LOW = 0.005
+ETA_BOUND_HIGH = 0.995
+ETA_SIGMA_MAX = 0.25
+ETA_FREE_FRACTION = 0.5
+# UNSOURCED. A significant strain is also material when 4 e tan(theta) is at least
+# 15 % of the sample breadth over the three highest-angle reflections.
+MATERIAL_STRAIN_FRACTION = 0.15
+# UNSOURCED. Scherrer sizes falling with angle (r < -0.5, p < 0.05) count as evidence of strain.
+SCHERRER_TREND_R = -0.5
+SCHERRER_TREND_P = 0.05
+# UNSOURCED. Material strain in at most 25 % of the tests: not resolved; in more than
+# half: resolved; otherwise inconsistent.
+STRAIN_EVIDENCE_NONE = 0.25
+STRAIN_EVIDENCE_RESOLVED = 0.5
+# UNSOURCED (4.1.0). The sample is anisotropic when the sizes' CV exceeds 20 % and a
+# chi-square test gives p < 0.01 (with four or more reflections, also without the most deviant).
+ANISOTROPY_CV_PCT = 20.0
+ANISOTROPY_P = 0.01
+# UNSOURCED. Scatter above 15 % about the Williamson–Hall or Halder–Wagner line means
+# the isotropic model does not fit; a spread below 15 % of the median means the methods agree.
+LINEARITY_SCATTER_MAX = 0.15
+METHODS_AGREE_SPREAD = 0.15
+# UNSOURCED (statistical convention). The Monshi slope differs from 1 when |t| > 2.
+MONSHI_SLOPE_T = 2.0
+# UNSOURCED. A Scherrer size above half the largest resolvable size triggers the
+# measurable-range warning.
+SIZE_RANGE_WARNING = 0.5
+
+# UNSOURCED (statistical convention, about 95 %; moved in 4.2, #4). A breadth
+# component, a regression slope or intercept, or a strain is significant when it
+# exceeds 2 standard errors; limits quoted for unresolved values are at 2 sigma.
+SIGNIFICANCE_SIGMA = 2.0
+# UNSOURCED. Single-line strain is significant only if the per-reflection strains agree (CV < 50 %).
+SINGLE_LINE_STRAIN_CV = 0.5
+# UNSOURCED. The instrument profile and the sample were measured at different
+# wavelengths if their Kα1 differ by more than 2 parts in 10^4; no values are then reported.
+WAVELENGTH_MATCH_REL = 2e-4
+# UNSOURCED. A SNIP half-width below 1.5 x the widest FWHM triggers the warning
+# that the background may cut into peak tails.
+BG_HALF_WIDTH_WARN = 1.5
+# Not a threshold: Monte Carlo draws for the re-runs with the instrument profile
+# shifted by +-1 sigma (the calibration systematic).
+SYSTEMATIC_MC_SAMPLES = 200

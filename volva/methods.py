@@ -239,8 +239,8 @@ def single_line(peaks, lam, K) -> MethodResult:
     Ds, Derr, es, eerr, sig_L, sig_G = [], [], [], [], [], []
     for p in valid:
         c, t = np.cos(p.theta), np.tan(p.theta)
-        L_ok = p.beta_Ls > 2 * p.beta_Ls_err
-        G_ok = p.beta_Gs > 2 * p.beta_Gs_err
+        L_ok = p.beta_Ls > C.SIGNIFICANCE_SIGMA * p.beta_Ls_err
+        G_ok = p.beta_Gs > C.SIGNIFICANCE_SIGMA * p.beta_Gs_err
         row = dict(two_theta=p.two_theta, hkl=p.hkl, lorentz_fraction=p.lorentz_fraction)
         if L_ok:
             D = K * lam / (p.beta_Ls * c)
@@ -249,7 +249,7 @@ def single_line(peaks, lam, K) -> MethodResult:
             Ds.append(D)
             Derr.append(row["size_err"])
         else:
-            den = (p.beta_Ls + 2 * p.beta_Ls_err) * c
+            den = (p.beta_Ls + C.SIGNIFICANCE_SIGMA * p.beta_Ls_err) * c
             row.update(size=None, size_bound=(K * lam / den) if den > 0 else None)
         e = p.beta_Gs / (4 * t)
         e_err = p.beta_Gs_err / (4 * t)
@@ -282,12 +282,12 @@ def single_line(peaks, lam, K) -> MethodResult:
     cv_e = r.strain_err / r.strain if r.strain > 0 else np.inf
     r.extra["strain_cv"] = float(cv_e)
     most = np.sum(sig_G) > len(sig_G) / 2
-    r.strain_significant = bool(most and r.strain > 2 * se and cv_e < 0.5)
+    r.strain_significant = bool(most and r.strain > C.SIGNIFICANCE_SIGMA * se and cv_e < C.SINGLE_LINE_STRAIN_CV)
     if most and cv_e >= 0.5:
         r.warnings.append(f"Per-reflection strains are inconsistent (CV {100 * cv_e:.0f} %): the Gaussian "
                           "components are poorly determined, so single-line strain is not reliable here.")
     if not r.strain_significant:
-        r.strain_upper = float(np.mean(es + 2 * np.array(eerr)))
+        r.strain_upper = float(np.mean(es + C.SIGNIFICANCE_SIGMA * np.array(eerr)))
     r.plot = dict(x=[row["two_theta"] for row in r.per_peak if row.get("size") is not None],
                   y=Ds, yerr=Derr, xs=[row["two_theta"] for row in r.per_peak],
                   ys=list(100 * es), yserr=list(100 * np.array(eerr)),
@@ -312,7 +312,7 @@ def monshi(peaks, lam, K) -> MethodResult:
     r.size_err = float(r.size_nm * sb) if np.isfinite(sb) else None
     t = (m - 1) / sm if sm and np.isfinite(sm) and sm > 0 else np.nan
     r.extra["slope_t"] = float(t)
-    if np.isfinite(t) and abs(t) > 2:
+    if np.isfinite(t) and abs(t) > C.MONSHI_SLOPE_T:
         r.warnings.append(
             f"Slope {m:.2f} ± {sm:.2f} differs significantly from 1: broadening is not pure size, "
             "so the Monshi size is not physically meaningful.")
@@ -386,20 +386,20 @@ def halder_wagner(peaks, lam, K) -> MethodResult:
     r.success = True
     r.slope, r.intercept, r.slope_err, r.intercept_err, r.r2 = m, c, sm, sc, r2
     # size: slope = K / D  (same significance rule as the W-H intercept)
-    if m > 0 and (not np.isfinite(sm) or m > 2 * sm):
+    if m > 0 and (not np.isfinite(sm) or m > C.SIGNIFICANCE_SIGMA * sm):
         r.size_nm = float(K / m)
         r.size_err = float(r.size_nm * sm / m) if np.isfinite(sm) else None
     else:
-        top = m + 2 * sm if np.isfinite(sm) else m
+        top = m + C.SIGNIFICANCE_SIGMA * sm if np.isfinite(sm) else m
         r.size_bound_nm = float(K / top) if top > 0 else None
         r.warnings.append("Slope not significantly above zero: size not resolved "
                           "(broadening is strain-dominated or the angular range is too short).")
     # strain: intercept = (2e)^2
-    if c > 0 and (not np.isfinite(sc) or c > 2 * sc):
+    if c > 0 and (not np.isfinite(sc) or c > C.SIGNIFICANCE_SIGMA * sc):
         e = np.sqrt(c) / 2
         r.strain, r.strain_err, r.strain_significant = float(e), float(sc / (8 * e)) if np.isfinite(sc) else None, True
     else:
-        up = np.sqrt(max(c + 2 * (sc if np.isfinite(sc) else 0), 0)) / 2
+        up = np.sqrt(max(c + C.SIGNIFICANCE_SIGMA * (sc if np.isfinite(sc) else 0), 0)) / 2
         r.strain, r.strain_upper, r.strain_significant = max(0.0, float(np.sqrt(max(c, 0)) / 2)), float(up), False
     r.plot = dict(x=list(x), y=list(y * 1e3), yerr=list(yerr * 1e3),
                   xlabel="(β*/d*²) / nm", ylabel="(β*/d*)² / 10⁻³", scale=1e3)
@@ -407,22 +407,22 @@ def halder_wagner(peaks, lam, K) -> MethodResult:
 
 
 def _size_from_intercept(r, b, sb, Klam):
-    if b > 0 and (not np.isfinite(sb) or b > 2 * sb):
+    if b > 0 and (not np.isfinite(sb) or b > C.SIGNIFICANCE_SIGMA * sb):
         r.size_nm = float(Klam / b)
         r.size_err = float(r.size_nm * sb / b) if np.isfinite(sb) else None
     else:
-        top = b + 2 * sb if np.isfinite(sb) else b
+        top = b + C.SIGNIFICANCE_SIGMA * sb if np.isfinite(sb) else b
         r.size_bound_nm = float(Klam / top) if top > 0 else None
         r.warnings.append("Intercept not significantly above zero: size not resolved "
                           "(broadening is strain-dominated or the angular range is too short).")
 
 
 def _strain_from_slope(r, m, sm):
-    if np.isfinite(sm) and abs(m) <= 2 * sm:
+    if np.isfinite(sm) and abs(m) <= C.SIGNIFICANCE_SIGMA * sm:
         r.strain_significant = False
         r.strain = float(m)
         r.strain_err = float(sm)
-        r.strain_upper = float(max(m, 0) + 2 * sm)
+        r.strain_upper = float(max(m, 0) + C.SIGNIFICANCE_SIGMA * sm)
     else:
         r.strain_significant = m > 0
         r.strain = float(m)
