@@ -77,7 +77,7 @@ def layered_lines(cell, sg, tt_max=100.0, tt_min=10.0):
 
 
 def layered_pattern(cell, sg, Lc, Lab, B_rod=0.0, layers=3, eps=0.0, tt=np.arange(10, 100, 0.02), seed=0,
-                    scale=2e4, weights=None, fault_families="abc", shifts=None):
+                    scale=2e4, weights=None, fault_families="abc", shifts=None, spacing_spread=0.0):
     """A layered (hexagonal-axes) pattern whose Lorentzian integral breadths follow the 4.2 family model:
     beta*_L = 1/L(phi) + F * B_rod on the affected lines (h - k != 3n, |l| >= 2 for ABC), with
     1/L(phi) = sqrt((cos(phi)/Lc)^2 + (sin(phi)/Lab)^2), K = 1. B_rod may be a dict {"even": .., "odd": ..}
@@ -98,6 +98,9 @@ def layered_pattern(cell, sg, Lc, Lab, B_rod=0.0, layers=3, eps=0.0, tt=np.arang
                 b = b + cphi * B_rod
         if (h - k) % 3 != 0 and l != 0 and abs(l) < 2 and fault_families == "abc":
             b = b + cphi * (B_rod if not isinstance(B_rod, dict) else 0.0)
+        # a Lorentzian spread of layer spacings (relative width spacing_spread) broadens every line by
+        # spacing_spread * d*_z^2 / d*, so the 00l lines broaden in proportion to l
+        b = b + spacing_spread * dz * dz / ds
         w = 1.0 if weights is None else weights.get((h, k, l), 1.0)
         if shifts and affected:
             lc = (l % 3) if l > 0 else ((-l) % 3)

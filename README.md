@@ -200,6 +200,17 @@ From the family fit Völva reports a stacking coherence length, Λ_c = 1/B_rod, 
 - **ABC stacking (P3, O3).** Twins, β = 2d B_rod, and isolated inversions, α = 2d B_rod/1.5 = 4d B_rod/3 (Warren's fcc coefficients; Warren, 1969). Up to 0.05 the first-order conversion is used (bias ≤ 5 %); above it, the calibration curve of the built-in recursion for the lines actually used. Above 0.20 no probability is reported. A **shift test** refines a, c and the displacement from the unaffected lines (at least three) and asks whether the affected lines with l ≡ 1 and l ≡ 2 (mod 3) are shifted in opposite directions, in units of each line's breadth, at 2σ. Isolated inversions shift them oppositely by about 0.15 of a breadth (l ≡ 1 to higher angle); twins hardly shift them. If the test finds such shifts, isolated inversions are favoured; otherwise both probabilities stand.
 - **Two-layer stacking (P2, hcp).** The **parity test**: persistent (growth) faults broaden the l even lines three times as much as the l odd lines; isolated (deformation) faults broaden both alike; strain varies smoothly with l and cannot make alternate lines differ (Warren's hcp result). The two slopes give both probabilities to first order: β = 2d (b_even − b_odd) and α = (4/3) d b_even − β. Odd lines broader than even lines are not explained by either fault and are handed over.
 
+**Verdicts.** With a stacking model the verdict comes from the fault analysis, and no overall Scherrer or mean size is quoted, because those assume one size for every reflection:
+
+| Verdict | When | Level |
+|---|---|---|
+| Faulted: sizes from unaffected lines; stacking coherence Λ_c | the fault term exceeds 2σ, the χ² tests pass, a control line agrees with the size model, and the probability is in range | info |
+| Faulting likely, not separated from strain: probability ≤ Y | as above, but no usable control line, or the controls disagree; Λ_c is a lower bound and the probabilities upper bounds | warning |
+| hkl-dependent broadening not explained by faulting | a χ² test fails, or (two-layer) odd lines are broader than even ones | warning |
+| Faulting beyond the integral-breadth range: refine the stacking | a probability above 0.20 | warning |
+| No faulting resolved | the fault term within 2σ of zero: 4.1's verdict stands, with the family fit added | as 4.1 |
+| Faults not assessed | fewer than two unaffected and two affected single lines | info |
+
 Three tests decide how far the result can be trusted:
 - **Projection test.** The affected lines follow |l|/(c d*): the χ² of their residuals from the fit has p ≥ 0.01.
 - **Unaffected test.** The 00l and hk0 lines follow the size model by the same test. Failing it points to unequal layer spacings or another hkl-dependent broadening.
@@ -287,7 +298,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 125 tests, in under a minute on a laptop:
+`python -m pytest` runs 128 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
@@ -295,6 +306,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
 - **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
 - **Families:** classification for ABC and two-layer stacking; F and φ; rhombohedral cells converted; a synthetic P3 pattern built on the family model (L_c = 20 nm, L_ab = 40 nm) gives back the sizes, with B_rod within 2σ of zero when unfaulted and within 15 % of 0.02 nm⁻¹ when faulted; the report, families CSV, peaks columns and fault plot.
+- **Verdicts:** no faulting keeps 4.1's verdict and adds the family fit; faulting at 0.02 nm⁻¹ gives *Faulted* with Λ_c and both probabilities, and the methods text; with the control lines taken out the verdict is *not separated*, with bounds; a spread of layer spacings is *not explained*.
 - **Fault analysis:** unfaulted synthetic P3 is not called faulted and passes every test; at B_rod = 0.02 nm⁻¹ Λ_c is within 15 % of 50 nm and the twin probability within 15 % of 2d B_rod, with the inversion probability two-thirds of it; at 0.06 the calibration replaces first order and gives less; lines shifted oppositely by class are found by the shift test; for P2 the parity test finds persistent faults (0.03) and none when the faults are isolated; too few lines are not assessed.
 - **Forward models:** the h − k = 3n rods carry no intensity off Bragg in all four models; Warren's first-order breadths at p = 0.02; the first-order bias at 0.05 and 0.10; inversions shift the l ≡ 1 and l ≡ 2 lines oppositely and twins hardly at all; the calibration inverts to its input; the registry takes an entry point; the GSAS-II Layers input follows the same fault models (and, where GSAS-II is installed, gives a pattern).
 - **Guided fitting:** a CeO₂ line too weak for detection is found at its calculated position and used; a line left out of the pattern is reported as not detected; lines within one FWHM of another line are not tried; the methods text and session file record each attempt.
@@ -320,7 +332,8 @@ Two caveats apply. The synthetic data use the same Voigt model that Völva assum
 ## Known limitations
 
 - Not yet validated against a certified size standard (see the status note above).
-- Integral-breadth methods cannot separate a size distribution from crystallite shape, or treat stacking faults explicitly. For those, use whole-powder-pattern modelling (*e.g.* WPPM, or TOPAS or GSAS-II with microstructure models). Heavy-tailed, super-Lorentzian peaks from a broad size distribution are detected and reported, but not modelled.
+- Integral-breadth methods cannot separate a size distribution from crystallite shape. For that, use whole-powder-pattern modelling (*e.g.* WPPM, or TOPAS or GSAS-II with microstructure models). Heavy-tailed, super-Lorentzian peaks from a broad size distribution are detected and reported, but not modelled.
+- Stacking faults are treated only for layered structures with a stacking model (ABC and two-layer stacking; see [The fault analysis](#the-fault-analysis)), only to first order and with a calibration up to a fault probability of 0.20, and only when the lines that separate faulting from strain can be measured. Otherwise Völva says so and recommends a full fault refinement (FAULTS or TOPAS). Faults in structures with more than one stacking direction, such as fcc metals, are not treated.
 - Strain is isotropic in all the linear methods. Anisotropic strain shows up as scatter and is reported as such, not modelled.
 - Asymmetry is fitted (split pseudo-Voigts), but reflections below about 20° 2θ, where axial divergence is strongest, deserve extra scrutiny.
 - Binary formats (.raw, .brml) are not read. Export the scan as .xy or .xrdml.

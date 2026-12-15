@@ -77,3 +77,38 @@ def test_too_few_lines_are_not_assessed(profile):
     res = run_analysis(Pattern(t, y, path="p3s.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=100))
     fr = res.stacking.faults
     assert not fr.assessed and ("unaffected" in fr.reason or "no family fit" in fr.reason)
+
+
+# ------------------------------------------------------------------ verdicts (#46)
+def test_verdicts_follow_the_design_table(profile):
+    from volva.report import methods_text, text_report
+    r0 = _p3(profile, 0.0)
+    assert r0.stacking.faults.verdict_key == "no faulting"
+    assert any(f.text.startswith("No faulting resolved") for f in r0.interpretation.findings)
+    r2 = _p3(profile, 0.02)
+    it = r2.interpretation
+    assert r2.stacking.faults.verdict_key == "faulted" and it.verdict.startswith("Faulted")
+    assert "Λ_c" in it.headline and "if twins" in it.headline and "if isolated inversions" in it.headline
+    assert it.headline_key == "" and it.headline_method == "family fit"
+    assert "Fault analysis: Faulted" in text_report(r2)
+    m = methods_text(r2)
+    assert "ellipsoid of revolution about c" in m and "Warren, 1969" in m
+
+
+def test_no_control_line_gives_not_separated(profile):
+    # weaken the control lines 113, 116 and 119 to nothing: faulting cannot be separated from strain
+    w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    fr = res.stacking.faults
+    assert fr.control["status"] == "none"
+    assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
+    assert "≤" in res.interpretation.headline
+
+
+def test_spacing_disorder_is_not_explained(profile):
+    # broaden the 00l lines with l (a spread of layer spacings): the unaffected test must fail
+    t, y, truth = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, spacing_spread=0.004)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    assert res.stacking.faults.verdict_key == "not explained"
+    assert res.interpretation.verdict.startswith("hkl-dependent broadening")
