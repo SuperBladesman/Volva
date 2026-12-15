@@ -50,6 +50,8 @@ TAB_TIPS = {
     "Voigt W-H": f"Voigt Williamson–Hall. Assumes {A['voigt_wh']}",
     "Halder-Wagner": f"Halder–Wagner. Assumes {A['hw']}",
     "Monshi": f"Monshi–Scherrer. Assumes {A['monshi']}",
+    "Faults": "With a stacking model (4.2): excess Lorentzian breadth against |l|/(c d*), which faulting makes a line "
+              "through the origin, and breadths against the angle to c* with the size model",
     "Comparison": "Size and strain from every method side by side. Their assumptions differ, so agreement "
                   "between them is informative",
     "Report": "The full text report, as exported",
@@ -330,6 +332,7 @@ class MainWindow(QMainWindow):
         add("Halder-Wagner", lambda fg: plots.plot_linear(fg, self.result, "hw"))
         add("Monshi", lambda fg: plots.plot_linear(fg, self.result, "monshi"))
         add("Comparison", lambda fg: plots.plot_comparison(fg, self.result))
+        add("Faults", lambda fg: plots.plot_faults(fg, self.result))
         mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
         self.txt_report = QPlainTextEdit(readOnly=True)
         self.txt_report.setFont(mono)
@@ -753,6 +756,19 @@ class MainWindow(QMainWindow):
              f"{html.escape(it.verdict)}</p>" if it.verdict else "",
              f"<div style='border:1px solid #0072B2;border-radius:6px;padding:10px;background:#f2f8fc;"
              f"font-size:14px'><b>{html.escape(it.headline)}</b></div>"]
+        st = getattr(res, "stacking", None)
+        if st is not None and st.families:
+            H.append(f"<h3>Reflection families ({html.escape(st.model)} stacking of {html.escape(st.phase)})</h3>"
+                     "<table border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse;"
+                     "border-color:#ccc'><tr style='background:#eee'><th>Family</th><th>Lines</th>"
+                     f"<th>{html.escape(res.settings.size_label)} / nm</th><th>Strain e / %</th><th>Method</th></tr>")
+            for f in st.families:
+                sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
+                e = f"{100 * f.strain:.3f} ± {100 * f.strain_err:.3f}" if np.isfinite(f.strain) else "—"
+                H.append(f"<tr><td>{html.escape(f.family)}</td><td>{html.escape(', '.join(f.lines))}</td>"
+                         f"<td align='right'>{sz}</td><td align='right'>{e}</td>"
+                         f"<td style='font-size:11px'>{html.escape(f.method)}</td></tr>")
+            H.append("</table>")
         if res.warnings:
             H.append("<h3>Setup warnings</h3><ul>")
             H += [f"<li style='color:#8a5a00'><b>WARNING</b> {html.escape(w)}</li>" for w in res.warnings]

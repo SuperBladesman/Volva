@@ -334,3 +334,121 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     if fr.parity.get("status") == "reversed":
         fr.handover.append(fr.parity["note"])
     return fr
+
+
+# ------------------------------------------------------------------ verdicts (#46)
+def _pv(v, e, digits=3):
+    return f"{v:.{digits}f} ± {e:.{digits}f}" if np.isfinite(e) else f"{v:.{digits}f}"
+
+
+def _sizes_text(st: StackingResult) -> str:
+    n00 = len([r for r in st.lines if r.in_fit and r.family == F00L])
+    nhk = len([r for r in st.lines if r.in_fit and r.family == FHK0])
+    naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FCONTROL)])
+    lab = st.size_label
+    if st.isotropic:
+        return (f"{lab} {st.L_c:.1f} ± {st.L_c_err:.1f} nm, isotropic (no in-plane unaffected line), "
+                f"from {n00} 00l and {naf} affected lines")
+    return (f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm "
+            f"(fitted to {n00} 00l, {nhk} hk0 and {naf} affected lines)")
+
+
+_NAMES = {"twin": "twins", "inversion": "isolated inversions", "persistent": "persistent (growth) faults",
+          "isolated": "isolated (deformation) faults"}
+
+
+def _probs_text(fr: FaultResult, bound: bool) -> str:
+    parts = []
+    for p in fr.probabilities:
+        if not np.isfinite(p.value):
+            continue
+        if bound:
+            parts.append(f"≤ {p.value + 2 * (p.err if np.isfinite(p.err) else 0):.3f} if {_NAMES[p.model]}")
+        else:
+            parts.append(f"{_pv(p.value, p.err)} if {_NAMES[p.model]}")
+    return " or ".join(parts)
+
+
+def apply_verdict(res) -> None:
+    """Set the verdict, headline and findings from the fault analysis, as the 4.2 design note's table says."""
+    st = res.stacking
+    it = res.interpretation
+    if st is None or it is None:
+        return
+    fr = st.faults
+    model = f"{st.model} stacking of {st.phase}"
+    if fr is None or not fr.assessed:
+        reason = fr.reason if fr is not None else st.fit_note
+        fr_key = "not assessed"
+        it.add("info", "Stacking faults", f"Faults not assessed for {model}: {reason}. The family table is in the "
+                                          "report; the verdict below is 4.1's.")
+        if fr is not None:
+            fr.verdict, fr.verdict_level, fr.verdict_key = "Faults not assessed: too few single lines", "info", fr_key
+        return
+    tests = [f"projection test p = {fr.projection['p']:.2g}" if fr.projection.get("tested") else
+             "projection test not testable",
+             f"unaffected test p = {fr.unaffected['p']:.2g}" if fr.unaffected.get("tested") else
+             "unaffected test not testable",
+             f"control lines: {fr.control.get('status')}"
+             + (f" ({', '.join(f'{a} {b:+.1f}σ' for a, b in fr.control.get('lines', []))})" if fr.control.get('lines')
+                else "")]
+    if st.model == ABC:
+        tests.append(f"shift test: {fr.shift.get('status', 'not run')}")
+    else:
+        tests.append(f"parity test: {fr.parity.get('status', 'not run')}")
+    brod = f"B_rod {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
+    it.add("info", "Stacking faults", f"{model}: {brod}; " + "; ".join(tests) + ".")
+    for n in fr.notes + [p.note for p in fr.probabilities if p.note]:
+        it.add("info", "Stacking faults", n)
+    not_explained = ((fr.projection.get("tested") and not fr.projection["passed"])
+                     or (fr.unaffected.get("tested") and not fr.unaffected["passed"])
+                     or fr.parity.get("status") == "reversed")
+    beyond = fr.resolved and any(not p.in_range for p in fr.probabilities)
+    sizes = _sizes_text(st)
+    replace = True
+    if not_explained:
+        key, level = "not explained", "warning"
+        text = "hkl-dependent broadening not explained by faulting"
+        head = (f"The broadening depends on hkl in a way this fault model does not explain ({'; '.join(fr.handover)}). "
+                "Per-reflection values are in the tables; whole-pattern modelling of the stacking is recommended "
+                "(FAULTS, TOPAS).")
+    elif not fr.resolved:
+        key, level = "no faulting", it.verdict_level
+        replace = False
+        lim = fr.B_rod + C.FAULT_SIGNIFICANCE * fr.B_rod_err
+        it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
+                                        f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
+        text, head = "No faulting resolved", ""
+    elif beyond:
+        key, level = "beyond range", "warning"
+        text = "Faulting beyond the integral-breadth range: refine the stacking"
+        head = (f"Faulted beyond what breadths can quantify: stacking coherence length Λ_c = "
+                f"{fr.Lambda_c:.1f} nm; the fault probability exceeds {C.FAULT_MAX:g} under at least one model. "
+                "Refine the stacking with a full fault model (FAULTS or TOPAS).")
+    elif fr.control.get("status") == "agree":
+        key, level = "faulted", "info"
+        text = f"Faulted: sizes from unaffected lines; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
+        favour = ""
+        if st.model == ABC and fr.shift.get("status") == "isolated inversions favoured":
+            pi = fr.prob("inversion")
+            favour = f" The shift test favours isolated inversions: α = {_pv(pi.value, pi.err)}."
+        head = (f"Faulted ({model}): {sizes}; stacking coherence length Λ_c = "
+                f"{_pv(fr.Lambda_c, fr.Lambda_c_err, 1)} nm; fault probability {_probs_text(fr, False)}.{favour}")
+    else:
+        key, level = "not separated", "warning"
+        why = {"none": "no usable control line", "broadened": "the control lines are broadened too",
+               "narrower": "the control lines are narrower than the size model"}.get(fr.control.get("status"),
+                                                                                  "no usable control line")
+        lo = 1.0 / (fr.B_rod + 2 * fr.B_rod_err) if fr.B_rod > 0 else np.inf
+        text = f"Faulting likely, not separated from strain: fault probability {_probs_text(fr, True)}"
+        head = (f"Faulting likely, but not separated from cross strain ({why}): {sizes}; stacking coherence length "
+                f"Λ_c ≥ {lo:.0f} nm; fault probability {_probs_text(fr, True)}.")
+    fr.verdict, fr.verdict_level, fr.verdict_key = text, level, key
+    if replace:
+        it.set_verdict(text, level)
+        it.headline = head
+        it.headline_key, it.headline_method = "", "family fit"
+        it.headline_size, it.headline_size_err = st.L_c, st.L_c_err
+        it.add("info", "Sizes", "With a stacking model the six methods' sizes, which assume one size for every "
+                                "reflection, mix fault and size broadening and are not quoted; the family fit "
+                                "gives the sizes.")

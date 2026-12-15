@@ -295,6 +295,9 @@ def _run(res: AnalysisResult):
     it = res.interpretation
     if res.indexing is not None:
         _indexing_findings(res)
+    if res.stacking is not None:
+        from .faults import apply_verdict
+        apply_verdict(res)
     r = res.methods.get(it.headline_key) if it.headline_key else None
     if r is not None and "size_sys" in r.extra and np.isfinite(it.headline_size):
         it.headline_size_sys = r.extra["size_sys"]

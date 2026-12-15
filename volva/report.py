@@ -236,6 +236,8 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
                 "instrument profile shifted by ±1σ, uniformly and as a tilt in tan θ")
     S.append(unc + ".")
 
+    if res.stacking is not None:
+        S += _stacking_sentences(res)
     it = res.interpretation
     if it is not None and it.headline_method == "resolution bound":
         S.append("Where the sample broadening was not resolved, 2σ lower bounds on size are quoted.")
@@ -481,6 +483,33 @@ def stacking_lines(res: AnalysisResult) -> list:
         L.append(f"  No family fit: {st.fit_note}.")
     for n in st.notes:
         L.append(f"  {n}")
+    fr = st.faults
+    if fr is not None:
+        L.append("  Fault analysis: " + (fr.verdict or "") + (f" ({fr.reason})" if not fr.assessed else ""))
+        if fr.assessed:
+            L.append(f"    B_rod {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
+                     + (f"; Λ_c {fr.Lambda_c:.1f} ± {fr.Lambda_c_err:.1f} nm" if np.isfinite(fr.Lambda_c) else "")
+                     + f"; resolved: {'yes' if fr.resolved else 'no'}")
+            for p in fr.probabilities:
+                L.append(f"    p ({p.model}) {p.value:.4f} ± {p.err:.4f}, {p.method}"
+                         + ("" if p.in_range else ", OUT OF RANGE") + (f"; {p.note}" if p.note else ""))
+            for name, t in (("projection", fr.projection), ("unaffected", fr.unaffected)):
+                if t.get("tested"):
+                    L.append(f"    {name} test: χ² {t['chi2']:.1f} for {t['dof']} d.o.f., p = {t['p']:.3g}"
+                             f" ({'passed' if t['passed'] else 'FAILED'})")
+                else:
+                    L.append(f"    {name} test: {t.get('note', 'not run')}")
+            L.append(f"    control test: {fr.control.get('status')}"
+                     + (f" {fr.control.get('lines')}" if fr.control.get('lines') else "")
+                     + (f"; {fr.control['note']}" if fr.control.get('note') else ""))
+            if fr.shift:
+                L.append(f"    shift test: {fr.shift.get('status')}; {fr.shift.get('note', '')}")
+            if fr.parity:
+                L.append(f"    parity test: {fr.parity.get('status')}"
+                         + (f"; b_even − b_odd = {1000 * fr.parity['difference']:.2f} ± "
+                            f"{1000 * fr.parity['difference_err']:.2f} × 10⁻³ nm⁻¹" if 'difference' in fr.parity else ""))
+            for h in fr.handover:
+                L.append(f"    hand over: {h}")
     L.append(f"  {'family':<18} {'lines':<28} {'size / nm':>14} {'strain / %':>16}  method")
     for f in st.families:
         sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
@@ -518,3 +547,32 @@ def write_families_csv(res: AnalysisResult, path: str):
                         _f(r.beta_G, "{:.6f}"), _f(r.beta_G_err, "{:.6f}"), _f(r.model_size, "{:.6f}"),
                         _f(r.excess, "{:.6f}"), _f(r.excess_err, "{:.6f}"), _f(r.strain, "{:.6f}"),
                         _f(r.strain_err, "{:.6f}"), r.guided])
+
+
+def _stacking_sentences(res: AnalysisResult) -> list:
+    """Methods sentences for the family fit and the fault analysis (methods only, no results)."""
+    st = res.stacking
+    fams = ", ".join(f"{f.family} ({', '.join(f.lines)})" for f in st.families)
+    model = ("ABC stacking (R-3m type)" if st.model == "ABC" else "two-layer stacking (P6₃/mmc type)")
+    S = [f"The {st.phase} reflections were sorted for {model} into families: {fams}.",
+         "The Lorentzian breadths of the single reflections were fitted together with an ellipsoid of revolution "
+         "about c (the uniaxial size model) plus a stacking-fault term proportional to |l|/(c d*) on the reflections "
+         "with h − k ≠ 3n" + (", one per parity of l" if st.model != "ABC" else "")
+         + "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls"
+         + (" (the l = 1 reflections were reported but not fitted)" if st.model == "ABC" else "") + "."]
+    fr = st.faults
+    if fr is not None and fr.assessed:
+        if st.model == "ABC":
+            S.append("The fault term was converted into twin and isolated-inversion probabilities with Warren's "
+                     "coefficients (Warren, 1969) up to a probability of "
+                     f"{C.FAULT_FIRST_ORDER_MAX:g}, and above it with a calibration curve from a Hendricks–Teller "
+                     "recursion (Hendricks & Teller, 1942); a shift test compared the positions of the l ≡ 1 and "
+                     "l ≡ 2 (mod 3) reflections with those predicted from a cell refined on the unaffected "
+                     "reflections.")
+        else:
+            S.append("The fault terms of the l even and l odd reflections were converted into growth and "
+                     "deformation fault probabilities with Warren's first-order relations (Warren, 1969).")
+        S.append("The fit was tested by χ² for the reflections affected by faults and for the unaffected "
+                 f"reflections (p ≥ {C.PROJECTION_TEST_P:g}), and the control reflections were compared with the "
+                 f"size model ({C.CONTROL_AGREEMENT:g}σ).")
+    return S
