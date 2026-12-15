@@ -90,8 +90,9 @@ def guided_fits(two_theta, y_sub, noise, ix, peaks, wl, settings, profile, min_f
             attempts.append(GuidedAttempt(L.label, tt, False, "not tried: within one FWHM of "
                                           + ", ".join(f"{ix.lines[j].phase} {ix.lines[j].label}" for j in others)))
             continue
-        if len(centres) and np.min(np.abs(centres - tt)) <= reach:
-            attempts.append(GuidedAttempt(L.label, tt, False, "not tried: next to a fitted peak"))
+        if len(centres) and np.min(np.abs(centres - tt)) <= C.GUIDED_CLEARANCE_FWHM * w:
+            attempts.append(GuidedAttempt(L.label, tt, False, "not tried: within "
+                                          f"{C.GUIDED_CLEARANCE_FWHM:g} FWHM of a fitted peak, whose tail it would share"))
             continue
         i = int(np.argmin(np.abs(two_theta - tt)))
         cand = Candidate(pos=tt, height=float(max(resid[i], 1e-9)), fwhm_est=w, prominence=0.0, snr=0.0)
@@ -103,8 +104,15 @@ def guided_fits(two_theta, y_sub, noise, ix, peaks, wl, settings, profile, min_f
         if f.accepted and not (np.isfinite(f.snr_fit) and f.snr_fit >= C.GUIDED_AREA_SIGMA):
             f.accepted = False
             f.message = "no uncertainty on the fitted area"
+        if f.accepted and f.fwhm < C.GUIDED_MIN_WIDTH * w:
+            f.accepted = False
+            f.message = (f"narrower than {C.GUIDED_MIN_WIDTH:g} × the FWHM expected here ({f.fwhm:.3f}° against "
+                         f"{w:.3f}°)")
         if f.accepted:
             fits_out.append(f)
+            # later guided fits see this one subtracted, and are kept clear of it
+            resid = resid - peak_model(f, two_theta, wl)
+            centres = np.append(centres, f.center)
             attempts.append(GuidedAttempt(L.label, tt, True, "fitted", f.snr_fit))
         else:
             attempts.append(GuidedAttempt(L.label, tt, False, f"not detected: {f.message}", f.snr_fit))

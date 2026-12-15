@@ -112,3 +112,14 @@ def test_spacing_disorder_is_not_explained(profile):
     res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
     assert res.stacking.faults.verdict_key == "not explained"
     assert res.interpretation.verdict.startswith("hkl-dependent broadening")
+
+
+def test_cross_strain_with_a_weak_control_line_is_never_called_faulted(profile):
+    """Review finding: an unfaulted sample with a-c cross strain must not be 'Faulted' when 116 is weak."""
+    # cross strain equal to 0.03 nm^-1 x F on the |hk| = 1 lines, Stephens's form elsewhere; 116 weakened
+    cross = 0.03 / (np.sqrt(4 / 3) / 0.289)
+    for wt, seed in ((0.3, 2), (0.3, 5), (0.12, 2), (0.12, 5)):
+        t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.0, seed=seed,
+                                        weights={(1, 1, 6): wt}, cross=cross)
+        res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+        assert res.stacking.faults.verdict_key != "faulted", seed

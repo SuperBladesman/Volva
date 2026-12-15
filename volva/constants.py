@@ -342,3 +342,18 @@ BG_HALF_WIDTH_WARN = 1.5
 # Not a threshold: Monte Carlo draws for the re-runs with the instrument profile
 # shifted by +-1 sigma (the calibration systematic).
 SYSTEMATIC_MC_SAMPLES = 200
+
+# UNSOURCED (statistical convention; added after the 4.2 review). A control line
+# can separate faulting from cross strain only if the test could see the cross
+# strain that would explain the affected lines: the excess that strain would
+# give the control line must exceed 2 x the line's own standard deviation.
+# Otherwise the control line is reported as too weak to test.
+CONTROL_POWER_SIGMA = 2.0
+
+# UNSOURCED (judgement; added after the 4.2 review). A guided line is not tried
+# when a fitted peak lies within 3 x the expected FWHM: fitted alone, it would
+# share counts with that peak's tail. A guided fit narrower than 0.7 x the
+# expected FWHM is rejected: a real line of the phase is not sharper than its
+# neighbours by that much (0.7 is MIN_FWHM_FRACTION_OF_INSTRUMENT's value).
+GUIDED_CLEARANCE_FWHM = 3.0
+GUIDED_MIN_WIDTH = 0.7

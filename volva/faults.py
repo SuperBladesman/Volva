@@ -103,14 +103,22 @@ def _convert_abc(st: StackingResult, fr: FaultResult, lines_fit) -> None:
         pr = Probability(model=fault)
         p1 = 2 * d * b / coeff
         p1d = 2 * d * draws / coeff
-        if p1 <= C.FAULT_FIRST_ORDER_MAX:
+        if p1 <= C.FAULT_FIRST_ORDER_MAX / 2:
+            # well inside the first-order range, where the calibration and Warren's relation agree to ~2 %
             pr.value, pr.err, pr.method = float(p1), float(np.std(p1d)), "first-order"
         else:
+            # the calibration curve is used from half the first-order limit upwards, so that the reported
+            # value does not jump where one method hands over to the other
             cal = calibration(ABC, fault, hkl_w)
             pv = cal.probability(b * d)
             pdr = np.array([cal.probability(x * d) for x in draws[:200]])
             pr.value, pr.method = float(pv), "calibrated (built-in recursion)"
             pr.err = float(np.nanstd(pdr)) if np.isfinite(pdr).sum() > 2 else np.nan
+            if p1 <= C.FAULT_FIRST_ORDER_MAX:
+                # blend linearly to the first-order value at the bottom of the overlap
+                f = (p1 - C.FAULT_FIRST_ORDER_MAX / 2) / (C.FAULT_FIRST_ORDER_MAX / 2)
+                pr.value = float((1 - f) * p1 + f * pv) if np.isfinite(pv) else float(p1)
+                pr.method = "first-order blended with the calibration"
             if not np.isfinite(pv):
                 pr.in_range = False
                 pr.note = "beyond the calibration curve"
@@ -222,20 +230,46 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
                 tails.append(f"{r.label} lies on the tail of {''.join(str(v) for v in hkl) if all(0 <= v <= 9 for v in hkl) else ' '.join(map(str, hkl))}")
                 ctrl.remove(r)
                 break
-    if not ctrl:
-        fr.control = dict(status="none", note="no control line (h − k = 3n, l ≠ 0) outside the fit")
+    # The cross strain that would explain the affected lines' excess instead of faults: an
+    # a-c cross term broadens each line by s * X, X = d*(xy) d*(z) / d* (Stephens's S202 form).
+    aff = [r for r in st.lines if r.in_fit and r.family in st.B_rod and np.isfinite(r.excess)]
+    def X(r):
+        return float(np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar)
+    num = sum(X(r) * r.excess / line_sigma(r) ** 2 for r in aff)
+    den = sum(X(r) ** 2 / line_sigma(r) ** 2 for r in aff)
+    s_cross = num / den if den > 0 else 0.0
+    weak, z = [], []
+    for r in ctrl:
+        if not r.L_resolved:
+            # 4.1 put the whole breadth into the Gaussian part, so the line says nothing about the
+            # Lorentzian broadening the test compares; a weak line's total breadth was not reliable either
+            weak.append(f"{r.label} (its Lorentzian part was not resolved)")
+            continue
+        ex, sig = r.excess, float(np.hypot(line_sigma(r), r.model_size_err))
+        predicted = max(s_cross, 0.0) * X(r)
+        # the power requirement matters only when there is a fault-like excess to explain
+        excess_found = any(st.B_rod[f] > C.FAULT_SIGNIFICANCE * st.B_rod_err.get(f, np.inf) for f in st.B_rod)
+        if excess_found and predicted <= C.CONTROL_POWER_SIGMA * sig:
+            weak.append(f"{r.label} (σ {1000 * sig:.1f} × 10⁻³ nm⁻¹; cross strain would add {1000 * predicted:.1f})")
+            continue
+        z.append((r.label, ex / max(sig, 1e-9)))
+    if not z:
+        note = "no control line (h − k = 3n, l ≠ 0) outside the fit"
         if st.controls_in_fit:
-            fr.control["note"] = "the control lines had to be used in the fit, so none can test it"
-        if tails:
-            fr.control["note"] = "no usable control line: " + "; ".join(tails)
+            note = "the control lines had to be used in the fit, so none can test it"
+        parts = (["left out: " + "; ".join(tails)] if tails else []) + \
+                (["too weak to detect the cross strain that would explain the affected lines: " + "; ".join(weak)]
+                 if weak else [])
+        fr.control = dict(status="none", note="; ".join(parts) if parts else note)
         return
-    z = [(r.label, r.excess / max(float(np.hypot(line_sigma(r), r.excess_err)), 1e-9)) for r in ctrl]
     broad = [lab for lab, v in z if v > C.CONTROL_AGREEMENT]
     agree = [lab for lab, v in z if abs(v) <= C.CONTROL_AGREEMENT]
     status = "broadened" if broad else ("agree" if agree else "narrower")
-    fr.control = dict(status=status, lines=[(lab, round(float(v), 2)) for lab, v in z])
-    if tails:
-        fr.control["note"] = "left out: " + "; ".join(tails)
+    fr.control = dict(status=status, lines=[(lab, round(float(v), 2)) for lab, v in z],
+                      cross_strain_per_nm=float(s_cross))
+    notes = (["left out: " + "; ".join(tails)] if tails else []) + (["too weak to test: " + "; ".join(weak)] if weak else [])
+    if notes:
+        fr.control["note"] = "; ".join(notes)
 
 
 def _two_layer(st: StackingResult, fr: FaultResult) -> None:
@@ -329,6 +363,12 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
         fr.handover.append(f"the unaffected lines do not follow the size model (χ² {fr.unaffected['chi2']:.1f} for "
                            f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}); unequal layer spacings "
                            "or another hkl-dependent broadening")
+    # a bound quoted at value + 2 sigma must also lie in range, or the verdict would quote it
+    for p in fr.probabilities:
+        if p.in_range and np.isfinite(p.value) and np.isfinite(p.err) and p.value + 2 * p.err > C.FAULT_MAX \
+                and fr.control.get("status") != "agree":
+            p.in_range = False
+            p.note = (p.note + "; " if p.note else "") + f"its upper bound exceeds {C.FAULT_MAX:g}"
     if fr.resolved and any(not p.in_range for p in fr.probabilities):
         fr.handover.append("the fault probability is beyond the range in which breadths give it")
     if fr.parity.get("status") == "reversed":

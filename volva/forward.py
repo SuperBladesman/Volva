@@ -239,7 +239,9 @@ class GSASIIDiffax:
         cation half-way between slabs, and the transitions of the fault model (as in BuiltinRecursion).
         a in Å; d, the interlayer spacing, in Å and used as the layer cell's c."""
         def slab(sigma, name):
-            bx, by = (1 / 3, 2 / 3) if sigma > 0 else (2 / 3, 1 / 3)
+            # bottom oxygen at sigma * (2/3, 1/3), top oxygen at -sigma * (2/3, 1/3), as in _slab_factor, so
+            # that a ++ step of (2/3, 1/3) eclipses the oxygens across the interlayer (a prismatic, P3 site)
+            bx, by = (2 / 3, 1 / 3) if sigma > 0 else (1 / 3, 2 / 3)
             # the interlayer cation half-way to the next slab, above this slab's M (about 2.4 Å from the
             # top oxygens for a = 2.89 Å, d = 5.6 Å): an illustrative position, not a refined one
             return {"SameAs": "", "Name": name, "Symm": "None",

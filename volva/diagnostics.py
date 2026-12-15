@@ -126,7 +126,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
 
     # ------------------------------------------------------------ profile character
     lf = np.array([p.lorentz_fraction for p in valid if np.isfinite(p.lorentz_fraction)])
-    n_bound = sum(p.fit.eta <= 0.005 or p.fit.eta >= 0.995 for p in valid)
+    n_bound = sum(p.fit.eta <= C.ETA_BOUND_LOW or p.fit.eta >= C.ETA_BOUND_HIGH for p in valid)
     if len(lf) and n_bound <= len(valid) / 2:
         m = float(np.mean(lf))
         if m > C.LORENTZ_FRACTION_HIGH:
@@ -147,8 +147,8 @@ def _interpret(out, methods, peaks, has_profile, size_label):
             and p.fit.eta_err < C.ETA_SIGMA_MAX]
     if len(valid) >= 2 and len(free) < max(2, C.ETA_FREE_FRACTION * len(valid)):
         out.shape_determined = False
-        n1 = sum(p.fit.eta >= 0.995 for p in valid)
-        n0 = sum(p.fit.eta <= 0.005 for p in valid)
+        n1 = sum(p.fit.eta >= C.ETA_BOUND_HIGH for p in valid)
+        n0 = sum(p.fit.eta <= C.ETA_BOUND_LOW for p in valid)
         tail = ""
         if n1 > len(valid) / 2:
             tail = (" Most sample peaks sit at η = 1: they are at least as heavy-tailed as a Lorentzian, which is "

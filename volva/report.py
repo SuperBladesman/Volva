@@ -554,19 +554,24 @@ def _stacking_sentences(res: AnalysisResult) -> list:
     st = res.stacking
     fams = ", ".join(f"{f.family} ({', '.join(f.lines)})" for f in st.families)
     model = ("ABC stacking (R-3m type)" if st.model == "ABC" else "two-layer stacking (P6₃/mmc type)")
+    size = ("an isotropic size (no reflection constrained the in-plane size separately)" if st.isotropic else
+            "an ellipsoid of revolution about c (the uniaxial size model)")
+    ctrl = ("; the reflections with h − k = 3n and l ≠ 0 had to be included in the fit, as no hk0 reflection was "
+            "available, so none served as a control" if st.controls_in_fit else
+            "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls")
     S = [f"The {st.phase} reflections were sorted for {model} into families: {fams}.",
-         "The Lorentzian breadths of the single reflections were fitted together with an ellipsoid of revolution "
-         "about c (the uniaxial size model) plus a stacking-fault term proportional to |l|/(c d*) on the reflections "
-         "with h − k ≠ 3n" + (", one per parity of l" if st.model != "ABC" else "")
-         + "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls"
+         f"The Lorentzian breadths of the single reflections were fitted together with {size} plus a stacking-fault "
+         "term proportional to |l|/(c d*) on the reflections with h − k ≠ 3n"
+         + (", one per parity of l" if st.model != "ABC" else "") + ctrl
          + (" (the l = 1 reflections were reported but not fitted)" if st.model == "ABC" else "") + "."]
     fr = st.faults
     if fr is not None and fr.assessed:
         if st.model == "ABC":
             S.append("The fault term was converted into twin and isolated-inversion probabilities with Warren's "
-                     "coefficients (Warren, 1969) up to a probability of "
-                     f"{C.FAULT_FIRST_ORDER_MAX:g}, and above it with a calibration curve from a Hendricks–Teller "
-                     "recursion (Hendricks & Teller, 1942); a shift test compared the positions of the l ≡ 1 and "
+                     "coefficients (Warren, 1969) below a probability of "
+                     f"{C.FAULT_FIRST_ORDER_MAX / 2:g}, with a calibration curve from a Hendricks–Teller recursion "
+                     f"(Hendricks & Teller, 1942) above {C.FAULT_FIRST_ORDER_MAX:g}, and with the two blended "
+                     "linearly between; a shift test compared the positions of the l ≡ 1 and "
                      "l ≡ 2 (mod 3) reflections with those predicted from a cell refined on the unaffected "
                      "reflections.")
         else:

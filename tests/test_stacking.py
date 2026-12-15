@@ -93,3 +93,10 @@ def test_outputs(profile, tmp_path):
     assert "p3_families.csv" in names and "p3_faults.png" in names
     txt = open(tmp_path / "p3_peaks.csv", encoding="utf-8").read()
     assert "fault_factor_F" in txt
+
+
+def test_a_forced_model_on_a_cubic_cell_is_refused(profile):
+    res = run_analysis(_run(profile, 0.0)[0].pattern, profile, AnalysisSettings(
+        phases=[{"cell": [5.4113] * 3 + [90] * 3, "space_group": "F m -3 m", "name": "CeO2"}], stacking="abc",
+        mc_samples=100))
+    assert res.stacking is None and any("neither a hexagonal nor a rhombohedral" in w for w in res.warnings)

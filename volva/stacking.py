@@ -62,6 +62,8 @@ class LineRecord:
     model_size: float = np.nan           # 1/nm, the size term of the fitted model at phi
     excess: float = np.nan               # beta_L - model_size
     excess_err: float = np.nan
+    model_size_err: float = np.nan       # 1/nm, spread of the size term over the Monte Carlo refits
+    beta_s_err: float = np.nan           # 1/nm
     strain: float = np.nan               # beta_G / (2 d*)
     strain_err: float = np.nan
     lclass: int = 0                      # ABC: l mod 3 of the l > 0 representative; two-layer: l mod 2
@@ -300,7 +302,8 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         r.model_size = float(st.K * np.hypot(c * p[0], s * (p[0] if st.isotropic else p[1])))
         r.excess = r.beta_L - r.model_size
         size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1]))
-        r.excess_err = float(np.hypot(r.beta_L_err, np.std(size_draws)))
+        r.model_size_err = float(np.std(size_draws))
+        r.excess_err = float(np.hypot(r.beta_L_err, r.model_size_err))
 
 
 def line_sigma(r: LineRecord) -> float:
@@ -371,6 +374,15 @@ def analyse(res) -> Optional[StackingResult]:
     kind = stacking_kind(phase) if setting == "auto" else {"abc": ABC, "two-layer": TWO_LAYER}.get(setting)
     if kind is None:
         return None
+    a, b, c, al, be, ga = phase.cell
+    hexagonal = abs(a - b) < 1e-4 * a and abs(al - 90) < 1e-3 and abs(be - 90) < 1e-3 and abs(ga - 120) < 1e-3
+    if not (hexagonal or _rhombohedral_axes(phase.cell)):
+        res.warnings.append(f"A {setting} stacking model was asked for, but {phase.name} has neither a hexagonal nor "
+                            "a rhombohedral cell, so no stacking analysis was made.")
+        return None
+    if setting != "auto" and stacking_kind(phase) != kind:
+        res.warnings.append(f"The {kind} stacking model was asked for, but {phase.name}'s space group "
+                            f"({phase.space_group}) is not one Völva associates with it; check that this is intended.")
     a_A, c_A = hexagonal_cell(phase.cell)
     a_nm, c_nm = a_A / 10.0, c_A / 10.0
     lam = res.wavelength["ka1"]
@@ -392,7 +404,7 @@ def analyse(res) -> Optional[StackingResult]:
                        dstar=ds, used=bool(p.use), beta_L=p.beta_Ls * conv, beta_L_err=p.beta_Ls_err * conv,
                        beta_G=p.beta_Gs * conv, beta_G_err=p.beta_Gs_err * conv,
                        guided="guided" in p.fit.flags, L_resolved=p.component_mode != "Gaussian only",
-                       beta_s=p.beta_s * conv, snr=float(p.fit.snr_fit))
+                       beta_s=p.beta_s * conv, beta_s_err=p.beta_s_err * conv, snr=float(p.fit.snr_fit))
         r.lclass = (hkl[2] % 3) if kind == ABC else (hkl[2] % 2)
         r.strain = r.beta_G / (2 * ds)
         r.strain_err = r.beta_G_err / (2 * ds)
