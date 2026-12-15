@@ -7,6 +7,7 @@ from PyInstaller.utils.hooks import collect_submodules
 
 hidden = collect_submodules("lmfit") + collect_submodules("asteval") + collect_submodules("uncertainties")
 hidden += ["matplotlib.backends.backend_qtagg"]
+hidden += collect_submodules("gemmi")
 
 a = Analysis(
     ["volva_app.py"],

@@ -1,0 +1,341 @@
+"""
+Phases for indexing: read from a CIF, or given as a cell and a space-group symbol.
+
+CIFs are read with gemmi. Before gemmi sees a file, each repair below tests the
+text for one known fault and fixes it, and every change is recorded in
+``Phase.notes``. No rule is keyed on the program that wrote the file: many files
+pass through COD or other programs on the way, so the name in a file is no guide.
+The repairs follow the reading stage of Eir (the same author's bond valence tool),
+which found these faults in files written by thirteen programs:
+
+- encoding faults, such as double-encoded non-breaking spaces;
+- "data_" followed by a space, and duplicate block names;
+- a space-group name of several words left unquoted (R -3 m);
+- quoted numbers in the atom-site loop, which gemmi reads as NaN without an error;
+- loops holding nothing but "?" or ".";
+- several data blocks, of which the first may hold no atoms (a "global" block);
+- rhombohedral groups written in the reverse setting, which gemmi does not accept.
+
+The file's own symmetry operators are also compared with the group read from its
+symbol. A mismatch is reported in the notes, not resolved silently.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from typing import List, Optional, Sequence
+
+import gemmi
+
+# Tags whose value is a space-group name that may contain spaces.
+_SG_NAME_TAGS = ("_symmetry_space_group_name_h-m", "_space_group_name_h-m_alt",
+                 "_symmetry_space_group_name_hall", "_space_group_name_hall")
+_PLACEHOLDERS = {"?", "."}
+_QUOTED_NUMBER = re.compile(r"""^(['"])(-?\d*\.?\d+(?:[eE][-+]?\d+)?(?:\(\d+\))?)\1$""")
+
+
+class CifError(ValueError):
+    """The file cannot be read as a crystal structure, even after the repairs."""
+
+
+@dataclass
+class Phase:
+    """A phase to index against. ``cell`` is (a, b, c, alpha, beta, gamma) in Å and degrees."""
+    name: str
+    cell: tuple
+    space_group: str                     # gemmi's name with setting, e.g. "R 3 m:H"
+    source: str                          # file name, or "cell"
+    notes: List[str] = field(default_factory=list)
+    small: Optional[gemmi.SmallStructure] = field(default=None, repr=False)
+
+    @property
+    def has_atoms(self) -> bool:
+        return self.small is not None and len(self.small.sites) > 0
+
+    @property
+    def spacegroup(self) -> gemmi.SpaceGroup:
+        return gemmi.find_spacegroup_by_name(self.space_group)
+
+    @property
+    def unit_cell(self) -> gemmi.UnitCell:
+        return gemmi.UnitCell(*self.cell)
+
+    def to_dict(self) -> dict:
+        return dict(name=self.name, cell=list(self.cell), space_group=self.space_group, source=self.source,
+                    notes=list(self.notes))
+
+
+# ----------------------------------------------------------------- text repairs
+def _to_ascii(text: str, notes: List[str]) -> str:
+    """Replace double-encoded and non-breaking spaces, then transliterate what remains."""
+    fixed = text.replace("\u00c2\u00a0", " ").replace("\u00a0", " ").replace("\u2009", " ").replace("\u202f", " ")
+    out, changed = [], 0
+    for ch in fixed:
+        if ord(ch) < 128:
+            out.append(ch)
+            continue
+        base = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii")
+        out.append(base if base else "?")
+        changed += 1
+    n_space = sum(text.count(c) for c in ("\u00a0", "\u2009", "\u202f"))
+    if n_space or changed:
+        notes.append(f"Normalised the text to ASCII ({n_space} non-breaking spaces, {changed} other "
+                     "non-ASCII characters); only names and comments are affected.")
+    return "".join(out)
+
+
+def _fix_data_headers(text: str, notes: List[str]) -> str:
+    lines = text.splitlines()
+    seen, n_space, n_dup = {}, 0, 0
+    for i, line in enumerate(lines):
+        m = re.match(r"^(\s*)data_(\s*)(\S*)(.*)$", line, flags=re.IGNORECASE)
+        if not m or line.lstrip().startswith("#"):
+            continue
+        if m.group(2) and m.group(3):
+            n_space += 1
+        name = m.group(3) or "unnamed"
+        key = name.lower()
+        if key in seen:
+            seen[key] += 1
+            name = f"{name}_{seen[key]}"
+            n_dup += 1
+        else:
+            seen[key] = 1
+        lines[i] = f"{m.group(1)}data_{name}{m.group(4)}"
+    if n_space:
+        notes.append(f"Removed the space after 'data_' in {n_space} block header(s).")
+    if n_dup:
+        notes.append(f"Renamed {n_dup} data block(s) that repeated an earlier block's name.")
+    return "\n".join(lines) + "\n"
+
+
+def _quote_sg_names(text: str, notes: List[str]) -> str:
+    lines = text.splitlines()
+    n = 0
+    for i, line in enumerate(lines):
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() in _SG_NAME_TAGS:
+            val = parts[1].strip()
+            if val[:1] not in ("'", '"', ";") and len(val.split()) > 1:
+                lines[i] = f"{parts[0]} '{val}'"
+                n += 1
+    if n:
+        notes.append(f"Quoted {n} space-group name(s) written as several unquoted words.")
+    return "\n".join(lines) + "\n"
+
+
+def _tokens(line: str) -> List[str]:
+    """Split a CIF data line into tokens, keeping quoted strings whole (with their quotes)."""
+    return re.findall(r"""'[^']*'(?=\s|$)|"[^"]*"(?=\s|$)|\S+""", line)
+
+
+def _fix_loops(text: str, notes: List[str]) -> str:
+    """Unquote numbers in atom-site loops; drop loops that hold only placeholders."""
+    lines = text.splitlines()
+    out, i, n_unquoted, n_dropped = [], 0, 0, 0
+    while i < len(lines):
+        if lines[i].strip().lower() != "loop_":
+            out.append(lines[i])
+            i += 1
+            continue
+        j = i + 1
+        tags = []
+        while j < len(lines) and lines[j].strip().startswith("_"):
+            tags.append(lines[j].strip().split()[0].lower())
+            j += 1
+        k = j
+        rows = []
+        while k < len(lines):
+            s = lines[k].strip()
+            if not s or s.startswith("_") or s.lower().startswith(("loop_", "data_")) or s.startswith(";"):
+                break
+            rows.append(lines[k])
+            k += 1
+        values = [t for r in rows for t in _tokens(r) if not t.startswith("#")]
+        if values and all(v in _PLACEHOLDERS for v in values):
+            n_dropped += 1
+            i = k
+            continue
+        if any(t.startswith("_atom_site_") for t in tags):
+            new_rows = []
+            for r in rows:
+                toks = _tokens(r)
+                fixed = []
+                for t in toks:
+                    m = _QUOTED_NUMBER.match(t)
+                    if m:
+                        fixed.append(m.group(2))
+                        n_unquoted += 1
+                    else:
+                        fixed.append(t)
+                new_rows.append(" ".join(fixed))
+            rows = new_rows
+        out.extend(lines[i:j])
+        out.extend(rows)
+        i = k
+    if n_unquoted:
+        notes.append(f"Unquoted {n_unquoted} number(s) in the atom-site loop (gemmi would read them as NaN).")
+    if n_dropped:
+        notes.append(f"Dropped {n_dropped} loop(s) holding only '?' or '.'.")
+    return "\n".join(out) + "\n"
+
+
+def repair_text(text: str, notes: Optional[List[str]] = None) -> str:
+    """Apply every text repair in order and record what changed."""
+    notes = notes if notes is not None else []
+    text = _to_ascii(text, notes)
+    text = _fix_data_headers(text, notes)
+    text = _quote_sg_names(text, notes)
+    text = _fix_loops(text, notes)
+    return text
+
+
+# ----------------------------------------------------------------- structure
+def _block_has(block, tag) -> bool:
+    return block.find_value(tag) is not None or len(block.find_loop(tag)) > 0
+
+
+def _pick_block(doc, wanted: Optional[str], notes: List[str]):
+    blocks = list(doc)
+    if wanted:
+        for b in blocks:
+            if b.name.lower() == wanted.lower():
+                return b
+        raise CifError(f"No data block named '{wanted}'; the file has: {', '.join(b.name for b in blocks)}.")
+    with_atoms = [b for b in blocks if _block_has(b, "_cell_length_a") and _block_has(b, "_atom_site_fract_x")]
+    with_cell = [b for b in blocks if _block_has(b, "_cell_length_a")]
+    pick = (with_atoms or with_cell or [None])[0]
+    if pick is None:
+        raise CifError("No data block gives a unit cell.")
+    if len(blocks) > 1:
+        notes.append(f"The file has {len(blocks)} data blocks; read '{pick.name}'"
+                     + (", the first with a cell and atom sites." if with_atoms else ", the first with a cell."))
+        if len(with_atoms) > 1:
+            notes.append(f"{len(with_atoms)} blocks have atom sites; choose another with block=… if needed.")
+    return pick
+
+
+def _file_ops(block) -> List[gemmi.Op]:
+    for tag in ("_space_group_symop_operation_xyz", "_symmetry_equiv_pos_as_xyz"):
+        col = block.find_loop(tag)
+        if len(col):
+            return [gemmi.Op(gemmi.cif.as_string(v).strip()) for v in col]
+    return []
+
+
+_REVERSE = {(8, 16, 8), (16, 8, 16)}   # centring translations of the reverse setting, in 1/24
+_OBVERSE = {(16, 8, 8), (8, 16, 16)}
+
+
+def _centring(ops: Sequence[gemmi.Op]) -> set:
+    ident = [[24, 0, 0], [0, 24, 0], [0, 0, 24]]
+    return {tuple(int(t) % 24 for t in op.tran) for op in ops if op.rot == ident and any(op.tran)}
+
+
+def _op_set(g: gemmi.GroupOps) -> set:
+    """Every operation of a group, with translations reduced into the cell, for comparing groups."""
+    return {(tuple(tuple(r) for r in op.rot), tuple(int(t) % 24 for t in op.tran)) for op in g}
+
+
+def phase_from_cif(path: str, block: Optional[str] = None, name: Optional[str] = None) -> Phase:
+    """Read the phase from a CIF, after the repairs above. Raises CifError if it cannot."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    notes: List[str] = []
+    text = repair_text(text, notes)
+    try:
+        doc = gemmi.cif.read_string(text)
+    except Exception as e:  # gemmi raises RuntimeError with the line number
+        raise CifError(f"{os.path.basename(path)}: not readable as CIF after the repairs ({e}).") from e
+    b = _pick_block(doc, block, notes)
+    try:
+        small = gemmi.make_small_structure_from_block(b)
+    except Exception as e:
+        raise CifError(f"{os.path.basename(path)}: no structure could be read from block '{b.name}' ({e}).") from e
+
+    cell = (small.cell.a, small.cell.b, small.cell.c, small.cell.alpha, small.cell.beta, small.cell.gamma)
+    if not all(x == x and x > 0 for x in cell):
+        raise CifError(f"{os.path.basename(path)}: the cell is incomplete ({cell}).")
+    ops = _file_ops(b)
+    centring = _centring(ops)
+    named = None
+    for tag in ("_space_group_name_H-M_alt", "_symmetry_space_group_name_H-M"):
+        v = b.find_value(tag)
+        if v is not None and gemmi.cif.as_string(v).strip() not in ("", "?", "."):
+            try:
+                named = gemmi.find_spacegroup_by_name(gemmi.cif.as_string(v).strip())
+            except Exception:
+                named = None
+            if named is not None:
+                break
+
+    if ops and centring == _REVERSE:
+        # The reverse setting is the obverse one turned by 180 degrees about c: (x, y, z) -> (-x, -y, z).
+        for s in small.sites:
+            f_ = s.fract
+            s.fract = gemmi.Fractional((-f_.x) % 1.0, (-f_.y) % 1.0, f_.z)
+        t = gemmi.Op("-x,-y,z")
+        sg = gemmi.find_spacegroup_by_ops(gemmi.GroupOps([t * op * t for op in ops]))
+        if sg is None:
+            raise CifError(f"{os.path.basename(path)}: reverse rhombohedral setting, and no standard group "
+                           "matches its operators after conversion.")
+        notes.append("Converted from the reverse to the obverse rhombohedral setting, (x, y, z) -> (-x, -y, z); "
+                     "hkl are given in the obverse setting, where -h + k + l = 3n.")
+    else:
+        from_ops = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(ops)) if ops else None
+        sg = named or from_ops or small.spacegroup
+        if named is None and from_ops is not None:
+            notes.append(f"No usable space-group symbol; the group {from_ops.xhm()} was found from the file's "
+                         "operators.")
+        elif named is not None and ops and _op_set(gemmi.GroupOps(ops)) != _op_set(named.operations()):
+            notes.append(f"The file's {len(ops)} symmetry operators are not those of {named.xhm()}, the group "
+                         "named in the file. The named group is used; check the file.")
+    if sg is None:
+        raise CifError(f"{os.path.basename(path)}: no space group could be read (no usable symbol or operators).")
+    small.spacegroup_hm = sg.hm
+    try:
+        small.setup_cell_images()
+    except Exception:
+        pass
+
+    bad = [s.label for s in small.sites if not all(v == v for v in (s.fract.x, s.fract.y, s.fract.z))]
+    if bad:
+        raise CifError(f"{os.path.basename(path)}: sites without coordinates after the repairs: {', '.join(bad)}.")
+    if not small.sites:
+        notes.append("The file has no atom sites; reflection positions only, without calculated intensities.")
+
+    nm = name or (b.name if b.name and b.name.lower() not in ("unnamed", "global") else
+                  os.path.splitext(os.path.basename(path))[0])
+    return Phase(name=nm, cell=tuple(float(x) for x in cell), space_group=sg.xhm(), source=os.path.basename(path),
+                 notes=notes, small=small if small.sites else None)
+
+
+def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = None) -> Phase:
+    """A phase from six cell parameters (Å, degrees) and a space-group symbol or number."""
+    if len(cell) != 6:
+        raise CifError("A cell needs six values: a, b, c, alpha, beta, gamma.")
+    s = str(symbol).strip()
+    try:
+        sg = gemmi.find_spacegroup_by_number(int(s)) if s.isdigit() else gemmi.find_spacegroup_by_name(s)
+    except Exception:
+        sg = None
+    if sg is None:
+        raise CifError(f"Space group '{symbol}' not recognised.")
+    if not all(float(x) > 0 for x in cell):
+        raise CifError(f"Cell parameters must be positive ({tuple(cell)}).")
+    return Phase(name=name or sg.hm.replace(" ", ""), cell=tuple(float(x) for x in cell), space_group=sg.xhm(),
+                 source="cell", notes=[])
+
+
+def phase_from_spec(spec: dict) -> Phase:
+    """A phase from a settings entry: {"cif": path[, "block", "name"]} or {"cell": [...], "space_group": ...}."""
+    if spec.get("cif"):
+        return phase_from_cif(spec["cif"], block=spec.get("block"), name=spec.get("name"))
+    return phase_from_cell(spec["cell"], spec["space_group"], name=spec.get("name"))
