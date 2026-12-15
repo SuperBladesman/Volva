@@ -217,3 +217,72 @@ FAULT_MIN_L = 2
 # the family fit (each draw refits the model to one draw of every line's
 # Lorentzian and Gaussian breadths). Capped by the analysis's own draw count.
 FAMILY_MC_DRAWS = 400
+
+# ---------------------------------------------------------------------------
+# Stacking faults (4.2): converting and testing the fault term
+# ---------------------------------------------------------------------------
+# SOURCED, PROVISIONAL. Rod breadth in L (units of 1/d) per unit fault probability,
+# times 2: twin faults 1, deformation (isolated inversion) faults 1.5 in ABC
+# stacking; in two-layer stacking growth (persistent) faults 1.5 on l even and
+# 0.5 on l odd, deformation (isolated) faults 1.5 on both. Warren (1969),
+# X-ray Diffraction, ch. 13, for the fcc and hcp analogues; derived for MO2 slabs
+# in the 4.2 design note and checked against the built-in recursion (tests).
+# Provisional until the validation (VALIDATION.md) repeats the check with DIFFaX.
+FAULT_COEFF_TWIN = 1.0
+FAULT_COEFF_INVERSION = 1.5
+FAULT_COEFF_PERSISTENT_EVEN = 1.5
+FAULT_COEFF_PERSISTENT_ODD = 0.5
+FAULT_COEFF_ISOLATED = 1.5
+
+# PROVISIONAL (forward-model check, design note section 2). Up to this
+# probability the first-order conversion is used (bias <= 5 %); above it, the
+# calibration curve from the built-in recursion.
+FAULT_FIRST_ORDER_MAX = 0.05
+
+# PROVISIONAL (forward-model check: fits scatter by +-15 % near 0.2). Above this
+# probability Völva does not report one, and recommends a full fault refinement.
+FAULT_MAX = 0.20
+
+# UNSOURCED (statistical convention, matching 4.1's 2-sigma rule). The fault
+# term is resolved when it exceeds 2 standard deviations of its Monte Carlo
+# distribution.
+FAULT_SIGNIFICANCE = 2.0
+
+# UNSOURCED (the same level as 4.1's anisotropy test). The affected lines follow
+# |l|/(c d*) when the chi-square of their residuals has p >= 0.01; the
+# unaffected lines follow the size model by the same test.
+PROJECTION_TEST_P = 0.01
+
+# UNSOURCED (statistical convention). A control line agrees with the size model
+# when its excess Lorentzian breadth is within 2 sigma of zero.
+CONTROL_AGREEMENT = 2.0
+
+# UNSOURCED. The shift test refines the cell and the specimen displacement from
+# the unaffected lines, so it needs at least three of them.
+SHIFT_MIN_UNAFFECTED = 3
+
+# UNSOURCED (statistical convention). The l = 1 and l = 2 (mod 3) affected lines
+# are shifted in opposite directions when their mean shifts, in units of each
+# line's breadth, differ by more than 2 sigma and have opposite signs.
+SHIFT_TEST_SIGMA = 2.0
+
+# UNSOURCED (statistical convention). In two-layer stacking the l even and l odd
+# affected lines have different fault slopes when the slopes differ by more
+# than 2 sigma.
+PARITY_TEST_SIGMA = 2.0
+
+# UNSOURCED (set on synthetic P3 patterns built on the family model, 16 noise
+# draws; to be checked in the validation). The Monte Carlo spread of a line's
+# Lorentzian breadth comes from the fit's covariance, which understates it for
+# weak lines and ignores the error of the pseudo-Voigt approximation. In the
+# family fit and its tests each line's standard deviation is therefore at least
+# 5 % of its breadth, and is scaled up by 50 / (area significance) for lines
+# whose fitted area is below 50 standard errors.
+LINE_SIGMA_FLOOR = 0.05
+LINE_SIGMA_SNR_REF = 50.0
+
+# UNSOURCED (judgement, from synthetic P3 patterns at B_rod = 0.06 nm^-1). A
+# control line within 2 x the predicted FWHM (taken as Lorentzian) of an affected line of
+# the same phase sits on that line's tail, which the background and its own fit
+# absorb; it is left out of the control test.
+CONTROL_CLEARANCE = 2.0

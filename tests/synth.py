@@ -77,7 +77,7 @@ def layered_lines(cell, sg, tt_max=100.0, tt_min=10.0):
 
 
 def layered_pattern(cell, sg, Lc, Lab, B_rod=0.0, layers=3, eps=0.0, tt=np.arange(10, 100, 0.02), seed=0,
-                    scale=2e4, weights=None, fault_families="abc"):
+                    scale=2e4, weights=None, fault_families="abc", shifts=None):
     """A layered (hexagonal-axes) pattern whose Lorentzian integral breadths follow the 4.2 family model:
     beta*_L = 1/L(phi) + F * B_rod on the affected lines (h - k != 3n, |l| >= 2 for ABC), with
     1/L(phi) = sqrt((cos(phi)/Lc)^2 + (sin(phi)/Lab)^2), K = 1. B_rod may be a dict {"even": .., "odd": ..}
@@ -99,6 +99,9 @@ def layered_pattern(cell, sg, Lc, Lab, B_rod=0.0, layers=3, eps=0.0, tt=np.arang
         if (h - k) % 3 != 0 and l != 0 and abs(l) < 2 and fault_families == "abc":
             b = b + cphi * (B_rod if not isinstance(B_rod, dict) else 0.0)
         w = 1.0 if weights is None else weights.get((h, k, l), 1.0)
+        if shifts and affected:
+            lc = (l % 3) if l > 0 else ((-l) % 3)
+            pos = pos + shifts.get(lc, 0.0) * np.degrees(b * LAM1 / np.cos(np.radians(pos / 2)))
         refls.append((pos, mult * w, b))
         truth.append(dict(tt=pos, hkl=(h, k, l), beta_L=b, F=cphi, affected=affected))
     # synth's pattern takes a size per position: D = K_TRUE / FWHM*, with FWHM* = beta*_L / (pi/2)
