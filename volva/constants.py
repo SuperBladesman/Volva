@@ -144,15 +144,33 @@ ETA_BOUND_UNC = 0.15        # uncertainty assigned to a standard peak whose eta 
 INDEX_TOL_SIGMA = 3.0
 INDEX_TOL_FWHM = 0.25
 
-# UNSOURCED. Two lines of a phase closer than 1.0 x the observed FWHM are not
-# separated by one fitted peak, so the peak is a composite; a Rayleigh-like
-# convention, to be tested on the synthetic composites in the 4.2 validation.
+# UNSOURCED. A tolerance set by a poorly determined centre (3 s.u.) never
+# exceeds half the observed FWHM: a line further than that from the fitted
+# centre is not the peak's line.
+INDEX_TOL_MAX_FWHM = 0.5
+
+# UNSOURCED. Every line within 1.0 x the observed FWHM of a fitted peak's
+# centre is a component of that peak, unless another fitted peak lies nearer
+# to it; two or more components make the peak composite (one phase) or
+# ambiguous (more than one). A Rayleigh-like convention, to be tested on the
+# synthetic composites in the 4.2 validation.
 UNRESOLVED_FWHM = 1.0
 
 # UNSOURCED. The specimen-displacement correction, delta(2theta) = p cos(theta),
 # is fitted only from at least this many single lines, so that it is not set
 # by one or two lines.
 MIN_DISPLACEMENT_LINES = 3
+
+# UNSOURCED. For the displacement fit, a peak is paired with a line only if
+# that line is the only one within 0.2 degrees (or within the composite window,
+# if wider). 0.2 degrees is the shift at low angle of a specimen about 0.4 mm
+# off the focusing circle of a 240 mm goniometer, 2s cos(theta)/R.
+DISPLACEMENT_SEARCH_DEG = 0.2
+
+# UNSOURCED (statistical convention). A line whose residual from the first
+# displacement fit exceeds 3 x the robust scatter (1.4826 x the median absolute
+# deviation, or the median position s.u. if larger) is left out of the refit.
+DISPLACEMENT_OUTLIER_SIGMA = 3.0
 
 # Not a threshold: a calculated intensity below this fraction of the phase's
 # strongest line is a numerical zero (an extinction of the structure), and the

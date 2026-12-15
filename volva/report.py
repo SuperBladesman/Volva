@@ -257,18 +257,27 @@ def _indexing_sentences(res: AnalysisResult, used) -> list:
     """What was indexed, which reflections were used, and why the others were not."""
     ix, s = res.indexing, res.settings
     S = []
-    ph = [f"{p.name} ({'from ' + p.source if p.source != 'cell' else 'from its cell'}, space group {p.space_group})"
-          for p in ix.phases]
-    S.append(f"Peaks were detected at a net area of at least {s.prominence_sigma:g}σ of the local counting noise "
-             f"and indexed against {_join(ph)}.")
-    if ix.n_displacement_lines >= C.MIN_DISPLACEMENT_LINES:
-        S.append(f"A specimen-displacement correction, Δ2θ = p cos θ, was fitted to {ix.n_displacement_lines} "
-                 f"single reflections (p = {ix.displacement:+.4f} ± {ix.displacement_err:.4f}°).")
-    if used:
-        S.append(f"Of the {len(res.peaks)} fitted peaks, {len(used)} were used: the {ix.primary} reflections "
-                 + _join([p.hkl for p in used]) + ".")
+    det = f"Peaks were detected at a net area of at least {s.prominence_sigma:g}σ of the local counting noise"
+    if ix.phases:
+        ph = [f"{p.name} ({'from ' + p.source if p.source != 'cell' else 'from its cell'}, space group "
+              f"{p.space_group})" for p in ix.phases]
+        S.append(f"{det} and indexed against {_join(ph)}.")
+        if ix.n_displacement_lines >= C.MIN_DISPLACEMENT_LINES and np.isfinite(ix.displacement):
+            S.append(f"A specimen-displacement correction, Δ2θ = p cos θ, was fitted to {ix.n_displacement_lines} "
+                     f"reflections (p = {ix.displacement:+.4f} ± {ix.displacement_err:.4f}°).")
+        if used:
+            S.append(f"Of the {len(res.peaks)} fitted peaks, {len(used)} were used: the {ix.primary} reflections "
+                     + _join([p.hkl for p in used]) + ".")
+        else:
+            S.append(f"None of the {len(res.peaks)} fitted peaks was used.")
     else:
-        S.append(f"None of the {len(res.peaks)} fitted peaks was used.")
+        S.append(f"{det}.")
+        if used:
+            t = [p.two_theta for p in used]
+            S.append(f"Of the {len(res.peaks)} fitted reflections, {len(used)} ({min(t):.1f}–{max(t):.1f}° 2θ) "
+                     "were used.")
+        else:
+            S.append(f"None of the {len(res.peaks)} fitted reflections was used.")
     why = []
     for p in res.peaks:
         if p.use:

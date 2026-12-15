@@ -73,11 +73,11 @@ This list was taken from 4.1.2. Moving the ones that decide results into `consta
 
 ## Indexing (4.2)
 
-The decisions in indexing use the constants in `constants.py` (`INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM`, `UNRESOLVED_FWHM`, `MIN_DISPLACEMENT_LINES`). These values are also in the code:
+The decisions in indexing use the constants in `constants.py` (`INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM`, `INDEX_TOL_MAX_FWHM`, `UNRESOLVED_FWHM`, `MIN_DISPLACEMENT_LINES`, `DISPLACEMENT_SEARCH_DEG`, `DISPLACEMENT_OUTLIER_SIGMA`). These values are also in the code:
 
 | Value | Where | What it decides | Source |
 |---|---|---|---|
 | 1 part in 10⁶ of d | `indexing.py`, `lines_for` | Reflections of a phase at the same d-spacing are one line | Not a threshold: numerical equality |
 | 10⁻⁶ of the strongest line (`INDEX_NIL_INTENSITY`) | `indexing.py`, `lines_for` | A reflection with no calculated intensity is not a line | Not a threshold: a numerical zero |
 | 2° beyond the scan range | `indexing.py`, `index_peaks` | Lines are listed slightly past the data, so a peak at the edge can still be assigned | Unsourced |
-| 0.05 × FWHM, at least 10⁻⁴° | `indexing.py`, `_fit_displacement` | The position uncertainty used to weight a peak whose fit returned none | Unsourced; the same 5 % as `correct_peaks` assumes for missing fit uncertainties |
+| 0.05 × FWHM, at least 10⁻⁴° | `indexing.py`, `_displacement_pairs` | The position uncertainty used to weight a peak whose fit returned none | Unsourced. `correct_peaks` assumes 5 % of the FWHM for a missing width uncertainty; the same fraction is used here for the position |

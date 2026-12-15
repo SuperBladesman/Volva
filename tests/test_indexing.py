@@ -110,8 +110,15 @@ def test_reverse_setting_is_converted_to_obverse(tmp_path):
 
 
 def test_operators_that_do_not_match_the_named_group(tmp_path):
+    """The operators decide the group (they fix the setting); a different named group is reported."""
     ph = phase_from_cif(write(tmp_path, p3_cif(ops=["x,y,z", "-x,-y,-z"], hm="'R 3 m'")))
-    assert any("are not those of" in n for n in ph.notes)
+    assert ph.space_group == "P -1"
+    assert any("operators are used" in n for n in ph.notes)
+
+
+def test_malformed_operator_raises_cif_error(tmp_path):
+    with pytest.raises(CifError):
+        phase_from_cif(write(tmp_path, p3_cif(ops=P3_OBVERSE[:-1] + ["x*2,y,z"])))
 
 
 def test_unreadable_files_raise(tmp_path):
@@ -129,6 +136,74 @@ def test_phase_from_cell_accepts_common_symbols():
         phase_from_cell([1, 1, 1, 90, 90, 90], "Q 9 z")
     with pytest.raises(CifError):
         phase_from_cell([1, 1, 90, 90, 90], "P1")
+
+
+# ----------------------------------------------------------------- intensities and settings
+CEO2 = """data_CeO2
+_cell_length_a 5.411
+_cell_length_b 5.411
+_cell_length_c 5.411
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+_symmetry_space_group_name_H-M 'F m -3 m'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_U_iso_or_equiv
+Ce1 Ce 0 0 0 1 0.005
+O1 O 0.25 0.25 0.25 1 0.008
+"""
+
+
+def _cif_with_ops(name, cell, sg_name, sites):
+    import gemmi
+    ops = [o.triplet() for o in gemmi.find_spacegroup_by_name(sg_name).operations()]
+    rows = "\n".join(f"{lab} {el} {x} {y} {z} 1 0.005" for lab, el, x, y, z in sites)
+    return (f"data_{name}\n" + "".join(f"_cell_{k} {v}\n" for k, v in zip(
+        ("length_a", "length_b", "length_c", "angle_alpha", "angle_beta", "angle_gamma"), cell))
+            + f"_symmetry_space_group_name_H-M '{sg_name.split(':')[0]}'\nloop_\n_symmetry_equiv_pos_as_xyz\n"
+            + "\n".join(f"'{o}'" for o in ops)
+            + "\nloop_\n_atom_site_label\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n"
+              "_atom_site_fract_z\n_atom_site_occupancy\n_atom_site_U_iso_or_equiv\n" + rows + "\n")
+
+
+def test_intensities_use_the_whole_cell(tmp_path):
+    """CeO2 (Ce on 4a, O on 8c): 200 and 220 against 111, from the full-symmetry structure factor."""
+    L = {x.label: x.intensity for x in lines_for(phase_from_cif(write(tmp_path, CEO2)), CU, 10, 70)}
+    assert L["111"] == pytest.approx(100.0)
+    assert L["200"] == pytest.approx(28.7, abs=0.5) and L["220"] == pytest.approx(52.5, abs=0.5)
+
+
+def test_origin_choice_two_and_structure_specific_zeros(tmp_path):
+    """Si in Fd-3m, origin choice 2: no false setting note, and 222 (allowed by the group, zero for
+    the diamond structure) is not a line."""
+    si = phase_from_cif(write(tmp_path, _cif_with_ops("Si", (5.431,) * 3 + (90,) * 3, "F d -3 m:2",
+                                                      [("Si1", "Si", 0.125, 0.125, 0.125)])))
+    assert si.space_group == "F d -3 m:2" and not any("check the file" in n for n in si.notes)
+    labels = {x.label for x in lines_for(si, CU, 10, 100)}
+    assert {"111", "220", "311", "400", "331"} <= labels and "222" not in labels and "200" not in labels
+
+
+def test_rhombohedral_axes_match_hexagonal_axes(tmp_path):
+    """Corundum written on rhombohedral axes gives the same lines as on hexagonal axes."""
+    rho = phase_from_cif(write(tmp_path, _cif_with_ops("cor", (5.128,) * 3 + (55.29,) * 3, "R -3 c:R",
+                                                       [("Al1", "Al", 0.3523, 0.3523, 0.3523),
+                                                        ("O1", "O", 0.556, -0.056, 0.25)]), "rho.cif"))
+    hexa = phase_from_cif(write(tmp_path, _cif_with_ops("cor", (4.7589, 4.7589, 12.9907, 90, 90, 120), "R -3 c:H",
+                                                        [("Al1", "Al", 0, 0, 0.3523), ("O1", "O", 0.306, 0, 0.25)]),
+                                "hex.cif"))
+    assert rho.space_group == "R -3 c:R" and hexa.space_group == "R -3 c:H"
+    a = sorted((round(x.two_theta, 2), round(x.intensity, 1)) for x in lines_for(rho, CU, 20, 70))
+    b = sorted((round(x.two_theta, 2), round(x.intensity, 1)) for x in lines_for(hexa, CU, 20, 70))
+    assert [t for t, _ in a] == pytest.approx([t for t, _ in b], abs=0.02)
+    assert [i for _, i in a] == pytest.approx([i for _, i in b], abs=0.5)
+    assert a[0][0] == pytest.approx(25.57, abs=0.03)                   # the hexagonal 012
+    assert phase_from_cell((5.128,) * 3 + (55.29,) * 3, "R -3 c").space_group == "R -3 c:R"
 
 
 # ----------------------------------------------------------------- lines
@@ -191,9 +266,73 @@ def test_resolved_neighbours_are_not_composites():
     assert [x.status for x in ix.assignments] == [SINGLE, SINGLE]
 
 
+def test_displacement_larger_than_a_sharp_peak_is_found():
+    """FWHM 0.08 degrees and p = -0.05 degrees: the first pass searches beyond the assignment tolerance."""
+    ph = phase_from_cell([5.411] * 3 + [90] * 3, "Fm-3m")
+    L = lines_for(ph, CU, 20, 100)
+    ix = index_peaks(_peaks_at(L, p=-0.05, fwhm=0.08, sigma=0.001), [ph], CU, (20, 100))
+    assert ix.displacement == pytest.approx(-0.05, abs=1e-3)
+    assert all(a.status == SINGLE for a in ix.assignments)
+
+
+def test_poorly_centred_peak_is_not_matched_far_away():
+    """3 s.u. may not stretch the tolerance beyond half the FWHM."""
+    ph = phase_from_cell([5.411] * 3 + [90] * 3, "Fm-3m")
+    L = lines_for(ph, CU, 20, 100)
+    ix = index_peaks([(L[0].two_theta + 0.5, 0.3, 0.2)], [ph], CU, (20, 100))
+    assert ix.assignments[0].status == UNINDEXED
+
+
+def test_nan_uncertainty_is_handled():
+    ph = phase_from_cell([5.411] * 3 + [90] * 3, "Fm-3m")
+    L = lines_for(ph, CU, 20, 100)
+    ix = index_peaks([(x.two_theta, np.nan, 0.3) for x in L], [ph], CU, (20, 100))
+    assert all(a.status == SINGLE for a in ix.assignments)
+
+
+def test_phases_with_the_same_name_are_kept_apart(tmp_path):
+    a = phase_from_cell([5.411] * 3 + [90] * 3, "Fm-3m", "I")
+    b = phase_from_cell([4.177] * 3 + [90] * 3, "Fm-3m", "I")
+    La, Lb = lines_for(a, CU, 20, 60), lines_for(b, CU, 20, 60)
+    ix = index_peaks(_peaks_at([La[0], Lb[1]], fwhm=0.2), [a, b], CU, (20, 60))
+    assert [ph.name for ph in ix.phases] == ["I", "I (2)"]
+    assert ix.assignments[0].phase == "I" and ix.assignments[1].phase == "I (2)"
+
+
 def test_no_displacement_from_too_few_lines():
     ph = phase_from_cell([4.177] * 3 + [90] * 3, "Fm-3m")
     L = lines_for(ph, CU, 10, 100)
     ix = index_peaks(_peaks_at(L[:2], p=-0.05), [ph], CU, (10, 100))
-    assert ix.displacement == 0.0 and ix.n_displacement_lines == 2
+    assert np.isnan(ix.displacement) and ix.n_displacement_lines == 2
     assert any("No displacement correction" in n for n in ix.notes)
+
+
+# ----------------------------------------------------------------- through the pipeline
+EX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples")
+
+
+def _example():
+    from volva.instrument import InstrumentProfile
+    from volva.io import load_pattern
+    return (load_pattern(os.path.join(EX, "SYNTHETIC_CeO2_Lvol34nm.xy")),
+            InstrumentProfile.load(os.path.join(EX, "SYNTHETIC_LaB6_profile.json")))
+
+
+def test_pipeline_raises_on_an_unreadable_phase(tmp_path):
+    from volva.pipeline import AnalysisSettings, run_analysis
+    pat, prof = _example()
+    bad = write(tmp_path, "data_x\n_cell_length_a 4\n")
+    with pytest.raises(CifError):
+        run_analysis(pat, prof, AnalysisSettings(phases=[{"cif": bad}], excluded_ranges=[[27, 30]]))
+
+
+def test_exclusions_without_phases_are_recorded():
+    from volva.pipeline import AnalysisSettings, run_analysis
+    from volva.report import methods_text, session_dict
+    pat, prof = _example()
+    res = run_analysis(pat, prof, AnalysisSettings(excluded_ranges=[[27, 30]]))
+    ex = [p for p in res.peaks if p.status == EXCLUDED]
+    assert len(ex) == 1 and not ex[0].use and 27 < ex[0].two_theta < 30
+    assert all(p.use for p in res.peaks if p is not ex[0])
+    assert "28.5°, in an excluded range" in methods_text(res)
+    assert session_dict(res)["peaks"][0]["status"] == EXCLUDED

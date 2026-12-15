@@ -215,37 +215,37 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
 
 
 def _index(res: AnalysisResult):
-    """Assign reflections and phases to the corrected peaks (4.2), and set which are used."""
-    from .cif import CifError, phase_from_spec
-    from .indexing import AMBIGUOUS, COMPOSITE, EXCLUDED, SINGLE, index_peaks
+    """Assign reflections and phases to the corrected peaks (4.2), and set which are used.
+
+    A phase that cannot be read raises CifError: indexing was asked for, so carrying on without it
+    would describe an analysis that was not the one requested."""
+    from .indexing import AMBIGUOUS, COMPOSITE, SINGLE, Assignment, IndexResult, exclusion, index_peaks
     s, log = res.settings, res.log
-    phases = []
-    for spec in s.phases:
-        try:
-            phases.append(phase_from_spec(spec))
-        except (CifError, KeyError, ValueError, OSError) as e:
-            res.warnings.append(f"Phase not read, so no indexing was done: {e}")
-            log.append(f"Indexing: phase not read: {e}")
-            return
     excluded = [tuple(r) for r in s.excluded_ranges]
-    if not phases:
-        for p in res.peaks:
-            for lo, hi in excluded:
-                if min(lo, hi) <= p.two_theta <= max(lo, hi):
-                    p.use, p.status = False, EXCLUDED
-                    p.index_note = f"inside the excluded range {min(lo, hi):g}–{max(lo, hi):g}°"
-        return
-    tt = res.two_theta
-    pk = [(p.two_theta, p.fit.center_err, p.fit.fwhm) for p in res.peaks]
-    ix = index_peaks(pk, phases, res.wavelength["ka1"], (float(tt.min()), float(tt.max())), excluded)
+    if s.phases:
+        from .cif import phase_from_spec
+        phases = [phase_from_spec(spec) for spec in s.phases]
+        tt = res.two_theta
+        pk = [(p.two_theta, p.fit.center_err, p.fit.fwhm) for p in res.peaks]
+        ix = index_peaks(pk, phases, res.wavelength["ka1"], (float(tt.min()), float(tt.max())), excluded)
+    else:
+        ix = IndexResult(phases=[], lines=[], assignments=[exclusion(p.two_theta, excluded) or Assignment(status="")
+                                                           for p in res.peaks])
     res.indexing = ix
     for p, a in zip(res.peaks, ix.assignments):
+        if not a.status:                    # exclusions only, and this peak is outside them
+            continue
         p.status, p.phase, p.index_note = a.status, a.phase, a.note
         p.components, p.two_theta_calc = a.components, a.two_theta_calc
         p.hkl = a.label if a.status in (SINGLE, COMPOSITE, AMBIGUOUS) else ""
-        p.use = a.status == SINGLE and a.phase == ix.primary
-    names = ", ".join(f"{ph.name} ({ph.source}, {ph.space_group})" for ph in phases)
-    log.append(f"Indexing against {names}: " + ", ".join(f"{n} {k}" for k, n in ix.counts().items()))
+        p.use = a.status == SINGLE and a.phase == ix.primary if ix.phases else False
+    if ix.phases:
+        names = ", ".join(f"{ph.name} ({ph.source}, {ph.space_group})" for ph in ix.phases)
+        log.append(f"Indexing against {names}: " + ", ".join(f"{n} {k}" for k, n in ix.counts().items()))
+    n_ex = sum(1 for p in res.peaks if p.status == "excluded range")
+    if excluded:
+        log.append(f"Excluded ranges {', '.join(f'{min(a, b):g}–{max(a, b):g}°' for a, b in excluded)}: "
+                   f"{n_ex} peak(s) left out")
     for n in ix.notes:
         log.append(f"  {n}")
 
@@ -270,13 +270,17 @@ def _run(res: AnalysisResult):
 
 def _indexing_findings(res: AnalysisResult):
     ix, it = res.indexing, res.interpretation
-    c = ix.counts()
-    n_prim = sum(1 for p in res.peaks if p.status == "single" and p.phase == ix.primary)
-    used = sum(1 for p in res.peaks if p.use)
-    parts = [f"{n} {k}" for k, n in c.items()]
-    it.add("info", "Indexing",
-           f"{len(res.peaks)} fitted peaks against {len(ix.phases)} phase(s): {', '.join(parts)}. "
-           f"{n_prim} are single reflections of {ix.primary}; {used} are used.")
+    ex = [p for p in res.peaks if p.status == "excluded range"]
+    if ix.phases:
+        c = ix.counts()
+        n_prim = sum(1 for p in res.peaks if p.status == "single" and p.phase == ix.primary)
+        used = sum(1 for p in res.peaks if p.use)
+        it.add("info", "Indexing",
+               f"{len(res.peaks)} fitted peaks against {len(ix.phases)} phase(s): "
+               + ", ".join(f"{n} {k}" for k, n in c.items())
+               + f". {n_prim} are single reflections of {ix.primary}; {used} are used.")
+    if ex:
+        it.add("info", "Excluded ranges", "Not used, as asked: " + ", ".join(f"{p.two_theta:.2f}°" for p in ex) + ".")
     comp = [p for p in res.peaks if p.status in ("composite", "ambiguous")]
     if comp:
         it.add("info", "Overlaps",

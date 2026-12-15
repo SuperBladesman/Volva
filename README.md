@@ -163,7 +163,7 @@ To update, rebuild, then reinstall or replace the folder. Instrument profiles (`
 
 ## Indexing
 
-Given one or more phases, each as a CIF or as a cell and space group, Völva lists the allowed reflections of each in the scan range, with calculated powder intensities when a CIF has atoms. It fits one specimen-displacement correction, Δ2θ = p cos θ, from the single reflections (at least three) and assigns each fitted peak again:
+Given one or more phases, each as a CIF or as a cell and space group, Völva lists the allowed reflections of each in the scan range, with calculated powder intensities (|F|² over the whole cell × multiplicity × Lorentz–polarisation) when a CIF has atoms. It fits one specimen-displacement correction, Δ2θ = p cos θ, from the peaks that have only one line within reach (at least three; outliers are refitted without), and assigns each fitted peak:
 
 | Status | Meaning | Used |
 |---|---|---|
@@ -173,9 +173,9 @@ Given one or more phases, each as a CIF or as a cell and space group, Völva lis
 | unindexed | no reflection within the tolerance; another phase may be present | no |
 | excluded range | inside a 2θ range given with `--exclude` | no |
 
-Composite and ambiguous peaks keep every component in the report, the peaks CSV and the session file; they are never given one hkl label. The methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason. Without phases, Völva behaves exactly as 4.1.3; a regression test checks the shipped examples number for number.
+Composite and ambiguous peaks keep every component in the report, the peaks CSV and the session file; they are never given one hkl label. Any line of any phase given counts, whatever its intensity, so leave out a phase that is not in the sample. Phases that share a name are renamed. The methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason. A phase that cannot be read stops the analysis with the reason, rather than running it unindexed. Without phases or excluded ranges, Völva behaves exactly as 4.1.3: a regression test checks the session record, both CSVs, the methods text and the report of the shipped examples against what 4.1.3 wrote.
 
-CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). The file's own symmetry operators are checked against the group it names.
+CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). When a file lists symmetry operators, they decide the group, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not; a symbol naming a different group is reported. A cell given with a symbol uses the angles to choose rhombohedral or hexagonal axes.
 
 ## Outputs
 
@@ -223,20 +223,23 @@ Every default in `volva/constants.py` is marked there as sourced, with its refer
 | `INST_REL_UNC_FLOOR` | 0.03 | 3 % of the instrument G and L widths, added in quadrature to the calibration uncertainty | Unsourced |
 | `ETA_BOUND_UNC` | 0.15 | Uncertainty given to a standard peak's η at 0 or 1, so it is down-weighted in the η trend | Unsourced (4.1.1) |
 | `INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM` | 3σ, 0.25 × FWHM | A peak is assigned to a reflection within 3 s.u. of its fitted centre or 0.25 × its FWHM, whichever is larger | Unsourced: 3σ is a statistical convention; 0.25 × FWHM is judgement |
-| `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre are all components of it: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
-| `MIN_DISPLACEMENT_LINES` | 3 | Fewest single reflections for the specimen-displacement correction | Unsourced |
+| `INDEX_TOL_MAX_FWHM` | 0.5 | The assignment tolerance never exceeds half the FWHM, however large the centre's s.u. | Unsourced |
+| `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre, and nearer it than any other fitted peak, are its components: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
+| `MIN_DISPLACEMENT_LINES` | 3 | Fewest peaks for the specimen-displacement correction | Unsourced |
+| `DISPLACEMENT_SEARCH_DEG` | 0.2° | For that fit, a peak is paired with a line only if it is the only line within 0.2° (or the composite window, if wider) | Unsourced: the low-angle shift of a specimen about 0.4 mm off a 240 mm focusing circle |
+| `DISPLACEMENT_OUTLIER_SIGMA` | 3 | Lines further than 3 × the robust scatter from the first fit are left out of the refit | Unsourced: statistical convention |
 
 The reference values in the same file are sourced: X-ray wavelengths from *International Tables for Crystallography* Vol. C, Table 4.2.2.1 (the Kα₂/Kα₁ intensity ratio of 0.5 is the usual approximation, not a value from the table); L_vol with K = 1 from Stokes and Wilson (1942) and the sphere conversion from Langford and Wilson (1978); the LaB₆ lattice parameter from the SRM 660c certificate. The silicon lattice parameter is nominal; it is used only for the position check.
 
 ## Tests
 
-`python -m pytest` runs 81 tests, in under a minute on a laptop:
+`python -m pytest` runs 92 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
 - **Method algebra:** exact recovery from noise-free breadths; SSP ≡ Halder–Wagner.
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
-- **Indexing:** each CIF repair on a file with that fault; reflection conditions and multiplicities; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit; a regression test that an analysis without a cell gives exactly the 4.1.3 numbers, and that a cell for CeO₂ changes only the labels.
+- **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
 - **Release:** every copy of the version string agrees.
 

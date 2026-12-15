@@ -23,12 +23,14 @@ def _normal(d):
 
 
 def test_no_cell_gives_the_4_1_3_numbers():
+    """Session record, peaks and summary CSVs, methods text and text report, as 4.1.3 wrote them."""
     with open(DATA, encoding="utf-8") as f:
         want = json.load(f)
     got = _normal(rs.snapshot())
     assert got.keys() == want.keys()
     for name in want:
-        assert got[name] == want[name], f"{name}: an analysis without a cell differs from 4.1.3"
+        for part in want[name]:
+            assert got[name][part] == want[name][part], f"{name}: the {part} differs from 4.1.3"
 
 
 def test_a_cell_for_a_phase_without_stacking_model_changes_only_labels():
@@ -40,7 +42,7 @@ def test_a_cell_for_a_phase_without_stacking_model_changes_only_labels():
     assert all(p.status == "single" and p.use for p in res.peaks)
     got = _normal({k: v for k, v in session_dict(res).items() if k not in rs.VOLATILE + ("indexing",)})
     with open(DATA, encoding="utf-8") as f:
-        want = json.load(f)[name]
+        want = json.load(f)[name]["session"]
     label_keys = {"hkl", "phase", "status", "two_theta_calc", "components", "index_note"}
     strip = lambda peaks: [{k: v for k, v in p.items() if k not in label_keys} for p in peaks]  # noqa: E731
     assert strip(got["peaks"]) == strip(want["peaks"])

@@ -50,6 +50,7 @@ class Phase:
     source: str                          # file name, or "cell"
     notes: List[str] = field(default_factory=list)
     small: Optional[gemmi.SmallStructure] = field(default=None, repr=False)
+    sha256: str = ""                     # of the CIF, when read from one
 
     @property
     def has_atoms(self) -> bool:
@@ -65,13 +66,25 @@ class Phase:
 
     def to_dict(self) -> dict:
         return dict(name=self.name, cell=list(self.cell), space_group=self.space_group, source=self.source,
-                    notes=list(self.notes))
+                    sha256=self.sha256, notes=list(self.notes))
 
 
 # ----------------------------------------------------------------- text repairs
+_DASHES = "\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d"
+
+
 def _to_ascii(text: str, notes: List[str]) -> str:
-    """Replace double-encoded and non-breaking spaces, then transliterate what remains."""
-    fixed = text.replace("\u00c2\u00a0", " ").replace("\u00a0", " ").replace("\u2009", " ").replace("\u202f", " ")
+    """Spaces of every kind become spaces and dashes (minus signs included) become hyphens, so that a
+    coordinate written with a typographic minus still reads as a number; anything else non-ASCII is
+    transliterated."""
+    spaces = ("\u00a0", "\u2009", "\u202f")
+    n_space = sum(text.count(c) for c in spaces)
+    fixed = text.replace("\u00c2\u00a0", " ")
+    for c in spaces:
+        fixed = fixed.replace(c, " ")
+    n_dash = sum(fixed.count(c) for c in _DASHES)
+    for c in _DASHES:
+        fixed = fixed.replace(c, "-")
     out, changed = [], 0
     for ch in fixed:
         if ord(ch) < 128:
@@ -80,10 +93,10 @@ def _to_ascii(text: str, notes: List[str]) -> str:
         base = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii")
         out.append(base if base else "?")
         changed += 1
-    n_space = sum(text.count(c) for c in ("\u00a0", "\u2009", "\u202f"))
-    if n_space or changed:
-        notes.append(f"Normalised the text to ASCII ({n_space} non-breaking spaces, {changed} other "
-                     "non-ASCII characters); only names and comments are affected.")
+    if n_space or n_dash or changed:
+        notes.append(f"Normalised the text to ASCII: {n_space} non-breaking or thin spaces became spaces, "
+                     f"{n_dash} dashes or minus signs became hyphens, and {changed} other non-ASCII "
+                     "characters were transliterated.")
     return "".join(out)
 
 
@@ -242,8 +255,19 @@ def _op_set(g: gemmi.GroupOps) -> set:
 
 def phase_from_cif(path: str, block: Optional[str] = None, name: Optional[str] = None) -> Phase:
     """Read the phase from a CIF, after the repairs above. Raises CifError if it cannot."""
+    import hashlib
     with open(path, "rb") as f:
         raw = f.read()
+    fname = os.path.basename(path)
+    try:
+        return _phase_from_text(raw, fname, block, name, hashlib.sha256(raw).hexdigest())
+    except CifError:
+        raise
+    except Exception as e:  # gemmi raises RuntimeError and others on malformed input
+        raise CifError(f"{fname}: not readable ({type(e).__name__}: {e}).") from e
+
+
+def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -253,68 +277,91 @@ def phase_from_cif(path: str, block: Optional[str] = None, name: Optional[str] =
     try:
         doc = gemmi.cif.read_string(text)
     except Exception as e:  # gemmi raises RuntimeError with the line number
-        raise CifError(f"{os.path.basename(path)}: not readable as CIF after the repairs ({e}).") from e
+        raise CifError(f"{fname}: not readable as CIF after the repairs ({e}).") from e
     b = _pick_block(doc, block, notes)
     try:
         small = gemmi.make_small_structure_from_block(b)
     except Exception as e:
-        raise CifError(f"{os.path.basename(path)}: no structure could be read from block '{b.name}' ({e}).") from e
+        raise CifError(f"{fname}: no structure could be read from block '{b.name}' ({e}).") from e
 
     cell = (small.cell.a, small.cell.b, small.cell.c, small.cell.alpha, small.cell.beta, small.cell.gamma)
     if not all(x == x and x > 0 for x in cell):
-        raise CifError(f"{os.path.basename(path)}: the cell is incomplete ({cell}).")
-    ops = _file_ops(b)
-    centring = _centring(ops)
+        raise CifError(f"{fname}: the cell is incomplete ({cell}).")
+    try:
+        ops = _file_ops(b)
+    except Exception as e:
+        raise CifError(f"{fname}: a symmetry operator could not be read ({e}).") from e
+
     named = None
     for tag in ("_space_group_name_H-M_alt", "_symmetry_space_group_name_H-M"):
         v = b.find_value(tag)
         if v is not None and gemmi.cif.as_string(v).strip() not in ("", "?", "."):
             try:
-                named = gemmi.find_spacegroup_by_name(gemmi.cif.as_string(v).strip())
+                named = gemmi.find_spacegroup_by_name(gemmi.cif.as_string(v).strip(), cell[3], cell[5])
             except Exception:
                 named = None
             if named is not None:
                 break
 
-    if ops and centring == _REVERSE:
-        # The reverse setting is the obverse one turned by 180 degrees about c: (x, y, z) -> (-x, -y, z).
+    sg = None
+    if ops and _centring(ops) == _REVERSE:
+        # The reverse setting is the obverse one turned by 180 degrees about c: (x, y, z) -> (-x, -y, z),
+        # which also changes the sign of U13 and U23.
         for s in small.sites:
             f_ = s.fract
             s.fract = gemmi.Fractional((-f_.x) % 1.0, (-f_.y) % 1.0, f_.z)
+            a = s.aniso
+            if a.nonzero():
+                s.aniso = gemmi.SMat33f(a.u11, a.u22, a.u33, a.u12, -a.u13, -a.u23)
         t = gemmi.Op("-x,-y,z")
         sg = gemmi.find_spacegroup_by_ops(gemmi.GroupOps([t * op * t for op in ops]))
         if sg is None:
-            raise CifError(f"{os.path.basename(path)}: reverse rhombohedral setting, and no standard group "
-                           "matches its operators after conversion.")
+            raise CifError(f"{fname}: reverse rhombohedral setting, and no standard group matches its "
+                           "operators after conversion.")
         notes.append("Converted from the reverse to the obverse rhombohedral setting, (x, y, z) -> (-x, -y, z); "
                      "hkl are given in the obverse setting, where -h + k + l = 3n.")
+    elif ops:
+        # The operators fix the setting (rhombohedral or hexagonal axes, origin choice), which a symbol
+        # alone may not; so they decide, and the symbol is only compared with them.
+        g = gemmi.GroupOps(ops)
+        sg = gemmi.find_spacegroup_by_ops(g)
+        if sg is None:
+            g.add_missing_elements()
+            sg = gemmi.find_spacegroup_by_ops(g)
+            if sg is not None:
+                notes.append(f"The file lists only some of the operators of {sg.xhm()}; the rest were generated.")
+        if sg is None:
+            if named is None:
+                raise CifError(f"{fname}: its symmetry operators match no space group, and it names none.")
+            sg = named
+            notes.append(f"The file's operators match no standard group; the named group {named.xhm()} is used.")
+        elif named is None:
+            notes.append(f"No usable space-group symbol; the group {sg.xhm()} was found from the file's operators.")
+        elif named.number != sg.number:
+            notes.append(f"The file names {named.xhm()}, but its {len(ops)} symmetry operators are those of "
+                         f"{sg.xhm()}. The operators are used; check the file.")
     else:
-        from_ops = gemmi.find_spacegroup_by_ops(gemmi.GroupOps(ops)) if ops else None
-        sg = named or from_ops or small.spacegroup
-        if named is None and from_ops is not None:
-            notes.append(f"No usable space-group symbol; the group {from_ops.xhm()} was found from the file's "
-                         "operators.")
-        elif named is not None and ops and _op_set(gemmi.GroupOps(ops)) != _op_set(named.operations()):
-            notes.append(f"The file's {len(ops)} symmetry operators are not those of {named.xhm()}, the group "
-                         "named in the file. The named group is used; check the file.")
+        sg = named
     if sg is None:
-        raise CifError(f"{os.path.basename(path)}: no space group could be read (no usable symbol or operators).")
-    small.spacegroup_hm = sg.hm
-    try:
-        small.setup_cell_images()
-    except Exception:
-        pass
+        raise CifError(f"{fname}: no space group could be read (no usable symbol or operators).")
+
+    # Put every site's images in the cell, with occupancies of special positions reduced to match,
+    # so that structure factors are summed over the whole cell.
+    small.symops = [op.triplet() for op in sg.operations()]
+    small.determine_and_set_spacegroup("S")
+    small.setup_cell_images()
+    small.change_occupancies_to_crystallographic()
 
     bad = [s.label for s in small.sites if not all(v == v for v in (s.fract.x, s.fract.y, s.fract.z))]
     if bad:
-        raise CifError(f"{os.path.basename(path)}: sites without coordinates after the repairs: {', '.join(bad)}.")
+        raise CifError(f"{fname}: sites without coordinates after the repairs: {', '.join(bad)}.")
     if not small.sites:
         notes.append("The file has no atom sites; reflection positions only, without calculated intensities.")
 
     nm = name or (b.name if b.name and b.name.lower() not in ("unnamed", "global") else
-                  os.path.splitext(os.path.basename(path))[0])
-    return Phase(name=nm, cell=tuple(float(x) for x in cell), space_group=sg.xhm(), source=os.path.basename(path),
-                 notes=notes, small=small if small.sites else None)
+                  os.path.splitext(fname)[0])
+    return Phase(name=nm, cell=tuple(float(x) for x in cell), space_group=sg.xhm(), source=fname,
+                 notes=notes, small=small if small.sites else None, sha256=sha)
 
 
 def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = None) -> Phase:
@@ -323,7 +370,8 @@ def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = No
         raise CifError("A cell needs six values: a, b, c, alpha, beta, gamma.")
     s = str(symbol).strip()
     try:
-        sg = gemmi.find_spacegroup_by_number(int(s)) if s.isdigit() else gemmi.find_spacegroup_by_name(s)
+        sg = (gemmi.find_spacegroup_by_number(int(s)) if s.isdigit()
+              else gemmi.find_spacegroup_by_name(s, float(cell[3]), float(cell[5])))
     except Exception:
         sg = None
     if sg is None:
@@ -336,6 +384,11 @@ def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = No
 
 def phase_from_spec(spec: dict) -> Phase:
     """A phase from a settings entry: {"cif": path[, "block", "name"]} or {"cell": [...], "space_group": ...}."""
-    if spec.get("cif"):
-        return phase_from_cif(spec["cif"], block=spec.get("block"), name=spec.get("name"))
-    return phase_from_cell(spec["cell"], spec["space_group"], name=spec.get("name"))
+    try:
+        if spec.get("cif"):
+            return phase_from_cif(spec["cif"], block=spec.get("block"), name=spec.get("name"))
+        return phase_from_cell(spec["cell"], spec["space_group"], name=spec.get("name"))
+    except CifError:
+        raise
+    except (KeyError, TypeError, ValueError, OSError) as e:
+        raise CifError(f"Phase {spec!r} not usable ({type(e).__name__}: {e}).") from e
