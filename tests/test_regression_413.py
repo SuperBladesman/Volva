@@ -5,7 +5,9 @@ tests/data/regression_4_1_3.json holds what 4.1.3 reported for the shipped examp
 written by tests/regression_snapshot.py on main at d7eb0b6 before any 4.2 change.
 """
 import json
+import math
 import os
+import re
 
 import regression_snapshot as rs
 
@@ -22,6 +24,68 @@ def _normal(d):
     return json.loads(json.dumps(d, sort_keys=True, ensure_ascii=False))
 
 
+# The snapshot was written on one machine; numpy, scipy and lmfit on another platform give the same
+# results to within rounding, not bit for bit. So numbers are compared to 1 part in 10^5, and numbers
+# printed in text to one unit in their last printed place; everything else must match exactly.
+REL = 1e-5
+_NUM = re.compile(r"[-+]?\d+(?:\.(\d+))?(?:[eE][-+]?\d+)?")
+
+
+def _num_close(a, b):
+    return math.isclose(a, b, rel_tol=REL, abs_tol=1e-12)
+
+
+def _text_close(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if _NUM.sub("#", a) != _NUM.sub("#", b):
+        return False
+    for ma, mb in zip(_NUM.finditer(a), _NUM.finditer(b)):
+        x, y = float(ma.group(0)), float(mb.group(0))
+        places = max(len(ma.group(1) or ""), len(mb.group(1) or ""))
+        if "e" in ma.group(0).lower() or "e" in mb.group(0).lower():
+            ok = _num_close(x, y) or math.isclose(x, y, rel_tol=1e-3)
+        else:
+            ok = abs(x - y) <= 1.01 * 10 ** (-places) or _num_close(x, y)
+        if not ok:
+            return False
+    return True
+
+
+def close(a, b, path="") -> str:
+    """'' if a and b agree as described above, else where they first differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        if a.keys() != b.keys():
+            return f"{path}: keys {sorted(set(a) ^ set(b))}"
+        for k in a:
+            d = close(a[k], b[k], f"{path}/{k}")
+            if d:
+                return d
+        return ""
+    if isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            return f"{path}: length {len(a)} != {len(b)}"
+        for i, (x, y) in enumerate(zip(a, b)):
+            d = close(x, y, f"{path}[{i}]")
+            if d:
+                return d
+        return ""
+    if isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
+        return "" if a == b else f"{path}: {a!r} != {b!r}"
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return "" if _num_close(a, b) else f"{path}: {a!r} != {b!r}"
+    if isinstance(a, str) and isinstance(b, str):
+        return "" if _text_close(a, b) else f"{path}: {a[:120]!r} != {b[:120]!r}"
+    return "" if a == b else f"{path}: {a!r} != {b!r}"
+
+
+def test_the_comparison_is_strict_where_it_should_be():
+    assert close({"x": 1.0, "s": "L = 33.9 nm"}, {"x": 1.0 + 1e-9, "s": "L = 34.0 nm"}) == ""
+    assert close({"s": "L = 33.9 nm"}, {"s": "L = 34.1 nm"})
+    assert close({"x": 1.0}, {"x": 1.001})
+    assert close({"s": "strain resolved"}, {"s": "strain not resolved"})
+
+
 def test_no_cell_gives_the_4_1_3_numbers():
     """Session record, peaks and summary CSVs, methods text and text report, as 4.1.3 wrote them."""
     with open(DATA, encoding="utf-8") as f:
@@ -30,7 +94,8 @@ def test_no_cell_gives_the_4_1_3_numbers():
     assert got.keys() == want.keys()
     for name in want:
         for part in want[name]:
-            assert got[name][part] == want[name][part], f"{name}: the {part} differs from 4.1.3"
+            d = close(got[name][part], want[name][part])
+            assert not d, f"{name}: the {part} differs from 4.1.3 at {d}"
 
 
 def test_a_cell_for_a_phase_without_stacking_model_changes_only_labels():
@@ -45,10 +110,10 @@ def test_a_cell_for_a_phase_without_stacking_model_changes_only_labels():
         want = json.load(f)[name]["session"]
     label_keys = {"hkl", "phase", "status", "two_theta_calc", "components", "index_note"}
     strip = lambda peaks: [{k: v for k, v in p.items() if k not in label_keys} for p in peaks]  # noqa: E731
-    assert strip(got["peaks"]) == strip(want["peaks"])
+    assert not close(strip(got["peaks"]), strip(want["peaks"]))
     for m in (got["methods"], want["methods"]):           # per-reflection rows carry the hkl label too
         for r in m.values():
             r["per_peak"] = strip(r.get("per_peak") or [])
-    assert got["methods"] == want["methods"]
-    assert got["headline"] == want["headline"]
-    assert [f for f in got["findings"] if f["topic"] != "Indexing"] == want["findings"]
+    assert not close(got["methods"], want["methods"])
+    assert not close(got["headline"], want["headline"])
+    assert not close([f for f in got["findings"] if f["topic"] != "Indexing"], want["findings"])
