@@ -193,6 +193,12 @@ Any fault that only shifts or turns whole layers sideways leaves every reflectio
 
 The Lorentzian parts of the used lines are fitted together as β*_L = K √((cos φ / L_c)² + (sin φ / L_ab)²) + F B_rod, the second term on affected lines only: an ellipsoid of revolution about c, the uniaxial size model GSAS-II also uses, plus one fault term per affected family. Control lines are left out of the fit so that they can test it, unless no hk0 line is available. When no unaffected line lies more than 45° from c*, L_c and L_ab cannot be told apart and an isotropic size is imposed. Uncertainties come from refitting the model to Monte Carlo draws of every line's breadths. The Gaussian parts give a strain for each family; a Williamson–Hall fit is made within a family only when it has at least three lines. The report, a `_families.csv` file, the peaks CSV (family, F and φ), the session file and a fault plot (excess Lorentzian breadth against F; faulting puts the affected lines on a line through the origin) record it all.
 
+### Forward models
+
+Völva ships its own stacking-fault model, a numpy Hendricks–Teller recursion for an infinite crystal (Hendricks & Teller, 1942, in the matrix form of Treacy, Newsam & Deem, 1991). Layers are MO₂ slabs in two orientations. It covers four fault models: in ABC stacking, twins (the orientation persists and reverses with probability p) and isolated inversions (each slab inverted independently with probability p); in two-layer stacking, persistent faults (the alternation skips a flip) and isolated faults (one slab has the wrong orientation). To first order the rod's integral breadth in L, in units of 1/d, is coeff × p/2, with coeff 1 for twins, 1.5 for inversions, 1.5 and 0.5 for persistent faults on l even and l odd, and 1.5 for isolated faults (Warren, 1969). The recursion reproduces these to within 2 % at p = 0.02, and its departure from them at larger p gives the calibration curve Völva uses above p = 0.05. It also predicts the sign and size of the peak shifts used in the shift test. A test checks that the h − k = 3n rods carry no intensity between their Bragg points.
+
+If GSAS-II is installed (Toby & Von Dreele, 2013), `volva.forward.GSASIIDiffax` calls its DIFFaX routines (Treacy et al., 1991) to simulate a full-structure powder pattern for the twin, inversion and persistent models; the validation uses it as an independent generator. The four-state isolated two-layer model is not offered through GSAS-II: in GSAS-II's DIFFaX it gave the 00l lines a quarter of the intensity the two-state models give, which is not yet understood. Any other package can offer a model by registering a callable under the entry-point group `volva.forward_models`; `volva.forward.registry()` lists what is available.
+
 CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). When a file lists symmetry operators, they decide the group, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not; a symbol naming a different group is reported. A cell given with a symbol uses the angles to choose rhombohedral or hexagonal axes.
 
 ## Outputs
@@ -256,7 +262,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 106 tests, in under a minute on a laptop:
+`python -m pytest` runs 118 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
@@ -264,6 +270,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
 - **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
 - **Families:** classification for ABC and two-layer stacking; F and φ; rhombohedral cells converted; a synthetic P3 pattern built on the family model (L_c = 20 nm, L_ab = 40 nm) gives back the sizes, with B_rod within 2σ of zero when unfaulted and within 15 % of 0.02 nm⁻¹ when faulted; the report, families CSV, peaks columns and fault plot.
+- **Forward models:** the h − k = 3n rods carry no intensity off Bragg in all four models; Warren's first-order breadths at p = 0.02; the first-order bias at 0.05 and 0.10; inversions shift the l ≡ 1 and l ≡ 2 lines oppositely and twins hardly at all; the calibration inverts to its input; the registry takes an entry point; the GSAS-II Layers input follows the same fault models (and, where GSAS-II is installed, gives a pattern).
 - **Guided fitting:** a CeO₂ line too weak for detection is found at its calculated position and used; a line left out of the pattern is reported as not detected; lines within one FWHM of another line are not tried; the methods text and session file record each attempt.
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
 - **Release:** every copy of the version string agrees.
@@ -311,6 +318,7 @@ Questions, bug reports and patterns Völva gets wrong are welcome as GitHub issu
 - Caglioti, Paoletti & Ricci (1958) *Nucl. Instrum.* 3, 223.
 - de Keijser, Langford, Mittemeijer & Vogels (1982) *J. Appl. Cryst.* 15, 308.
 - Halder & Wagner (1966) *Acta Cryst.* 20, 312.
+- Hendricks & Teller (1942) *J. Chem. Phys.* 10, 147.
 - Langford (1992) *NIST Spec. Publ.* 846, 110.
 - Langford & Wilson (1978) *J. Appl. Cryst.* 11, 102.
 - Monshi, Foroughi & Monshi (2012) *World J. Nano Sci. Eng.* 2, 154.
@@ -318,6 +326,9 @@ Questions, bug reports and patterns Völva gets wrong are welcome as GitHub issu
 - Ryan *et al.* (1988) *Nucl. Instrum. Methods B* 34, 396 (SNIP).
 - Stokes & Wilson (1942) *Proc. Camb. Phil. Soc.* 38, 313.
 - Thompson, Cox & Hastings (1987) *J. Appl. Cryst.* 20, 79.
+- Toby & Von Dreele (2013) *J. Appl. Cryst.* 46, 544 (GSAS-II).
+- Treacy, Newsam & Deem (1991) *Proc. R. Soc. Lond. A* 433, 499 (DIFFaX).
+- Warren (1969) *X-ray Diffraction*. Reading, MA: Addison-Wesley.
 - Williamson & Hall (1953) *Acta Metall.* 1, 22.
 - NIST SRM 660c (LaB₆) and SRM 1979 (ZnO) certificates.
 
