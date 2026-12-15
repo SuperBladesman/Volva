@@ -26,9 +26,9 @@ from volva.io import load_pattern  # noqa: E402
 from volva.pipeline import AnalysisSettings, run_analysis  # noqa: E402
 
 
-def analyse(path, prof, cell, sg="R -3 m", mc=300):
+def analyse(path, prof, cell, sg="R -3 m", mc=300, breadth="lorentzian"):
     res = run_analysis(load_pattern(path), prof, AnalysisSettings(
-        phases=[{"cell": cell, "space_group": sg, "name": "P3"}], mc_samples=mc))
+        phases=[{"cell": cell, "space_group": sg, "name": "P3"}], mc_samples=mc, stacking_breadth=breadth))
     st = res.stacking
     fr = st.faults if st is not None else None
     row = dict(file=os.path.basename(path), verdict=fr.verdict_key if fr is not None else "",
@@ -63,7 +63,7 @@ def summarise(rows, truth):
                         bias=f"{(rec.mean() - p) / p * 100:+.0f} %" if p > 0 else "",
                         coverage_2sigma=f"{100 * cover:.0f} %" if np.isfinite(cover) else "",
                         L_c=f"{g.L_c.mean():.1f} (true {g.L_c_nm.iloc[0]:.1f})",
-                        L_ab=f"{g.L_ab.mean():.1f} (W {g.W_nm.iloc[0]:g})",
+                        L_ab=f"{g.L_ab.mean():.1f} (true {g.L_ab_nm.iloc[0]:.1f})" if "L_ab_nm" in g else f"{g.L_ab.mean():.1f} (W {g.W_nm.iloc[0]:g})",
                         verdicts="; ".join(f"{k} {v}" for k, v in g.verdict.value_counts().items())))
     return df, pd.DataFrame(out)
 
@@ -73,6 +73,7 @@ def main(argv=None):
     ap.add_argument("--patterns", default=os.path.join(HERE, "patterns"))
     ap.add_argument("--out", default=os.path.join(HERE, "results.csv"))
     ap.add_argument("--mc", type=int, default=300)
+    ap.add_argument("--breadth", default="lorentzian", choices=["lorentzian", "total", "auto"])
     a = ap.parse_args(argv)
     prof = InstrumentProfile.load(os.path.join(os.path.dirname(HERE), "examples", "SYNTHETIC_LaB6_profile.json"))
     truth = json.load(open(os.path.join(HERE, "truth.json"), encoding="utf-8"))
@@ -86,7 +87,8 @@ def main(argv=None):
     rows = []
     for fn in sorted(truth):
         t = truth[fn]
-        rows.append(analyse(os.path.join(a.patterns, fn), prof, [t["a"], t["a"], t["c"], 90, 90, 120], mc=a.mc))
+        rows.append(analyse(os.path.join(a.patterns, fn), prof, [t["a"], t["a"], t["c"], 90, 90, 120], mc=a.mc,
+                            breadth=a.breadth))
         print(fn, rows[-1]["verdict"], flush=True)
     df, summ = summarise(rows, truth)
     df.to_csv(a.out, index=False)

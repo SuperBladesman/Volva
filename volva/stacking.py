@@ -94,6 +94,7 @@ class StackingResult:
     layer_nm: float                      # interlayer spacing d = c / layers per cell
     size_label: str
     K: float
+    breadth: str = "Lorentzian parts"        # or "total sample breadths" (see analyse)
     lines: List[LineRecord] = field(default_factory=list)
     families: List[FamilySummary] = field(default_factory=list)
     fit_ok: bool = False
@@ -120,6 +121,7 @@ class StackingResult:
 
     def to_dict(self) -> dict:
         return dict(model=self.model, phase=self.phase, a_nm=self.a_nm, c_nm=self.c_nm, layer_nm=self.layer_nm,
+                    breadth=self.breadth,
                     size_label=self.size_label, K=self.K, fit_ok=self.fit_ok, fit_note=self.fit_note,
                     isotropic=self.isotropic, controls_in_fit=self.controls_in_fit,
                     L_c_nm=self.L_c, L_c_err_nm=self.L_c_err, L_ab_nm=self.L_ab, L_ab_err_nm=self.L_ab_err,
@@ -266,7 +268,7 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     # Monte Carlo: refit to draws of every line's breadth
     draws = []
     for r in fit_rows:
-        d = peaks_by_label[r.label].mc.get("beta_Ls")
+        d = peaks_by_label[r.label].mc.get("beta_s" if st.breadth.startswith("total") else "beta_Ls")
         pk = peaks_by_label[r.label]
         conv = np.cos(pk.theta) / pk_lambda(pk)
         draws.append(np.asarray(d)[:n_draws] * conv if d is not None and len(d) else np.full(n_draws, r.beta_L))
@@ -411,6 +413,20 @@ def analyse(res) -> Optional[StackingResult]:
         st.lines.append(r)
         by_label[p.hkl] = p
     st.lines.sort(key=lambda r: r.two_theta)
+    # Which breadths carry size and faults. 4.1's split puts strain in the Gaussian part, but a size
+    # distribution also gives a profile between Gaussian and Lorentzian, whose Lorentzian part alone
+    # understates the size broadening. So unless 4.1 resolved a strain, the total sample breadth is used.
+    mode = getattr(res.settings, "stacking_breadth", "lorentzian")
+    strain = getattr(res.interpretation, "strain_state", "") if res.interpretation is not None else ""
+    use_total = mode == "total" or (mode == "auto" and strain != "resolved")
+    if use_total:
+        st.breadth = "total sample breadths"
+        for r in st.lines:
+            r.beta_L, r.beta_L_err, r.L_resolved = r.beta_s, r.beta_s_err, True
+    st.notes.append(f"The family fit uses the {st.breadth}"
+                    + (" (4.1 resolved no strain)" if use_total and mode == "auto" else
+                       " (4.1 resolved a strain, which the Gaussian parts carry)" if mode == "auto" else " (as set)")
+                    + ".")
     disp = ix.displacement if np.isfinite(ix.displacement) else 0.0
     for L in ix.lines:
         if L.phase != phase.name:
