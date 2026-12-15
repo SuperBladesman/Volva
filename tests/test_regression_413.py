@@ -25,17 +25,22 @@ def _normal(d):
 
 
 # The snapshot was written on one machine; numpy, scipy and lmfit on another platform give the same
-# results to within rounding, not bit for bit. So numbers are compared to 1 part in 10^5, and numbers
-# printed in text to one unit in their last printed place; everything else must match exactly.
-REL = 1e-5
+# results to within rounding, not bit for bit, and a poorly determined fit parameter (a peak's skew
+# near zero) can differ in its fifth figure. So numbers are compared to 1 part in 10^4 (or 10^-7
+# absolute, for values near zero), and numbers printed in text to one unit in their last printed
+# place; everything else must match exactly. File checksums are left out of the text, because git
+# on Windows checks the examples out with CRLF line endings, which changes their SHA-256.
+REL, ABS = 1e-4, 1e-7
 _NUM = re.compile(r"[-+]?\d+(?:\.(\d+))?(?:[eE][-+]?\d+)?")
+_SHA = re.compile(r"SHA-256 [0-9a-f]+")
 
 
 def _num_close(a, b):
-    return math.isclose(a, b, rel_tol=REL, abs_tol=1e-12)
+    return math.isclose(a, b, rel_tol=REL, abs_tol=ABS)
 
 
 def _text_close(a: str, b: str) -> bool:
+    a, b = _SHA.sub("SHA-256", a), _SHA.sub("SHA-256", b)
     if a == b:
         return True
     if _NUM.sub("#", a) != _NUM.sub("#", b):
@@ -83,6 +88,7 @@ def test_the_comparison_is_strict_where_it_should_be():
     assert close({"x": 1.0, "s": "L = 33.9 nm"}, {"x": 1.0 + 1e-9, "s": "L = 34.0 nm"}) == ""
     assert close({"s": "L = 33.9 nm"}, {"s": "L = 34.1 nm"})
     assert close({"x": 1.0}, {"x": 1.001})
+    assert close({"x": 0.004}, {"x": 0.004002})
     assert close({"s": "strain resolved"}, {"s": "strain not resolved"})
 
 
