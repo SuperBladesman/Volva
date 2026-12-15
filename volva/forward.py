@@ -240,12 +240,13 @@ class GSASIIDiffax:
         a in Å; d, the interlayer spacing, in Å and used as the layer cell's c."""
         def slab(sigma, name):
             bx, by = (1 / 3, 2 / 3) if sigma > 0 else (2 / 3, 1 / 3)
-            # cation half-way to the next layer, above the M of this slab's top oxygen site
+            # the interlayer cation half-way to the next slab, above this slab's M (about 2.4 Å from the
+            # top oxygens for a = 2.89 Å, d = 5.6 Å): an illustrative position, not a refined one
             return {"SameAs": "", "Name": name, "Symm": "None",
                     "Atoms": [["M", M, 0.0, 0.0, 0.0, 1.0, uiso],
                               ["O1", O, bx, by, -z_O, 1.0, uiso],
                               ["O2", O, by, bx, z_O, 1.0, uiso],
-                              ["A", A, by, bx, 0.5, occ_A, uiso]]}
+                              ["A", A, 0.0, 0.0, 0.5, occ_A, uiso]]}
         P, sig = _chain(kind, fault, p)
         if len(sig) != 2:
             # The four-state form of the isolated two-layer fault runs, but in GSAS-II's DIFFaX it gave the
@@ -276,7 +277,9 @@ class GSASIIDiffax:
                 "allowedTrans": [[str(i + 1), str(j + 1)] for i in range(len(sig)) for j in range(len(sig))],
                 "seqCodes": ("TransP;0;0", [0.0, 1.0], 10), "SymTrans": False,
                 "Stacking": ["recursive", "infinite" if not n_layers else str(int(n_layers)), ""],
-                "Laue": "-3m" if kind == ABC else "6/mmm",
+                # -3 for ABC stacking: isolated inversions break the mirrors of -3m, and DIFFaX integrates the
+                # powder pattern over the Laue class it is given
+                "Laue": "-3" if kind == ABC else "6/mmm",
                 "Cell": [False, a, a, d, 90.0, 90.0, 120.0, vol],
                 "Width": [[width_um or 1.0, width_um or 1.0], [width_um is None, width_um is None]],
                 "Sadp": {}, "seqResults": [], "Toler": 0.01, "Transitions": trans, "selInst": "None"}
