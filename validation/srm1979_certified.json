@@ -1,0 +1,485 @@
+{
+ "source": "Cline JP, Mendenhall MH, Ritter JJ, Black D, Henins A, Bonevich JE, Whitfield PS, Filliben JJ (2020) The Certification of Standard Reference Material 1979: Powder Diffraction Line Profile Standard for Crystallite Size Analysis. J Res Natl Inst Stan 125:125020. https://doi.org/10.6028/jres.125.020",
+ "data": "NIST data release mds2-2269, https://doi.org/10.18434/M32269, srm_1979_cifs_20201110a.zip",
+ "notes": [
+  "certified: Tables 4 and 5; <L>area and <L>vol in nm from Fourier transforms of individual 11-BM profiles; *_UA = expanded (k = 2) Type A, *_U = expanded (k = 2) Type A+B uncertainty",
+  "hkl_nist as printed by NIST (0kl ordering); two_theta_CuKa = information-value positions for Cu Ka, 0.15405929 nm",
+  "lattice_nm: Table 3 (certified, temperature corrected); information: Table 2 (TOPAS FPA, spherical log-normal model, not certified)"
+ ],
+ "lattice_nm": {
+  "15": {
+   "a": 0.3249766,
+   "c": 0.5208376
+  },
+  "60": {
+   "a": 0.3249872,
+   "c": 0.5206804
+  }
+ },
+ "certified": {
+  "15": [
+   {
+    "two_theta_CuKa": 31.77,
+    "hkl_nist": "010",
+    "L_area": 18.4,
+    "L_area_UA": 0.22,
+    "L_area_U": 3.0,
+    "L_vol": 26.5,
+    "L_vol_UA": 0.22,
+    "L_vol_U": 2.9
+   },
+   {
+    "two_theta_CuKa": 34.409,
+    "hkl_nist": "002",
+    "L_area": 18.9,
+    "L_area_UA": 0.22,
+    "L_area_U": 3.1,
+    "L_vol": 28.6,
+    "L_vol_UA": 0.16,
+    "L_vol_U": 3.0
+   },
+   {
+    "two_theta_CuKa": 36.252,
+    "hkl_nist": "011",
+    "L_area": 14.7,
+    "L_area_UA": 0.18,
+    "L_area_U": 2.4,
+    "L_vol": 23.5,
+    "L_vol_UA": 0.22,
+    "L_vol_U": 2.6
+   },
+   {
+    "two_theta_CuKa": 47.531,
+    "hkl_nist": "012",
+    "L_area": 8.3,
+    "L_area_UA": 0.11,
+    "L_area_U": 1.4,
+    "L_vol": 16.3,
+    "L_vol_UA": 0.24,
+    "L_vol_U": 1.9
+   },
+   {
+    "two_theta_CuKa": 56.598,
+    "hkl_nist": "110",
+    "L_area": 19.2,
+    "L_area_UA": 0.65,
+    "L_area_U": 3.5,
+    "L_vol": 26.1,
+    "L_vol_UA": 0.17,
+    "L_vol_U": 2.8
+   },
+   {
+    "two_theta_CuKa": 62.84,
+    "hkl_nist": "013",
+    "L_area": 11.2,
+    "L_area_UA": 0.13,
+    "L_area_U": 1.8,
+    "L_vol": 20.1,
+    "L_vol_UA": 0.17,
+    "L_vol_U": 2.2
+   },
+   {
+    "two_theta_CuKa": 66.379,
+    "hkl_nist": "020",
+    "L_area": 16.4,
+    "L_area_UA": 0.81,
+    "L_area_U": 3.3,
+    "L_vol": 24.7,
+    "L_vol_UA": 0.31,
+    "L_vol_U": 2.8
+   },
+   {
+    "two_theta_CuKa": 67.942,
+    "hkl_nist": "112",
+    "L_area": 16.1,
+    "L_area_UA": 0.21,
+    "L_area_U": 2.6,
+    "L_vol": 24.8,
+    "L_vol_UA": 0.13,
+    "L_vol_U": 2.6
+   },
+   {
+    "two_theta_CuKa": 69.088,
+    "hkl_nist": "021",
+    "L_area": 15.5,
+    "L_area_UA": 1.05,
+    "L_area_U": 3.4,
+    "L_vol": 23.4,
+    "L_vol_UA": 0.44,
+    "L_vol_U": 2.8
+   },
+   {
+    "two_theta_CuKa": 72.536,
+    "hkl_nist": "004",
+    "L_area": 18.8,
+    "L_area_UA": 0.91,
+    "L_area_U": 3.7,
+    "L_vol": 26.7,
+    "L_vol_UA": 0.31,
+    "L_vol_U": 3.0
+   },
+   {
+    "two_theta_CuKa": 76.955,
+    "hkl_nist": "022",
+    "L_area": 9.4,
+    "L_area_UA": 0.12,
+    "L_area_U": 1.5,
+    "L_vol": 17.8,
+    "L_vol_UA": 0.19,
+    "L_vol_U": 2.0
+   },
+   {
+    "two_theta_CuKa": 81.357,
+    "hkl_nist": "014",
+    "L_area": 7.8,
+    "L_area_UA": 0.59,
+    "L_area_U": 1.8,
+    "L_vol": 14.5,
+    "L_vol_UA": 0.35,
+    "L_vol_U": 1.8
+   },
+   {
+    "two_theta_CuKa": 89.599,
+    "hkl_nist": "023",
+    "L_area": 11.1,
+    "L_area_UA": 0.09,
+    "L_area_U": 1.8,
+    "L_vol": 19.7,
+    "L_vol_UA": 0.18,
+    "L_vol_U": 2.2
+   },
+   {
+    "two_theta_CuKa": 92.798,
+    "hkl_nist": "210",
+    "L_area": 14.1,
+    "L_area_UA": 0.11,
+    "L_area_U": 2.2,
+    "L_vol": 22.9,
+    "L_vol_UA": 0.21,
+    "L_vol_U": 2.5
+   },
+   {
+    "two_theta_CuKa": 95.31,
+    "hkl_nist": "211",
+    "L_area": 13.2,
+    "L_area_UA": 0.12,
+    "L_area_U": 2.1,
+    "L_vol": 22.0,
+    "L_vol_UA": 0.11,
+    "L_vol_U": 2.3
+   },
+   {
+    "two_theta_CuKa": 98.591,
+    "hkl_nist": "114",
+    "L_area": 13.6,
+    "L_area_UA": 0.12,
+    "L_area_U": 2.2,
+    "L_vol": 23.3,
+    "L_vol_UA": 0.12,
+    "L_vol_U": 2.5
+   },
+   {
+    "two_theta_CuKa": 102.931,
+    "hkl_nist": "212",
+    "L_area": 9.4,
+    "L_area_UA": 0.14,
+    "L_area_U": 1.6,
+    "L_vol": 17.8,
+    "L_vol_UA": 0.2,
+    "L_vol_U": 2.0
+   },
+   {
+    "two_theta_CuKa": 104.088,
+    "hkl_nist": "015",
+    "L_area": 10.3,
+    "L_area_UA": 0.87,
+    "L_area_U": 2.4,
+    "L_vol": 18.7,
+    "L_vol_UA": 0.3,
+    "L_vol_U": 2.2
+   },
+   {
+    "two_theta_CuKa": 107.41,
+    "hkl_nist": "024",
+    "L_area": 8.5,
+    "L_area_UA": 0.35,
+    "L_area_U": 1.6,
+    "L_vol": 15.3,
+    "L_vol_UA": 0.36,
+    "L_vol_U": 1.9
+   },
+   {
+    "two_theta_CuKa": 110.394,
+    "hkl_nist": "030",
+    "L_area": 14.3,
+    "L_area_UA": 0.22,
+    "L_area_U": 2.4,
+    "L_vol": 22.9,
+    "L_vol_UA": 0.08,
+    "L_vol_U": 2.4
+   },
+   {
+    "two_theta_CuKa": 116.263,
+    "hkl_nist": "213",
+    "L_area": 10.8,
+    "L_area_UA": 0.11,
+    "L_area_U": 1.7,
+    "L_vol": 19.4,
+    "L_vol_UA": 0.15,
+    "L_vol_U": 2.1
+   },
+   {
+    "two_theta_CuKa": 121.563,
+    "hkl_nist": "032",
+    "L_area": 13.6,
+    "L_area_UA": 0.3,
+    "L_area_U": 2.3,
+    "L_vol": 22.3,
+    "L_vol_UA": 0.2,
+    "L_vol_U": 2.4
+   }
+  ],
+  "60": [
+   {
+    "two_theta_CuKa": 31.766,
+    "hkl_nist": "010",
+    "L_area": 76.1,
+    "L_area_UA": 4.11,
+    "L_area_U": 15.5,
+    "L_vol": 112.4,
+    "L_vol_UA": 1.59,
+    "L_vol_U": 12.8
+   },
+   {
+    "two_theta_CuKa": 34.419,
+    "hkl_nist": "002",
+    "L_area": 75.5,
+    "L_area_UA": 0.95,
+    "L_area_U": 12.3,
+    "L_vol": 106.0,
+    "L_vol_UA": 1.42,
+    "L_vol_U": 12.0
+   },
+   {
+    "two_theta_CuKa": 36.251,
+    "hkl_nist": "011",
+    "L_area": 67.7,
+    "L_area_UA": 0.72,
+    "L_area_U": 10.9,
+    "L_vol": 101.7,
+    "L_vol_UA": 1.4,
+    "L_vol_U": 11.6
+   },
+   {
+    "two_theta_CuKa": 47.535,
+    "hkl_nist": "012",
+    "L_area": 39.6,
+    "L_area_UA": 0.55,
+    "L_area_U": 6.5,
+    "L_vol": 76.0,
+    "L_vol_UA": 1.19,
+    "L_vol_U": 8.8
+   },
+   {
+    "two_theta_CuKa": 56.591,
+    "hkl_nist": "110",
+    "L_area": 71.6,
+    "L_area_UA": 0.56,
+    "L_area_U": 11.3,
+    "L_vol": 106.5,
+    "L_vol_UA": 1.26,
+    "L_vol_U": 11.9
+   },
+   {
+    "two_theta_CuKa": 62.852,
+    "hkl_nist": "013",
+    "L_area": 52.1,
+    "L_area_UA": 4.34,
+    "L_area_U": 12.2,
+    "L_vol": 84.0,
+    "L_vol_UA": 2.03,
+    "L_vol_U": 10.4
+   },
+   {
+    "two_theta_CuKa": 66.371,
+    "hkl_nist": "020",
+    "L_area": 57.6,
+    "L_area_UA": 5.35,
+    "L_area_U": 14.0,
+    "L_vol": 97.0,
+    "L_vol_UA": 3.22,
+    "L_vol_U": 12.9
+   },
+   {
+    "two_theta_CuKa": 67.942,
+    "hkl_nist": "112",
+    "L_area": 63.7,
+    "L_area_UA": 0.62,
+    "L_area_U": 10.2,
+    "L_vol": 97.7,
+    "L_vol_UA": 1.25,
+    "L_vol_U": 11.0
+   },
+   {
+    "two_theta_CuKa": 69.081,
+    "hkl_nist": "021",
+    "L_area": 61.1,
+    "L_area_UA": 0.45,
+    "L_area_U": 9.6,
+    "L_vol": 96.6,
+    "L_vol_UA": 1.06,
+    "L_vol_U": 10.7
+   },
+   {
+    "two_theta_CuKa": 72.559,
+    "hkl_nist": "004",
+    "L_area": 63.3,
+    "L_area_UA": 0.96,
+    "L_area_U": 10.5,
+    "L_vol": 95.9,
+    "L_vol_UA": 1.49,
+    "L_vol_U": 11.1
+   },
+   {
+    "two_theta_CuKa": 76.953,
+    "hkl_nist": "022",
+    "L_area": 44.5,
+    "L_area_UA": 4.19,
+    "L_area_U": 10.9,
+    "L_vol": 79.1,
+    "L_vol_UA": 1.72,
+    "L_vol_U": 9.6
+   },
+   {
+    "two_theta_CuKa": 81.377,
+    "hkl_nist": "014",
+    "L_area": 34.4,
+    "L_area_UA": 3.04,
+    "L_area_U": 8.2,
+    "L_vol": 66.7,
+    "L_vol_UA": 2.0,
+    "L_vol_U": 8.7
+   },
+   {
+    "two_theta_CuKa": 89.604,
+    "hkl_nist": "023",
+    "L_area": 50.0,
+    "L_area_UA": 0.69,
+    "L_area_U": 8.2,
+    "L_vol": 82.0,
+    "L_vol_UA": 0.92,
+    "L_vol_U": 9.1
+   },
+   {
+    "two_theta_CuKa": 92.784,
+    "hkl_nist": "210",
+    "L_area": 48.5,
+    "L_area_UA": 0.44,
+    "L_area_U": 7.7,
+    "L_vol": 88.7,
+    "L_vol_UA": 1.28,
+    "L_vol_U": 10.2
+   },
+   {
+    "two_theta_CuKa": 95.298,
+    "hkl_nist": "211",
+    "L_area": 49.4,
+    "L_area_UA": 4.39,
+    "L_area_U": 11.8,
+    "L_vol": 87.4,
+    "L_vol_UA": 2.24,
+    "L_vol_U": 11.0
+   },
+   {
+    "two_theta_CuKa": 98.608,
+    "hkl_nist": "114",
+    "L_area": 49.9,
+    "L_area_UA": 4.44,
+    "L_area_U": 11.9,
+    "L_vol": 85.2,
+    "L_vol_UA": 1.77,
+    "L_vol_U": 10.3
+   },
+   {
+    "two_theta_CuKa": 102.923,
+    "hkl_nist": "212",
+    "L_area": 41.9,
+    "L_area_UA": 3.78,
+    "L_area_U": 10.1,
+    "L_vol": 76.6,
+    "L_vol_UA": 2.03,
+    "L_vol_U": 9.7
+   },
+   {
+    "two_theta_CuKa": 104.122,
+    "hkl_nist": "015",
+    "L_area": 45.8,
+    "L_area_UA": 0.26,
+    "L_area_U": 7.1,
+    "L_vol": 75.8,
+    "L_vol_UA": 1.12,
+    "L_vol_U": 8.7
+   },
+   {
+    "two_theta_CuKa": 107.425,
+    "hkl_nist": "024",
+    "L_area": 37.4,
+    "L_area_UA": 3.07,
+    "L_area_U": 8.7,
+    "L_vol": 67.0,
+    "L_vol_UA": 1.99,
+    "L_vol_U": 8.7
+   },
+   {
+    "two_theta_CuKa": 110.375,
+    "hkl_nist": "030",
+    "L_area": 56.3,
+    "L_area_UA": 0.6,
+    "L_area_U": 9.0,
+    "L_vol": 89.6,
+    "L_vol_UA": 0.72,
+    "L_vol_U": 9.7
+   },
+   {
+    "two_theta_CuKa": 116.262,
+    "hkl_nist": "213",
+    "L_area": 44.6,
+    "L_area_UA": 3.84,
+    "L_area_U": 10.5,
+    "L_vol": 78.5,
+    "L_vol_UA": 2.05,
+    "L_vol_U": 9.9
+   },
+   {
+    "two_theta_CuKa": 121.549,
+    "hkl_nist": "032",
+    "L_area": 50.9,
+    "L_area_UA": 0.54,
+    "L_area_U": 8.2,
+    "L_vol": 86.0,
+    "L_vol_UA": 1.71,
+    "L_vol_U": 10.3
+   }
+  ]
+ },
+ "information_11BM": {
+  "15": {
+   "L_area": 23.83,
+   "L_vol": 31.39,
+   "D0": 24.11,
+   "sigma_l": 0.397,
+   "alpha_deformation": 0.00121,
+   "beta_growth": 0.01259,
+   "strain_e0": 0.0002
+  },
+  "60": {
+   "L_area": 95.4,
+   "L_vol": 138.9,
+   "D0": 75.0,
+   "sigma_l": 0.508,
+   "alpha_deformation": 0.00028,
+   "beta_growth": 0.00157,
+   "strain_e0": 7.3e-05
+  }
+ }
+}

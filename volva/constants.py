@@ -156,6 +156,24 @@ INDEX_TOL_MAX_FWHM = 0.5
 # synthetic composites in the 4.2 validation.
 UNRESOLVED_FWHM = 1.0
 
+# UNSOURCED (judgement, from the SRM 1979 15 nm data, where 315 + 322 at 0.13° apart
+# was fitted as one line). A line of the same phase within 2 x the observed FWHM
+# that no fitted peak owns is inside the peak's tails and swells its fitted
+# breadth; when its calculated intensity is at least 10 % of the line's (or no
+# intensities are known) the peak is composite, and its breadth is not used.
+BLEND_FWHM = 2.0
+
+# UNSOURCED (judgement, from the SRM 1979 60 nm data, where 112 and 201, 0.26° apart
+# and 0.018° wide, each fell inside the other's 0.3° minimum window and both fits
+# failed). A group's fitting window stops 3 x a neighbouring candidate's estimated
+# FWHM short of it, where a Lorentzian tail is below 3 % of its height and the
+# window's linear background takes up the rest.
+WINDOW_CLEAR_FWHM = 3.0
+# Same origin: candidates are fitted together when one's core (its centre +- 1 x its
+# FWHM) lies inside the other's fitting window (UNSOURCED, judgement).
+WINDOW_MERGE_CORE_FWHM = 1.0
+BLEND_MIN_INTENSITY = 0.10
+
 # UNSOURCED. The specimen-displacement correction, delta(2theta) = p cos(theta),
 # is fitted only from at least this many single lines, so that it is not set
 # by one or two lines.
@@ -271,6 +289,12 @@ SHIFT_TEST_SIGMA = 2.0
 # than 2 sigma.
 PARITY_TEST_SIGMA = 2.0
 
+# Isotropic strain term in the family fit (4.2): kept when an F-test gives p below this
+# (UNSOURCED: a conventional 1 % level) and the lines span at least this factor in d*
+# (UNSOURCED: below it, S d* and the size term are nearly collinear).
+FAMILY_STRAIN_P = 0.01
+FAMILY_STRAIN_DSTAR_SPAN = 1.5
+
 # UNSOURCED (set on synthetic P3 patterns built on the family model, 16 noise
 # draws; to be checked in the validation). The Monte Carlo spread of a line's
 # Lorentzian breadth comes from the fit's covariance, which understates it for
@@ -343,12 +367,15 @@ BG_HALF_WIDTH_WARN = 1.5
 # shifted by +-1 sigma (the calibration systematic).
 SYSTEMATIC_MC_SAMPLES = 200
 
-# UNSOURCED (statistical convention; added after the 4.2 review). A control line
-# can separate faulting from cross strain only if the test could see the cross
-# strain that would explain the affected lines: the excess that strain would
-# give the control line must exceed 2 x the line's own standard deviation.
-# Otherwise the control line is reported as too weak to test.
-CONTROL_POWER_SIGMA = 2.0
+# A control line can separate faulting from cross strain only if the test could
+# see the cross strain that would explain the affected lines. A line "agrees" when
+# |z| <= CONTROL_AGREEMENT (2); if cross strain were present the line's z would be
+# about N(P, 1), with P the excess that strain gives it in standard deviations, so
+# it would still "agree" with probability Phi(2 - P). P >= 3.65 holds that below
+# 5 % (a test of 95 % power; statistical convention, set after the SRM 1979
+# validation, where 2.0 let a weak 116 "agree" by chance). Otherwise the control
+# line is reported as too weak to test.
+CONTROL_POWER_SIGMA = 3.65
 
 # UNSOURCED (judgement; added after the 4.2 review). A guided line is not tried
 # when a fitted peak lies within 3 x the expected FWHM: fitted alone, it would

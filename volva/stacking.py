@@ -71,6 +71,8 @@ class LineRecord:
     L_resolved: bool = True              # the Lorentzian part was resolved (4.1's component split)
     beta_s: float = np.nan               # 1/nm, total sample breadth (an upper bound on beta_L)
     snr: float = np.nan                  # fitted area over its standard error
+    beta_Lpart: float = np.nan           # 1/nm, 4.1's Lorentzian part (kept when beta_L holds the total)
+    excess_sigma: float = np.nan         # 1/nm, the excess's standard deviation in the tests
 
 
 @dataclass
@@ -105,6 +107,16 @@ class StackingResult:
     L_c_err: float = np.nan
     L_ab: float = np.nan
     L_ab_err: float = np.nan
+    # isotropic strain term S d* (S = 2 e, Williamson–Hall apparent strain e), kept when it is significant
+    strain_tested: bool = False
+    strain_in_fit: bool = False
+    strain_S: float = 0.0
+    strain_S_err: float = np.nan
+    strain_p: float = np.nan             # p of the F-test that kept or dropped it
+    # total-breadth mode: the Lorentzian share of the fault-free breadth (a Voigt), so that fault
+    # broadening, which is Lorentzian, is added to the Lorentzian part and not to the total breadth
+    base_rho: float = np.nan
+    base_g: float = np.nan               # its Gaussian share (gaussian_share(base_rho))
     B_rod: Dict[str, float] = field(default_factory=dict)       # per affected family, 1/nm
     B_rod_err: Dict[str, float] = field(default_factory=dict)
     B_rod_draws: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
@@ -119,12 +131,23 @@ class StackingResult:
     def lines_in(self, fam) -> List[LineRecord]:
         return [r for r in self.lines if r.family == fam]
 
+    def add_lorentzian(self, base, inc):
+        """Breadth of a line whose fault-free breadth is `base`, with a Lorentzian `inc` added."""
+        return add_lorentzian(base, inc, self.base_rho, self.base_g)
+
+    def predict(self, r: "LineRecord") -> float:
+        """The family model's breadth for a line: fault-free term plus its family's fault term."""
+        return float(self.add_lorentzian(r.model_size, r.F * self.B_rod.get(r.family, 0.0)))
+
     def to_dict(self) -> dict:
         return dict(model=self.model, phase=self.phase, a_nm=self.a_nm, c_nm=self.c_nm, layer_nm=self.layer_nm,
                     breadth=self.breadth,
                     size_label=self.size_label, K=self.K, fit_ok=self.fit_ok, fit_note=self.fit_note,
                     isotropic=self.isotropic, controls_in_fit=self.controls_in_fit,
                     L_c_nm=self.L_c, L_c_err_nm=self.L_c_err, L_ab_nm=self.L_ab, L_ab_err_nm=self.L_ab_err,
+                    strain_tested=self.strain_tested, strain_in_fit=self.strain_in_fit,
+                    strain_e=self.strain_S / 2, strain_e_err=self.strain_S_err / 2, strain_p=self.strain_p,
+                    base_lorentzian_share=self.base_rho,
                     B_rod_per_nm={k: float(v) for k, v in self.B_rod.items()},
                     B_rod_err_per_nm={k: float(v) for k, v in self.B_rod_err.items()},
                     chi2=self.chi2, dof=self.dof, notes=list(self.notes),
@@ -198,31 +221,110 @@ def affected_families(kind) -> Tuple[str, ...]:
 
 
 # ------------------------------------------------------------------ the fit
-def _model(params, rows, fams, K, iso):
+def _voigt_beta(bL, bG):
+    """Integral breadth of a Voigt from its Lorentzian and Gaussian integral breadths (Langford, 1978)."""
+    from scipy.special import erfcx
+    bL, bG = np.asarray(bL, float), np.asarray(bG, float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where(bG > 0, bG / erfcx(np.where(bG > 0, bL / (np.sqrt(np.pi) * np.where(bG > 0, bG, 1.0)), 0.0)),
+                       bL)
+    return out
+
+
+def gaussian_share(rho) -> float:
+    """g with Voigt(rho, g) = 1: the Gaussian integral breadth of a Voigt of unit breadth whose Lorentzian
+    integral breadth is rho. A Voigt's breadth scales with its components, so g fixes its shape."""
+    from scipy.optimize import brentq
+    if not np.isfinite(rho):
+        return np.nan
+    if rho >= 1.0:
+        return 0.0
+    return float(brentq(lambda g: float(_voigt_beta(rho, g)) - 1.0, 1e-12, 1.0))
+
+
+def add_lorentzian(base, inc, rho, g=None):
+    """Integral breadth when a Lorentzian of breadth `inc` is added to a Voigt of breadth `base` whose
+    Lorentzian share is rho: the Lorentzian parts add and the Gaussian part is unchanged, which is exact
+    for Voigt profiles (their Fourier coefficients multiply). With rho NaN the breadths simply add."""
+    if not np.isfinite(rho):
+        return base + inc
+    if g is None:
+        g = gaussian_share(rho)
+    return _voigt_beta(rho * base + inc, g * base)
+
+
+def lorentzian_increment(obs, base, rho, g=None):
+    """The Lorentzian breadth that, added to `base`, gives `obs` (inverse of add_lorentzian)."""
+    from scipy.optimize import brentq
+    if not np.isfinite(rho):
+        return obs - base
+    if not (np.isfinite(obs) and np.isfinite(base)) or obs <= 0 or base <= 0:
+        return np.nan
+    if g is None:
+        g = gaussian_share(rho)
+    f = lambda x: float(add_lorentzian(base, x, rho, g)) - obs
+    lo, hi = -rho * base, max(2.0 * obs, base)
+    if f(lo) > 0:          # narrower than the base profile with no Lorentzian part at all
+        return lo
+    while f(hi) < 0:
+        hi *= 2.0
+    return float(brentq(f, lo, hi))
+
+
+def _nsize(iso):
+    return 1 if iso else 2
+
+
+def _model(params, rows, fams, K, iso, strain=False, rho=np.nan, g=np.nan):
+    """Breadth of each line (1/nm): ellipsoid size term, + S d* if strain, + F B_rod for affected lines."""
     u = params[0]
     v = params[0] if iso else params[1]
-    off = 1 if iso else 2
+    off = _nsize(iso)
+    S = params[off] if strain else 0.0
+    off += 1 if strain else 0
     out = []
     for r in rows:
         c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
-        m = K * np.hypot(c * u, s * v)
+        m = K * np.hypot(c * u, s * v) + S * r.dstar
         if r.family in fams:
-            m = m + r.F * params[off + fams.index(r.family)]
+            m = add_lorentzian(m, r.F * params[off + fams.index(r.family)], rho, g)
         out.append(m)
     return np.array(out)
 
 
-def _fit(y, sig, rows, fams, K, iso, x0=None):
+def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan):
+    g = gaussian_share(rho)
     from scipy.optimize import least_squares
-    n = (1 if iso else 2) + len(fams)
+    ns = _nsize(iso)
+    n = ns + (1 if strain else 0) + len(fams)
     if x0 is None:
         x0 = np.full(n, 0.0)
-        x0[: (1 if iso else 2)] = max(np.median(y), 1e-3) / max(K, 1e-9)
-        x0[(1 if iso else 2):] = 1e-3
-    res = least_squares(lambda p: (_model(p, rows, fams, K, iso) - y) / sig, x0,
+        x0[:ns] = max(np.median(y), 1e-3) / max(K, 1e-9)
+        x0[ns:] = 1e-3
+    res = least_squares(lambda p: (_model(p, rows, fams, K, iso, strain, rho, g) - y) / sig, x0,
                         bounds=(np.zeros(n), np.full(n, np.inf)), method="trf")
     _fit.last_jac = res.jac
     return res.x, float(np.sum(res.fun ** 2))
+
+
+def _strain_needed(y, sig, rows, fams, K, iso, rho=np.nan) -> Tuple[bool, float]:
+    """F-test: does an isotropic strain term S d* improve the family fit significantly?
+
+    The term is offered only when the lines span a factor of 1.5 or more in d* (otherwise S d* cannot
+    be told from the size term) and the fit keeps at least two degrees of freedom."""
+    from scipy.stats import f as _f
+    ds = np.array([r.dstar for r in rows])
+    n0 = _nsize(iso) + len(fams)
+    if len(rows) < n0 + 3 or ds.max() < C.FAMILY_STRAIN_DSTAR_SPAN * ds.min():
+        return False, np.nan
+    _, chi0 = _fit(y, sig, rows, fams, K, iso, rho=rho)
+    _, chi1 = _fit(y, sig, rows, fams, K, iso, strain=True, rho=rho)
+    dof1 = len(rows) - n0 - 1
+    if chi1 <= 0 or chi0 <= chi1:
+        return False, 1.0
+    F = (chi0 - chi1) / (chi1 / dof1)
+    p = float(_f.sf(F, 1, dof1))
+    return p < C.FAMILY_STRAIN_P, p
 
 
 def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) -> None:
@@ -255,7 +357,19 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         r.in_fit = True
     y = np.array([r.beta_L for r in fit_rows])
     sig = np.array([line_sigma(r) for r in fit_rows])
-    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic)
+    if st.breadth.startswith("total"):
+        st.base_rho = _base_rho(unaff)
+        if not np.isfinite(st.base_rho):
+            st.notes.append("No unaffected line has a resolved Lorentzian part, so the fault term is added to "
+                            "the total breadths directly, which understates it when the lines are partly Gaussian.")
+    rho = st.base_rho
+    st.base_g = gaussian_share(rho)
+    strain, st.strain_p = _strain_needed(y, sig, fit_rows, fams, st.K, st.isotropic, rho)
+    st.strain_tested = bool(np.isfinite(st.strain_p))
+    st.strain_in_fit = strain
+    if strain:
+        npar += 1
+    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain, rho=rho)
     st.chi2, st.dof = chi2, len(fit_rows) - npar
     # Linearised standard errors from the per-line sigmas (scaled up by the Birge ratio when the
     # scatter exceeds them); each reported uncertainty is the larger of this and the Monte Carlo one.
@@ -276,7 +390,7 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     P = np.empty((nd, npar))
     for j in range(nd):
         yj = np.array([d[j] for d in draws])
-        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy())
+        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy(), strain=strain, rho=rho)
     with np.errstate(divide="ignore"):
         Lc = 1.0 / P[:, 0]
         Lab = 1.0 / (P[:, 0] if st.isotropic else P[:, 1])
@@ -287,6 +401,12 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     st.L_c_err = float(np.nanmax([_robust_sd(Lc), su / u ** 2 if u > 0 else np.nan]))
     st.L_ab_err = float(np.nanmax([_robust_sd(Lab), sv / v ** 2 if v > 0 else np.nan]))
     off = 1 if st.isotropic else 2
+    S_draws = np.zeros(nd)
+    if strain:
+        st.strain_S = float(p[off])
+        st.strain_S_err = float(np.nanmax([np.std(P[:, off]), perr[off]]))
+        S_draws = P[:, off]
+        off += 1
     for i, f in enumerate(fams):
         st.B_rod[f] = float(p[off + i])
         mc_sd = float(np.std(P[:, off + i]))
@@ -301,11 +421,20 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         if not np.isfinite(r.beta_L):
             continue
         c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
-        r.model_size = float(st.K * np.hypot(c * p[0], s * (p[0] if st.isotropic else p[1])))
-        r.excess = r.beta_L - r.model_size
-        size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1]))
+        # the fault-free breadth: size term plus the strain term when it is in the fit
+        r.model_size = float(st.K * np.hypot(c * p[0], s * (p[0] if st.isotropic else p[1]))
+                             + st.strain_S * r.dstar)
+        size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1])) + S_draws * r.dstar
         r.model_size_err = float(np.std(size_draws))
-        r.excess_err = float(np.hypot(r.beta_L_err, r.model_size_err))
+        # the excess is the Lorentzian breadth added to the fault-free profile; in total-breadth mode it is
+        # found by inverting add_lorentzian, and its errors scale with that inversion's derivatives
+        g = st.base_g
+        r.excess = float(lorentzian_increment(r.beta_L, r.model_size, rho, g))
+        h = 1e-4 * max(r.beta_L, 1e-6)
+        j_obs = (lorentzian_increment(r.beta_L + h, r.model_size, rho, g) - r.excess) / h
+        j_base = (lorentzian_increment(r.beta_L, r.model_size + h, rho, g) - r.excess) / h
+        r.excess_err = float(np.hypot(j_obs * r.beta_L_err, j_base * r.model_size_err))
+        r.excess_sigma = float(np.hypot(j_obs * line_sigma(r), j_base * r.model_size_err))
 
 
 def line_sigma(r: LineRecord) -> float:
@@ -320,6 +449,13 @@ def line_sigma(r: LineRecord) -> float:
     if not r.L_resolved:
         s = max(s, r.beta_s if np.isfinite(r.beta_s) else 0.0)
     return float(s)
+
+
+def _base_rho(rows) -> float:
+    """Median Lorentzian share (beta_L / beta) of the unaffected lines whose Lorentzian part was resolved."""
+    v = [r.beta_Lpart / r.beta_s for r in rows
+         if np.isfinite(r.beta_Lpart) and np.isfinite(r.beta_s) and r.beta_s > 0 and r.beta_Lpart > 0]
+    return float(np.clip(np.median(v), 0.0, 1.0)) if v else np.nan
 
 
 def _robust_sd(x) -> float:
@@ -422,6 +558,7 @@ def analyse(res) -> Optional[StackingResult]:
     if use_total:
         st.breadth = "total sample breadths"
         for r in st.lines:
+            r.beta_Lpart = r.beta_L if r.L_resolved else np.nan
             r.beta_L, r.beta_L_err, r.L_resolved = r.beta_s, r.beta_s_err, True
     st.notes.append(f"The family fit uses the {st.breadth}"
                     + (" (4.1 resolved no strain)" if use_total and mode == "auto" else

@@ -414,7 +414,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ actions
     def open_pattern(self):
         fp, _ = QFileDialog.getOpenFileName(self, "Open sample pattern", self._dir(),
-                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml);;All files (*)")
+                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
             return
         self.qs.setValue("last_dir", os.path.dirname(fp))
@@ -433,13 +433,15 @@ class MainWindow(QMainWindow):
         for k, v in p.meta.items():
             if k.startswith("warning"):
                 self.log("⚠ " + v)
+            elif k.startswith("note"):
+                self.log(v)
         self.log(f"Loaded {p.path}")
         self._refresh_all()
         self.tabs.setCurrentWidget(self.plot_tabs["Pattern"])
 
     def calibrate(self):
         fp, _ = QFileDialog.getOpenFileName(self, "Open line-profile standard pattern", self._dir(),
-                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml);;All files (*)")
+                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
             return
         try:
@@ -743,7 +745,7 @@ class MainWindow(QMainWindow):
                 "<h2>Völva " + __version__ + "</h2>"
                 "<ol><li><b>Instrument profile</b>: calibrate from a LaB₆ (SRM 660c) pattern measured with the "
                 "same optics, or load a saved profile. " + ("<i>Loaded.</i>" if self.profile else "") + "</li>"
-                "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt or .xrdml).</li>"
+                "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt, .xrdml or powder CIF).</li>"
                 "<li>Press <b>Analyse</b>. Check the Pattern and Peak tabs, untick doubtful peaks, add hkl labels.</li>"
                 "<li>Read the <b>Result</b> tab: it compares the methods and says which assumptions hold.</li>"
                 "<li><b>File ▸ Export results</b> writes the report, CSV tables, figures and a session file "

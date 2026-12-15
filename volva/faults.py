@@ -83,14 +83,22 @@ def _residual_test(st: StackingResult, rows, nparam) -> dict:
         return dict(tested=False, chi2=np.nan, dof=dof, p=np.nan, passed=True,
                     note=f"not testable: {len(rows)} line(s) for {nparam} parameter(s)")
     s = 0.0
+    z = []
     for r in rows:
-        b = st.B_rod.get(r.family, 0.0)
-        model = r.model_size + r.F * b
+        model = st.predict(r)
         sig = line_sigma(r)
-        s += ((r.beta_L - model) / sig) ** 2
+        z.append((r.label, (r.beta_L - model) / sig, r.dstar))
+        s += z[-1][1] ** 2
     p = float(_chi2.sf(s, dof))
+    worst = sorted(z, key=lambda t: -abs(t[1]))[:3]
     return dict(tested=True, chi2=float(s), dof=int(dof), p=p, passed=p >= C.PROJECTION_TEST_P,
-                lines=[r.label for r in rows])
+                lines=[r.label for r in rows],
+                worst=[(lab, round(float(v), 1), round(float(d), 2)) for lab, v, d in worst])
+
+
+def _worst_text(test) -> str:
+    w = test.get("worst") or []
+    return ("; largest residuals " + ", ".join(f"{lab} {v:+.1f} σ (d* {d:.1f} nm⁻¹)" for lab, v, d in w)) if w else ""
 
 
 def _convert_abc(st: StackingResult, fr: FaultResult, lines_fit) -> None:
@@ -213,7 +221,7 @@ def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> 
 def _predicted_breadth_deg(st: StackingResult, F, phi, ds, family, lam_nm) -> float:
     """Integral breadth (degrees 2θ) the family model gives a line, sample part only."""
     c, s = np.cos(np.radians(phi)), np.sin(np.radians(phi))
-    b = st.K * np.hypot(c / st.L_c, s / st.L_ab) + F * st.B_rod.get(family, 0.0)
+    b = st.add_lorentzian(st.K * np.hypot(c / st.L_c, s / st.L_ab) + st.strain_S * ds, F * st.B_rod.get(family, 0.0))
     th = np.arcsin(min(lam_nm * ds / 2, 1.0))
     return float(np.degrees(b * lam_nm / np.cos(th)))
 
@@ -235,8 +243,8 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
     aff = [r for r in st.lines if r.in_fit and r.family in st.B_rod and np.isfinite(r.excess)]
     def X(r):
         return float(np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar)
-    num = sum(X(r) * r.excess / line_sigma(r) ** 2 for r in aff)
-    den = sum(X(r) ** 2 / line_sigma(r) ** 2 for r in aff)
+    num = sum(X(r) * r.excess / r.excess_sigma ** 2 for r in aff)
+    den = sum(X(r) ** 2 / r.excess_sigma ** 2 for r in aff)
     s_cross = num / den if den > 0 else 0.0
     weak, z = [], []
     for r in ctrl:
@@ -245,7 +253,7 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
             # Lorentzian broadening the test compares; a weak line's total breadth was not reliable either
             weak.append(f"{r.label} (its Lorentzian part was not resolved)")
             continue
-        ex, sig = r.excess, float(np.hypot(line_sigma(r), r.model_size_err))
+        ex, sig = r.excess, r.excess_sigma
         predicted = max(s_cross, 0.0) * X(r)
         # the power requirement matters only when there is a fault-like excess to explain
         excess_found = any(st.B_rod[f] > C.FAULT_SIGNIFICANCE * st.B_rod_err.get(f, np.inf) for f in st.B_rod)
@@ -335,7 +343,7 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
                      f"{C.MIN_FAULT_UNAFFECTED} and {C.MIN_FAULT_AFFECTED}")
         return fr
     fr.assessed = True
-    nsize = 1 if st.isotropic else 2
+    nsize = (1 if st.isotropic else 2) + (1 if st.strain_in_fit else 0)
     fr.projection = _residual_test(st, aff, len(st.B_rod))
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
@@ -358,11 +366,16 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     # reasons to hand over to a full fault refinement
     if fr.projection.get("tested") and not fr.projection["passed"]:
         fr.handover.append(f"the affected lines do not follow |l|/(c d*) (χ² {fr.projection['chi2']:.1f} for "
-                           f"{fr.projection['dof']} d.o.f., p = {fr.projection['p']:.2g})")
+                           f"{fr.projection['dof']} d.o.f., p = {fr.projection['p']:.2g}{_worst_text(fr.projection)})")
+    if fr.control.get("status") == "narrower":
+        fr.handover.append("the control lines are narrower than the fault-free model predicts ("
+                           + ", ".join(f"{lab} {v:+.1f} σ" for lab, v in fr.control["lines"])
+                           + "), so the size model does not describe them")
     if fr.unaffected.get("tested") and not fr.unaffected["passed"]:
         fr.handover.append(f"the unaffected lines do not follow the size model (χ² {fr.unaffected['chi2']:.1f} for "
-                           f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}); unequal layer spacings "
-                           "or another hkl-dependent broadening")
+                           f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}{_worst_text(fr.unaffected)}); "
+                           "unequal layer spacings, another hkl-dependent broadening, or line breadths distorted "
+                           "where lines crowd together at high angle")
     # a bound quoted at value + 2 sigma must also lie in range, or the verdict would quote it
     for p in fr.probabilities:
         if p.in_range and np.isfinite(p.value) and np.isfinite(p.err) and p.value + 2 * p.err > C.FAULT_MAX \
@@ -378,7 +391,16 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
 
 # ------------------------------------------------------------------ verdicts (#46)
 def _pv(v, e, digits=3):
+    """Value ± error, with enough decimals that the error shows two significant figures when it is small."""
+    if np.isfinite(e) and e > 0:
+        digits = max(digits, min(6, 1 - int(np.floor(np.log10(e)))))
     return f"{v:.{digits}f} ± {e:.{digits}f}" if np.isfinite(e) else f"{v:.{digits}f}"
+
+
+def _bound(v):
+    """An upper bound to two significant figures."""
+    d = max(3, min(6, 1 - int(np.floor(np.log10(v))))) if v > 0 else 3
+    return f"{v:.{d}f}"
 
 
 def _sizes_text(st: StackingResult) -> str:
@@ -403,7 +425,7 @@ def _probs_text(fr: FaultResult, bound: bool) -> str:
         if not np.isfinite(p.value):
             continue
         if bound:
-            parts.append(f"≤ {p.value + 2 * (p.err if np.isfinite(p.err) else 0):.3f} if {_NAMES[p.model]}")
+            parts.append(f"≤ {_bound(p.value + 2 * (p.err if np.isfinite(p.err) else 0))} if {_NAMES[p.model]}")
         else:
             parts.append(f"{_pv(p.value, p.err)} if {_NAMES[p.model]}")
     return " or ".join(parts)
@@ -442,7 +464,8 @@ def apply_verdict(res) -> None:
         it.add("info", "Stacking faults", n)
     not_explained = ((fr.projection.get("tested") and not fr.projection["passed"])
                      or (fr.unaffected.get("tested") and not fr.unaffected["passed"])
-                     or fr.parity.get("status") == "reversed")
+                     or fr.parity.get("status") == "reversed"
+                     or fr.control.get("status") == "narrower")
     beyond = fr.resolved and any(not p.in_range for p in fr.probabilities)
     sizes = _sizes_text(st)
     replace = True

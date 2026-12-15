@@ -284,8 +284,13 @@ def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
     except Exception as e:
         raise CifError(f"{fname}: no structure could be read from block '{b.name}' ({e}).") from e
 
+    # gemmi fills missing cell parameters with 1 Å and 90°, without a word, so the tags are read here.
+    raw_cell = _raw_cell(b)
+    missing = [t for t, v in zip(_CELL_TAGS, raw_cell) if v is None]
     cell = (small.cell.a, small.cell.b, small.cell.c, small.cell.alpha, small.cell.beta, small.cell.gamma)
-    if not all(x == x and x > 0 for x in cell):
+    if raw_cell[0] is None:
+        raise CifError(f"{fname}: block '{b.name}' gives no _cell_length_a.")
+    if not missing and not all(x == x and x > 0 for x in cell):
         raise CifError(f"{fname}: the cell is incomplete ({cell}).")
     try:
         ops = _file_ops(b)
@@ -343,7 +348,17 @@ def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
     else:
         sg = named
     if sg is None:
+        sg = _from_number(b, fname, notes)
+    if sg is None:
         raise CifError(f"{fname}: no space group could be read (no usable symbol or operators).")
+    if missing:
+        cell = _complete_cell(raw_cell, sg, fname, missing, notes)
+        small.cell = gemmi.UnitCell(*cell)
+    if not gemmi.UnitCell(*cell).is_compatible_with_spacegroup(sg, 1e-3):
+        raise CifError(f"{fname}: the cell (a {cell[0]:g}, b {cell[1]:g}, c {cell[2]:g} Å; α {cell[3]:g}, "
+                       f"β {cell[4]:g}, γ {cell[5]:g}°) does not have the symmetry of {sg.xhm()} "
+                       f"({sg.crystal_system_str()}). One of them is wrong in the file; correct it, or enter "
+                       "the cell and space group by hand.")
 
     # Put every site's images in the cell, with occupancies of special positions reduced to match,
     # so that structure factors are summed over the whole cell.
@@ -380,6 +395,72 @@ def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = No
         raise CifError(f"Cell parameters must be positive ({tuple(cell)}).")
     return Phase(name=name or sg.hm.replace(" ", ""), cell=tuple(float(x) for x in cell), space_group=sg.xhm(),
                  source="cell", notes=[])
+
+
+_CELL_TAGS = ("_cell_length_a", "_cell_length_b", "_cell_length_c",
+              "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma")
+
+
+def _raw_cell(b):
+    out = []
+    for t in _CELL_TAGS:
+        v = b.find_value(t)
+        txt = gemmi.cif.as_string(v).strip() if v is not None else ""
+        try:
+            out.append(float(re.sub(r"\(\d+\)$", "", txt)) if txt not in ("", "?", ".") else None)
+        except ValueError:
+            out.append(None)
+    return out
+
+
+def _complete_cell(raw, sg, fname, missing, notes):
+    """Fill the cell parameters a file leaves out, where the crystal system fixes them; else refuse."""
+    a, b, c, al, be, ga = raw
+    system = sg.crystal_system_str()
+    hexagonal_axes = system in ("hexagonal", "trigonal") and sg.ext != "R"
+    if system == "cubic":
+        b = b or a
+        c = c or a
+    elif system == "tetragonal" or hexagonal_axes:
+        b = b or a
+    if system in ("cubic", "tetragonal", "orthorhombic"):
+        al, be, ga = al or 90.0, be or 90.0, ga or 90.0
+    elif hexagonal_axes:
+        al, be, ga = al or 90.0, be or 90.0, ga or 120.0
+    elif system == "monoclinic":
+        al = al or 90.0
+        ga = ga or 90.0
+    cell = (a, b, c, al, be, ga)
+    still = [t for t, v in zip(_CELL_TAGS, cell) if v is None]
+    if still:
+        raise CifError(f"{fname}: the cell lacks {', '.join(still)}, which the {system} system does not fix.")
+    notes.append(f"The file leaves out {', '.join(t.replace('_cell_', '') for t in missing)}; "
+                 f"filled in from the {system} system of {sg.xhm()}.")
+    return cell
+
+
+def _from_number(b, fname, notes):
+    """The space group from its International Tables number alone, when the file gives nothing else.
+
+    Accepted only when the number has a single setting (gemmi's table), because the number does not
+    say which axes or origin a file used; otherwise refused, so that hkl are never silently wrong."""
+    for tag in ("_space_group_IT_number", "_symmetry_Int_Tables_number"):
+        v = b.find_value(tag)
+        if v is None:
+            continue
+        try:
+            n = int(float(gemmi.cif.as_string(v).strip()))
+        except ValueError:
+            continue
+        settings = [g for g in gemmi.spacegroup_table() if g.number == n]
+        if len(settings) == 1:
+            notes.append(f"The file gives only the space-group number ({n}); {settings[0].xhm()} is its only "
+                         "setting.")
+            return settings[0]
+        if settings:
+            raise CifError(f"{fname}: the file gives only the space-group number ({n}), which has "
+                           f"{len(settings)} settings; add the Hermann–Mauguin symbol or the symmetry operators.")
+    return None
 
 
 def phase_from_spec(spec: dict) -> Phase:

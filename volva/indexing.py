@@ -185,6 +185,23 @@ def _tolerance(sigma, fwhm):
     return min(tol, C.INDEX_TOL_MAX_FWHM * fwhm)
 
 
+def _blended(i, tt, fwhm, lines, tt_calc, dist, mine):
+    """Lines of the same phase that no fitted peak owns, close enough to swell this peak's fitted breadth.
+
+    A neighbour counts when it lies within BLEND_FWHM x the observed FWHM and is at least BLEND_MIN_INTENSITY
+    of this line's calculated intensity; with no calculated intensities (a phase without atoms) any such
+    line counts."""
+    out = []
+    for k in np.flatnonzero(dist <= C.BLEND_FWHM * fwhm):
+        if k == i or not mine[k] or lines[k].phase != lines[i].phase:
+            continue
+        Ik, Ii = lines[k].intensity, lines[i].intensity
+        if Ik is not None and Ii and Ik < C.BLEND_MIN_INTENSITY * Ii:
+            continue
+        out.append(int(k))
+    return out
+
+
 def _assign_one(tt, sigma, fwhm, lines, tt_calc, excluded, mine) -> Assignment:
     """mine: which lines lie nearer this peak than any other fitted peak."""
     ex = exclusion(tt, excluded)
@@ -213,6 +230,16 @@ def _assign_one(tt, sigma, fwhm, lines, tt_calc, excluded, mine) -> Assignment:
         return Assignment(status=COMPOSITE, phase=phases[0], label=lab, components=comps,
                           note=f"{len(comp)} lines within the observed FWHM")
     i = comp[0]
+    blend = _blended(i, tt, fwhm, lines, tt_calc, dist, mine)
+    if blend:
+        return Assignment(status=COMPOSITE, phase=lines[i].phase,
+                          label="+".join(lines[k].label for k in sorted([i] + blend, key=lambda k: tt_calc[k])),
+                          components=comps + [_component(lines[k], tt_calc[k]) for k in blend],
+                          note="no peak was fitted to " + ", ".join(
+                              f"{lines[k].label} ({tt_calc[k] - tt:+.3f}°"
+                              + (f", {100 * lines[k].intensity / lines[i].intensity:.0f} % of this line"
+                                 if lines[k].intensity and lines[i].intensity else "") + ")" for k in blend)
+                               + f", within {C.BLEND_FWHM:g} × the FWHM, so this breadth includes it")
     if dist[i] > tol:
         return Assignment(status=UNINDEXED, components=comps,
                           note=f"nearest line {lines[i].phase} {lines[i].label} at {tt_calc[i] - tt:+.3f}°, "

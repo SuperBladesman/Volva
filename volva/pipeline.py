@@ -49,7 +49,7 @@ class AnalysisSettings:
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
     stacking: str = "auto"             # "auto" (from the space group), "abc", "two-layer" or "none"
-    stacking_breadth: str = "lorentzian"   # family fit on "lorentzian" parts (default), "total" breadths, or "auto"
+    stacking_breadth: str = "total"        # family fit on "total" sample breadths (default), "lorentzian" parts, or "auto"
 
     @property
     def K(self) -> float:
@@ -143,6 +143,8 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
     for k, v in pattern.meta.items():
         if k.startswith("warning"):
             res.warnings.append(v)
+        elif k.startswith("note"):
+            log.append(v)
     log.append(f"Wavelength: Kα1 {wl['ka1']:.6f} nm, Kα2 {wl['ka2']:.6f} nm, ratio {wl['ratio']:.2f}; "
                f"doublet {'fitted' if settings.doublet else 'not fitted'}")
     if settings.wavelength == "From file" and not pattern.wavelength:
