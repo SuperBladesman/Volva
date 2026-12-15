@@ -76,6 +76,13 @@ def main(argv=None):
     a = ap.parse_args(argv)
     prof = InstrumentProfile.load(os.path.join(os.path.dirname(HERE), "examples", "SYNTHETIC_LaB6_profile.json"))
     truth = json.load(open(os.path.join(HERE, "truth.json"), encoding="utf-8"))
+    if not all(os.path.exists(os.path.join(a.patterns, fn)) for fn in truth):
+        # *.xy files are not committed (the repository ignores them); remake them from the DIFFaX output
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("volva_validation_generate", os.path.join(HERE, "generate.py"))
+        gen = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gen)
+        gen.rebuild(a.patterns)
     rows = []
     for fn in sorted(truth):
         t = truth[fn]

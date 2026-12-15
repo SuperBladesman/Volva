@@ -12,7 +12,9 @@ models). DIFFaX gives the sample's own pattern; this script then
      real Aeris scans (0.0217°, 10–100°) and adds Poisson noise with a fixed seed.
 
 It writes one .xy file per case and draw, a JSON file of the true values, and the noise-free
-DIFFaX output (validation/sample/*.npz), so that the analysis can be rerun without GSAS-II.
+DIFFaX output (validation/sample/*.npz). The .xy files are not committed (the repository ignores
+*.xy); `rebuild()`, which validation/run.py calls when they are missing, remakes them exactly from
+the .npz files, so the analysis can be rerun without GSAS-II.
 
 Needs GSAS-II with its DIFFaX binary, and Völva, in the same Python:
     python validation/generate.py [--full] [--draws N]
@@ -88,6 +90,29 @@ def case_name(kind, fault, p, N, W):
     return f"P3_{fault}_p{p:.2f}_N{N}_W{W:g}nm"
 
 
+def write_patterns(name, sample_tt, sample_y, prof, draws, out):
+    """Instrument, Kα2, resampling and noise for one case: the same whatever made the sample pattern."""
+    y = add_ka2(instrument(sample_y, sample_tt, prof), sample_tt)
+    files = []
+    for k in range(draws):
+        yy = counts(y, sample_tt, seed=1000 * k + zlib.crc32(name.encode()) % 997)
+        fn = f"{name}_d{k + 1}.xy"
+        np.savetxt(os.path.join(out, fn), np.column_stack([GRID, yy]), fmt="%.4f %.0f",
+                   header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; GSAS-II DIFFaX; see validation/")
+        files.append(fn)
+    return files
+
+
+def rebuild(out=os.path.join(HERE, "patterns"), draws=3):
+    """Remake the noisy patterns from the committed noise-free DIFFaX output (no GSAS-II needed)."""
+    prof = InstrumentProfile.load(os.path.join(os.path.dirname(HERE), "examples", "SYNTHETIC_LaB6_profile.json"))
+    os.makedirs(out, exist_ok=True)
+    for f in sorted(os.listdir(os.path.join(HERE, "sample"))):
+        if f.endswith(".npz"):
+            d = np.load(os.path.join(HERE, "sample", f))
+            write_patterns(f[:-4], d["tt"].astype(float), d["y"].astype(float), prof, draws, out)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--full", action="store_true", help="the full grid of the 4.2 design note")
@@ -108,12 +133,9 @@ def main(argv=None):
         sample = g.powder(lay, FINE, LAM1)
         np.savez_compressed(os.path.join(HERE, "sample", name + ".npz"), tt=FINE.astype(np.float32),
                             y=sample.astype(np.float32))
-        y = add_ka2(instrument(sample, FINE, prof), FINE)
-        for k in range(a.draws):
-            yy = counts(y, FINE, seed=1000 * k + zlib.crc32(name.encode()) % 997)
-            fn = f"{name}_d{k + 1}.xy"
-            np.savetxt(os.path.join(a.out, fn), np.column_stack([GRID, yy]), fmt="%.4f %.0f",
-                       header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; GSAS-II DIFFaX; see validation/")
+        # the committed noise-free output is float32 on FINE; rebuild() remakes the patterns from it
+        for k, fn in enumerate(write_patterns(name, FINE.astype(np.float32).astype(float),
+                                              sample.astype(np.float32).astype(float), prof, a.draws, a.out)):
             truth[fn] = dict(kind=kind, fault=fault if p > 0 else "none", p=p, N=N, L_c_nm=N * D / 10.0,
                              W_nm=W, a=A, c=3 * D, draw=k + 1)
         print(name, flush=True)

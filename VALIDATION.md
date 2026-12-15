@@ -59,7 +59,7 @@ Re-run the SRM 1979 check after any of the following:
 **Status, 15th December 2026: in progress. The fault analysis is not yet validated, and the results below are reported as found.**
 
 ### Generator
-Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of the Aeris scans over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/` so that `validation/run.py` can be rerun without GSAS-II.
+Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of the Aeris scans over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
 
 ### First run (small set)
 - Set: twin and isolated inversion, p = 0, 0.01, 0.02, 0.05, 0.10, 0.20, N = 40 (22.4 nm), W = 20 nm, no strain, three noise draws each. That is 11 cases and 33 patterns.
@@ -70,7 +70,7 @@ Twin probability recovered under the twin model (mean ± SD over three draws):
 
 | True p | 0.01 | 0.02 | 0.05 | 0.10 | 0.20 |
 |---|---|---|---|---|---|
-| Recovered | 0.0023 ± 0.0012 | 0.018 ± 0.005 | 0.050 ± 0.004 | 0.105 ± 0.004 | 0.158 ± 0.015 |
+| Recovered | 0.0023 ± 0.0012 | 0.018 ± 0.005 | 0.050 ± 0.004 | 0.105 ± 0.004 | 0.159 ± 0.016 |
 | Bias | −77 % | −10 % | +1 % | +5 % | −21 % |
 
 Findings that stop this counting as a validation:
