@@ -22,6 +22,7 @@ from .peaks import Candidate, PeakFit, detect_peaks, fit_all
 
 if TYPE_CHECKING:  # indexing imports gemmi, so it is loaded only when a phase is given
     from .indexing import IndexResult  # noqa: F401
+    from .stacking import StackingResult  # noqa: F401
 
 
 @dataclass
@@ -47,6 +48,7 @@ class AnalysisSettings:
     phases: List[dict] = field(default_factory=list)
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
+    stacking: str = "auto"             # "auto" (from the space group), "abc", "two-layer" or "none"
 
     @property
     def K(self) -> float:
@@ -100,6 +102,7 @@ class AnalysisResult:
     systematic: dict = field(default_factory=dict)
     indexing: Optional["IndexResult"] = None
     guided: list = field(default_factory=list)      # GuidedAttempt records (4.2)
+    stacking: Optional["StackingResult"] = None     # families and fault analysis (4.2)
     timestamp: str = ""
     version: str = __version__
 
@@ -214,6 +217,15 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
             if progress:
                 progress("Guided fitting")
             _guided(res, ysub, sig_local, min_fwhm)
+        if settings.phases:
+            from .stacking import analyse
+            res.stacking = analyse(res)
+            if res.stacking is not None:
+                st = res.stacking
+                log.append(f"Stacking model {st.model} for {st.phase} (layer spacing {10 * st.layer_nm:.3f} Å): "
+                           f"{len(st.lines)} single lines in {len(st.families)} families"
+                           + (f"; L_c {st.L_c:.1f} nm, L_ab {st.L_ab:.1f} nm" if st.fit_ok else
+                              f"; no family fit ({st.fit_note})"))
     if progress:
         progress("Size/strain methods")
     _run(res)
@@ -388,5 +400,8 @@ def rerun_methods(res: AnalysisResult, use: Optional[List[bool]] = None,
             p.hkl = h
     if settings is not None:
         res.settings = settings
+    if res.indexing is not None and res.indexing.phases:
+        from .stacking import analyse
+        res.stacking = analyse(res)
     _run(res)
     return res

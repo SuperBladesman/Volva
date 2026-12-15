@@ -66,3 +66,43 @@ def write_xy(path, tt, y, header=None):
             f.write(f"# {header}\n")
         for a, b in zip(tt, y):
             f.write(f"{a:.4f} {b:.1f}\n")
+
+
+def layered_lines(cell, sg, tt_max=100.0, tt_min=10.0):
+    """(2theta, multiplicity, hexagonal hkl) for every allowed line of a layered cell, from Völva's indexing."""
+    from volva.cif import phase_from_cell
+    from volva.indexing import lines_for
+    ph = phase_from_cell(cell, sg, "L")
+    return [(L.two_theta, L.multiplicity, L.hkls[0]) for L in lines_for(ph, LAM1, tt_min, tt_max)]
+
+
+def layered_pattern(cell, sg, Lc, Lab, B_rod=0.0, layers=3, eps=0.0, tt=np.arange(10, 100, 0.02), seed=0,
+                    scale=2e4, weights=None, fault_families="abc"):
+    """A layered (hexagonal-axes) pattern whose Lorentzian integral breadths follow the 4.2 family model:
+    beta*_L = 1/L(phi) + F * B_rod on the affected lines (h - k != 3n, |l| >= 2 for ABC), with
+    1/L(phi) = sqrt((cos(phi)/Lc)^2 + (sin(phi)/Lab)^2), K = 1. B_rod may be a dict {"even": .., "odd": ..}
+    for two-layer stacking. Returns (tt, y, truth) where truth lists each line's breadth in 1/nm."""
+    a, c = cell[0] / 10.0, cell[2] / 10.0
+    refls, truth = [], []
+    for pos, mult, (h, k, l) in layered_lines(cell, sg, tt_max=float(tt.max()), tt_min=float(tt.min())):
+        dz = abs(l) / c
+        dxy = np.sqrt(4.0 / 3.0 * (h * h + h * k + k * k)) / a
+        ds = np.hypot(dxy, dz)
+        cphi, sphi = dz / ds, dxy / ds
+        b = np.hypot(cphi / Lc, sphi / Lab)
+        affected = (h - k) % 3 != 0 and l != 0 and (fault_families != "abc" or abs(l) >= 2)
+        if affected:
+            if isinstance(B_rod, dict):
+                b = b + cphi * B_rod["even" if l % 2 == 0 else "odd"]
+            else:
+                b = b + cphi * B_rod
+        if (h - k) % 3 != 0 and l != 0 and abs(l) < 2 and fault_families == "abc":
+            b = b + cphi * (B_rod if not isinstance(B_rod, dict) else 0.0)
+        w = 1.0 if weights is None else weights.get((h, k, l), 1.0)
+        refls.append((pos, mult * w, b))
+        truth.append(dict(tt=pos, hkl=(h, k, l), beta_L=b, F=cphi, affected=affected))
+    # synth's pattern takes a size per position: D = K_TRUE / FWHM*, with FWHM* = beta*_L / (pi/2)
+    dmap = {round(p, 6): K_TRUE / (b / (np.pi / 2)) for p, _, b in refls}
+    D = lambda pos: dmap[round(pos, 6)]
+    t, y, _ = pattern([(p, m) for p, m, _ in refls], D_nm=D, eps=eps, tt=tt, seed=seed, scale=scale)
+    return t, y, truth

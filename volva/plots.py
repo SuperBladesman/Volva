@@ -438,3 +438,52 @@ def plot_comparison(fig, res):
     _style(ax2, "Strain e / %", None, "Strain (grey bar = upper limit)")
     fig.subplots_adjust(left=0.17, right=0.97, bottom=0.12, top=0.9, wspace=0.08)
     return fig
+
+
+_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (GREEN, "s"), "control": (PINK, "D"), "affected": (VERM, "^"),
+                 "affected, l even": (VERM, "^"), "affected, l odd": (ORANGE, "v"), "l = 1": (GREY, "x")}
+
+
+def plot_faults(fig, res):
+    """The fault plot (excess Lorentzian breadth against F = |l|/(c d*)) and breadths against phi (4.2)."""
+    st = getattr(res, "stacking", None) if res is not None else None
+    if st is None or not st.lines:
+        return _empty(fig, "No stacking model for this phase")
+    fig.clear()
+    ax = fig.add_subplot(1, 2, 1)
+    ax2 = fig.add_subplot(1, 2, 2)
+    seen = set()
+    for r in st.lines:
+        col, mk = _FAMILY_STYLE.get(r.family, (GREY, "o"))
+        lab = r.family if r.family not in seen else None
+        seen.add(r.family)
+        mfc = col if r.in_fit else "white"
+        if np.isfinite(r.excess):
+            ax.errorbar(r.F, 1000 * r.excess, yerr=1000 * r.excess_err, fmt=mk, color=col, mfc=mfc, ms=6,
+                        capsize=2, lw=1, label=lab)
+            ax.annotate(r.label, (r.F, 1000 * r.excess), xytext=(3, 3), textcoords="offset points", fontsize=7,
+                        color=MUTED)
+        ax2.errorbar(r.phi_deg, 1000 * r.beta_L, yerr=1000 * r.beta_L_err, fmt=mk, color=col, mfc=mfc, ms=6,
+                     capsize=2, lw=1, label=lab)
+    if st.fit_ok:
+        x = np.linspace(0, 1, 50)
+        for k, b in st.B_rod.items():
+            col = _FAMILY_STYLE.get(k, (VERM, "^"))[0]
+            ax.plot(x, 1000 * b * x, color=col, lw=1)
+            ax.fill_between(x, 1000 * (b - st.B_rod_err[k]) * x, 1000 * (b + st.B_rod_err[k]) * x, color=col,
+                            alpha=0.15, lw=0)
+        ph = np.linspace(0, 90, 181)
+        u, v = 1.0 / st.L_c, 1.0 / st.L_ab
+        ax2.plot(ph, 1000 * st.K * np.hypot(np.cos(np.radians(ph)) * u, np.sin(np.radians(ph)) * v), color=INK,
+                 lw=1, label="size model")
+    ax.axhline(0, color=INK, lw=0.5)
+    ax.set_xlim(0, 1.02)
+    _style(ax, "F = |l| / (c d*)", "Excess Lorentzian breadth / 10⁻³ nm⁻¹", "Fault plot")
+    _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit",
+          loc="upper left")
+    ax.legend(frameon=False, fontsize=7, loc="lower right")
+    ax2.set_ylim(bottom=0)
+    _style(ax2, "φ, angle between d* and c* / °", "β*L / 10⁻³ nm⁻¹", f"{st.phase}: {st.model} stacking")
+    ax2.legend(frameon=False, fontsize=7)
+    _tight(fig)
+    return fig

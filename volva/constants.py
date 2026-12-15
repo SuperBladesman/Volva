@@ -197,3 +197,23 @@ GUIDED_MIN_INTENSITY = 0.5
 # centre within 0.25 x the expected FWHM of the displacement-corrected
 # calculated position; a fit that ends on that limit is not accepted.
 GUIDED_CENTRE_FWHM = 0.25
+
+# ---------------------------------------------------------------------------
+# Stacking faults (4.2): families and the family fit
+# ---------------------------------------------------------------------------
+# UNSOURCED. A fault assessment needs at least two unaffected and two affected
+# single lines: the fewest that leave one degree of freedom for the
+# three-parameter fit (L_c, L_ab and the rod breadth).
+MIN_FAULT_UNAFFECTED = 2
+MIN_FAULT_AFFECTED = 2
+
+# PROVISIONAL (the forward-model check of the 4.2 design note; to be replaced by
+# the validation in VALIDATION.md). In ABC stacking, affected lines with |l| = 1
+# (101, 021) sit on the diffuse streak near hk0, which distorts their breadth,
+# so they are reported but left out of the fault fit.
+FAULT_MIN_L = 2
+
+# Not a threshold: the number of Monte Carlo draws used for the uncertainties of
+# the family fit (each draw refits the model to one draw of every line's
+# Lorentzian and Gaussian breadths). Capped by the analysis's own draw count.
+FAMILY_MC_DRAWS = 400
