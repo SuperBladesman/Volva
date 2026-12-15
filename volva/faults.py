@@ -1,0 +1,336 @@
+"""
+Fault analysis (4.2): convert the family fit's rod breadth into a coherence length and fault
+probabilities, and test whether the broadening really looks like faulting.
+
+ABC stacking (#44)
+- Stacking coherence length Lambda_c = 1 / B_rod, whatever the fault model.
+- Probabilities under both models: twins, beta = 2 d B_rod / FAULT_COEFF_TWIN, and isolated
+  inversions, alpha = 2 d B_rod / FAULT_COEFF_INVERSION, to first order; above
+  FAULT_FIRST_ORDER_MAX the calibration curve of the built-in recursion is used instead.
+- Projection test: the affected lines follow |l|/(c d*) (chi-square, p >= PROJECTION_TEST_P).
+- Unaffected test: the 00l and hk0 lines follow the size model by the same test.
+- Control test: the control lines (h - k = 3n, l != 0) agree with the size model within
+  CONTROL_AGREEMENT sigma; then faulting is separated from cross strain.
+- Shift test: the cell and displacement are refined from the unaffected lines; isolated
+  inversions shift the l = 1 and l = 2 (mod 3) affected lines in opposite directions, by about
+  0.15 of a breadth, and twins hardly at all.
+
+Two-layer stacking (#45)
+- Parity test: in Warren's hcp result, persistent (growth) faults broaden l even lines three
+  times as much as l odd lines, and isolated (deformation) faults broaden both alike. Strain
+  varies smoothly with l and cannot make alternate lines differ. The two slopes give both
+  probabilities: beta = 2 d (b_even - b_odd), alpha = (4/3) d b_even - beta (first order).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+import numpy as np
+
+from . import constants as C
+from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FODD, TWO_LAYER, StackingResult
+
+
+@dataclass
+class Probability:
+    model: str                 # twin, inversion, persistent, isolated
+    value: float = np.nan
+    err: float = np.nan
+    method: str = ""           # first-order or calibrated
+    in_range: bool = True
+    note: str = ""
+
+
+@dataclass
+class FaultResult:
+    model: str
+    assessed: bool = False
+    reason: str = ""
+    n_unaffected: int = 0
+    n_affected: int = 0
+    B_rod: float = np.nan                  # 1/nm (ABC; for two-layer the l even slope)
+    B_rod_err: float = np.nan
+    resolved: bool = False                 # fault term > FAULT_SIGNIFICANCE sigma
+    Lambda_c: float = np.nan               # nm
+    Lambda_c_err: float = np.nan
+    probabilities: List[Probability] = field(default_factory=list)
+    projection: dict = field(default_factory=dict)
+    unaffected: dict = field(default_factory=dict)
+    control: dict = field(default_factory=dict)
+    shift: dict = field(default_factory=dict)
+    parity: dict = field(default_factory=dict)
+    handover: List[str] = field(default_factory=list)
+    notes: List[str] = field(default_factory=list)
+    verdict: str = ""
+    verdict_level: str = ""
+    verdict_key: str = ""
+
+    def prob(self, model) -> Optional[Probability]:
+        return next((p for p in self.probabilities if p.model == model), None)
+
+    def to_dict(self) -> dict:
+        d = {k: v for k, v in self.__dict__.items() if k != "probabilities"}
+        d["probabilities"] = [p.__dict__ for p in self.probabilities]
+        return d
+
+
+def _residual_test(st: StackingResult, rows, nparam) -> dict:
+    """Chi-square of the lines' residuals from the full family model."""
+    from scipy.stats import chi2 as _chi2
+    dof = len(rows) - nparam
+    if dof <= 0:
+        return dict(tested=False, chi2=np.nan, dof=dof, p=np.nan, passed=True,
+                    note=f"not testable: {len(rows)} line(s) for {nparam} parameter(s)")
+    s = 0.0
+    for r in rows:
+        b = st.B_rod.get(r.family, 0.0)
+        model = r.model_size + r.F * b
+        sig = line_sigma(r)
+        s += ((r.beta_L - model) / sig) ** 2
+    p = float(_chi2.sf(s, dof))
+    return dict(tested=True, chi2=float(s), dof=int(dof), p=p, passed=p >= C.PROJECTION_TEST_P,
+                lines=[r.label for r in rows])
+
+
+def _convert_abc(st: StackingResult, fr: FaultResult, lines_fit) -> None:
+    from .forward import calibration
+    d = st.layer_nm
+    b = st.B_rod[FAFFECTED]
+    draws = st.B_rod_draws[FAFFECTED]
+    hkl_w = [(r.hkl, r.F, 1.0 / line_sigma(r) ** 2) for r in lines_fit]
+    for fault, coeff in (("twin", C.FAULT_COEFF_TWIN), ("inversion", C.FAULT_COEFF_INVERSION)):
+        pr = Probability(model=fault)
+        p1 = 2 * d * b / coeff
+        p1d = 2 * d * draws / coeff
+        if p1 <= C.FAULT_FIRST_ORDER_MAX:
+            pr.value, pr.err, pr.method = float(p1), float(np.std(p1d)), "first-order"
+        else:
+            cal = calibration(ABC, fault, hkl_w)
+            pv = cal.probability(b * d)
+            pdr = np.array([cal.probability(x * d) for x in draws[:200]])
+            pr.value, pr.method = float(pv), "calibrated (built-in recursion)"
+            pr.err = float(np.nanstd(pdr)) if np.isfinite(pdr).sum() > 2 else np.nan
+            if not np.isfinite(pv):
+                pr.in_range = False
+                pr.note = "beyond the calibration curve"
+        if np.isfinite(pr.value) and pr.value > C.FAULT_MAX:
+            pr.in_range = False
+            pr.note = f"above {C.FAULT_MAX:g}, where breadths no longer give a reliable probability"
+        fr.probabilities.append(pr)
+
+
+def _refine_cell(st: StackingResult, peaks_by_label, lam_nm, rows):
+    """Least-squares a, c and displacement p (Δ2θ = p cos θ) from the given lines' positions."""
+    from scipy.optimize import least_squares
+    tt = np.array([r.two_theta for r in rows])
+    sig = np.array([max(peaks_by_label[r.label].fit.center_err, 0.002) if np.isfinite(
+        peaks_by_label[r.label].fit.center_err) else 0.01 for r in rows])
+    H = np.array([r.hkl for r in rows], float)
+
+    def calc(par, hkl):
+        a, c, p = par
+        h, k, l = hkl[:, 0], hkl[:, 1], hkl[:, 2]
+        ds = np.sqrt(4.0 / 3.0 * (h * h + h * k + k * k) / a ** 2 + l * l / c ** 2)
+        t = 2 * np.degrees(np.arcsin(np.clip(lam_nm * ds / 2, -1, 1)))
+        return t + p * np.cos(np.radians(t / 2))
+
+    res = least_squares(lambda q: (calc(q, H) - tt) / sig, [st.a_nm, st.c_nm, 0.0], method="lm")
+    J = res.jac
+    try:
+        cov = np.linalg.inv(J.T @ J)
+        dof = len(tt) - 3
+        if dof > 0:
+            cov *= max(2 * res.cost / dof, 1.0)
+    except np.linalg.LinAlgError:
+        cov = np.full((3, 3), np.nan)
+    return res.x, cov, calc
+
+
+def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> None:
+    unaff = [r for r in st.lines if r.used and r.family in (F00L, FHK0, FCONTROL)]
+    aff = [r for r in st.lines if r.used and r.family == FAFFECTED]
+    if len(unaff) < C.SHIFT_MIN_UNAFFECTED:
+        fr.shift = dict(status="not possible", note=f"{len(unaff)} unaffected single line(s); the cell and "
+                        f"displacement need {C.SHIFT_MIN_UNAFFECTED}")
+        return
+    q, cov, calc = _refine_cell(st, peaks_by_label, lam_nm, unaff)
+    out = {1: [], 2: []}
+    for r in aff:
+        pk = peaks_by_label[r.label]
+        H = np.array([r.hkl], float)
+        t = float(calc(q, H)[0])
+        # propagate the cell's covariance to the predicted position
+        g = np.zeros(3)
+        for i in range(3):
+            dq = np.zeros(3)
+            dq[i] = 1e-6 * max(abs(q[i]), 1e-3)
+            g[i] = (calc(q + dq, H)[0] - t) / dq[i]
+        s_pred = float(np.sqrt(max(g @ cov @ g, 0.0))) if np.all(np.isfinite(cov)) else np.nan
+        s_obs = pk.fit.center_err if np.isfinite(pk.fit.center_err) else 0.01
+        br = pk.beta_obs_deg
+        out.setdefault(r.lclass, []).append((r.label, (r.two_theta - t) / br, np.hypot(s_obs, s_pred) / br))
+    means = {}
+    for k in (1, 2):
+        v = out.get(k, [])
+        if not v:
+            continue
+        x = np.array([s for _, s, _ in v])
+        w = 1.0 / np.array([max(e, 1e-4) for _, _, e in v]) ** 2
+        means[k] = (float(np.sum(w * x) / np.sum(w)), float(1 / np.sqrt(np.sum(w))), [lab for lab, _, _ in v])
+    rec = dict(cell_a_nm=float(q[0]), cell_c_nm=float(q[1]), displacement_deg=float(q[2]),
+               lines={k: [(lab, round(s, 3), round(e, 3)) for lab, s, e in v] for k, v in out.items()})
+    if 1 not in means or 2 not in means:
+        rec.update(status="not possible", note="affected lines of only one l class (mod 3)")
+        fr.shift = rec
+        return
+    (m1, e1, _), (m2, e2, _) = means[1], means[2]
+    D, sD = m1 - m2, float(np.hypot(e1, e2))
+    rec.update(mean_l1=m1, err_l1=e1, mean_l2=m2, err_l2=e2, difference=D, difference_err=sD)
+    # the built-in recursion's prediction for isolated inversions: l = 1 (mod 3) up, l = 2 down
+    if abs(D) > C.SHIFT_TEST_SIGMA * sD and np.sign(m1) != np.sign(m2):
+        if D > 0:
+            rec.update(status="isolated inversions favoured",
+                       note="the l ≡ 1 lines are shifted to higher angle and the l ≡ 2 lines to lower angle, as "
+                            "isolated inversions shift them and twins do not")
+        else:
+            rec.update(status="inconclusive", note="opposite shifts, but in the opposite sense to the one isolated "
+                                                   "inversions give")
+    else:
+        rec.update(status="inconclusive", note="no significant opposite shifts of the l ≡ 1 and l ≡ 2 lines; "
+                                               "both fault models stand")
+    fr.shift = rec
+
+
+def _predicted_breadth_deg(st: StackingResult, F, phi, ds, family, lam_nm) -> float:
+    """Integral breadth (degrees 2θ) the family model gives a line, sample part only."""
+    c, s = np.cos(np.radians(phi)), np.sin(np.radians(phi))
+    b = st.K * np.hypot(c / st.L_c, s / st.L_ab) + F * st.B_rod.get(family, 0.0)
+    th = np.arcsin(min(lam_nm * ds / 2, 1.0))
+    return float(np.degrees(b * lam_nm / np.cos(th)))
+
+
+def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
+    ctrl = [r for r in st.lines if r.family == FCONTROL and r.used and not r.in_fit and np.isfinite(r.excess)]
+    tails = []
+    for r in list(ctrl):
+        for hkl, tt, fam, F, phi, ds in st.all_lines:
+            if fam not in st.B_rod:
+                continue
+            w = _predicted_breadth_deg(st, F, phi, ds, fam, lam_nm) * 2 / np.pi     # Lorentzian FWHM
+            if abs(tt - r.two_theta) < C.CONTROL_CLEARANCE * w:
+                tails.append(f"{r.label} lies on the tail of {''.join(str(v) for v in hkl) if all(0 <= v <= 9 for v in hkl) else ' '.join(map(str, hkl))}")
+                ctrl.remove(r)
+                break
+    if not ctrl:
+        fr.control = dict(status="none", note="no control line (h − k = 3n, l ≠ 0) outside the fit")
+        if st.controls_in_fit:
+            fr.control["note"] = "the control lines had to be used in the fit, so none can test it"
+        if tails:
+            fr.control["note"] = "no usable control line: " + "; ".join(tails)
+        return
+    z = [(r.label, r.excess / max(float(np.hypot(line_sigma(r), r.excess_err)), 1e-9)) for r in ctrl]
+    broad = [lab for lab, v in z if v > C.CONTROL_AGREEMENT]
+    agree = [lab for lab, v in z if abs(v) <= C.CONTROL_AGREEMENT]
+    status = "broadened" if broad else ("agree" if agree else "narrower")
+    fr.control = dict(status=status, lines=[(lab, round(float(v), 2)) for lab, v in z])
+    if tails:
+        fr.control["note"] = "left out: " + "; ".join(tails)
+
+
+def _two_layer(st: StackingResult, fr: FaultResult) -> None:
+    d = st.layer_nm
+    if FEVEN not in st.B_rod or FODD not in st.B_rod:
+        fam = next(iter(st.B_rod))
+        fr.parity = dict(status="not possible", note=f"affected lines of one parity only ({fam})")
+        b = st.B_rod[fam]
+        fr.B_rod, fr.B_rod_err = b, st.B_rod_err[fam]
+        draws = st.B_rod_draws[fam]
+        if fam == FEVEN:
+            cands = [("isolated", C.FAULT_COEFF_ISOLATED), ("persistent", C.FAULT_COEFF_PERSISTENT_EVEN)]
+        else:
+            cands = [("isolated", C.FAULT_COEFF_ISOLATED), ("persistent", C.FAULT_COEFF_PERSISTENT_ODD)]
+        for fault, coeff in cands:
+            pr = Probability(model=fault, value=float(2 * d * b / coeff), err=float(np.std(2 * d * draws / coeff)),
+                             method="first-order, one fault type assumed")
+            pr.in_range = pr.value <= C.FAULT_MAX
+            fr.probabilities.append(pr)
+        return
+    be, bo = st.B_rod[FEVEN], st.B_rod[FODD]
+    de, do = st.B_rod_draws[FEVEN], st.B_rod_draws[FODD]
+    fr.B_rod, fr.B_rod_err = be, st.B_rod_err[FEVEN]
+    D = de - do
+    diff, sdiff = be - bo, float(np.std(D))
+    sig = abs(diff) > C.PARITY_TEST_SIGMA * sdiff
+    fr.parity = dict(b_even=be, b_even_err=st.B_rod_err[FEVEN], b_odd=bo, b_odd_err=st.B_rod_err[FODD],
+                     difference=diff, difference_err=sdiff, significant=bool(sig),
+                     ratio=float(be / bo) if bo > 0 else np.inf)
+    # Warren, first order: b_even d = (1.5 alpha + 1.5 beta)/2, b_odd d = (1.5 alpha + 0.5 beta)/2
+    ce, co, ci = C.FAULT_COEFF_PERSISTENT_EVEN, C.FAULT_COEFF_PERSISTENT_ODD, C.FAULT_COEFF_ISOLATED
+    beta = 2 * d * (be - bo) / (ce - co)
+    betad = 2 * d * D / (ce - co)
+    alpha = (2 * d * be - ce * beta) / ci
+    alphad = (2 * d * de - ce * betad) / ci
+    if sig and diff < 0:
+        fr.parity["status"] = "reversed"
+        fr.parity["note"] = ("the l odd lines are broader than the l even lines, which neither fault type gives")
+    else:
+        fr.parity["status"] = "persistent faults present" if sig else "no parity difference"
+    for fault, v, vd in (("persistent", beta, betad), ("isolated", alpha, alphad)):
+        pr = Probability(model=fault, value=float(max(v, 0.0)), err=float(np.std(vd)), method="first-order")
+        if v < 0:
+            pr.note = f"fitted value {v:.4f} clipped at zero"
+        if pr.value > C.FAULT_FIRST_ORDER_MAX:
+            pr.note = (pr.note + "; " if pr.note else "") + ("first order may overestimate it by about 5 % at "
+                                                             "0.05 and 10 % at 0.10 (built-in recursion)")
+        pr.in_range = pr.value <= C.FAULT_MAX
+        fr.probabilities.append(pr)
+
+
+def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
+    fr = FaultResult(model=st.model)
+    fams = (FAFFECTED,) if st.model == ABC else (FEVEN, FODD)
+    unaff = [r for r in st.lines if r.used and r.in_fit and r.family in (F00L, FHK0, FCONTROL)]
+    aff = [r for r in st.lines if r.used and r.in_fit and r.family in fams]
+    fr.n_unaffected, fr.n_affected = len(unaff), len(aff)
+    if not st.fit_ok:
+        fr.reason = f"no family fit ({st.fit_note})"
+        return fr
+    if len(unaff) < C.MIN_FAULT_UNAFFECTED or len(aff) < C.MIN_FAULT_AFFECTED:
+        fr.reason = (f"{len(unaff)} unaffected and {len(aff)} affected single lines; a fault assessment needs "
+                     f"{C.MIN_FAULT_UNAFFECTED} and {C.MIN_FAULT_AFFECTED}")
+        return fr
+    fr.assessed = True
+    nsize = 1 if st.isotropic else 2
+    fr.projection = _residual_test(st, aff, len(st.B_rod))
+    fr.unaffected = _residual_test(st, unaff, nsize)
+    _control_test(st, fr, lam_nm)
+    if st.model == ABC:
+        b, e = st.B_rod[FAFFECTED], st.B_rod_err[FAFFECTED]
+        fr.B_rod, fr.B_rod_err = b, e
+        _convert_abc(st, fr, aff)
+        _shift_test(st, fr, peaks_by_label, lam_nm)
+    else:
+        _two_layer(st, fr)
+    fr.resolved = bool(np.isfinite(fr.B_rod) and fr.B_rod > C.FAULT_SIGNIFICANCE * fr.B_rod_err)
+    if st.model == TWO_LAYER and fr.parity.get("significant"):
+        fr.resolved = True
+    draws = np.concatenate([st.B_rod_draws[f] for f in st.B_rod_draws if f in (FAFFECTED, FEVEN)]) \
+        if st.B_rod_draws else np.array([])
+    if fr.resolved and fr.B_rod > 0:
+        fr.Lambda_c = float(1.0 / fr.B_rod)
+        pos = draws[draws > 0]
+        fr.Lambda_c_err = float(np.std(1.0 / pos)) if len(pos) > 2 else np.nan
+    # reasons to hand over to a full fault refinement
+    if fr.projection.get("tested") and not fr.projection["passed"]:
+        fr.handover.append(f"the affected lines do not follow |l|/(c d*) (χ² {fr.projection['chi2']:.1f} for "
+                           f"{fr.projection['dof']} d.o.f., p = {fr.projection['p']:.2g})")
+    if fr.unaffected.get("tested") and not fr.unaffected["passed"]:
+        fr.handover.append(f"the unaffected lines do not follow the size model (χ² {fr.unaffected['chi2']:.1f} for "
+                           f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}); unequal layer spacings "
+                           "or another hkl-dependent broadening")
+    if fr.resolved and any(not p.in_range for p in fr.probabilities):
+        fr.handover.append("the fault probability is beyond the range in which breadths give it")
+    if fr.parity.get("status") == "reversed":
+        fr.handover.append(fr.parity["note"])
+    return fr

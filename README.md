@@ -193,6 +193,20 @@ Any fault that only shifts or turns whole layers sideways leaves every reflectio
 
 The Lorentzian parts of the used lines are fitted together as β*_L = K √((cos φ / L_c)² + (sin φ / L_ab)²) + F B_rod, the second term on affected lines only: an ellipsoid of revolution about c, the uniaxial size model GSAS-II also uses, plus one fault term per affected family. Control lines are left out of the fit so that they can test it, unless no hk0 line is available. When no unaffected line lies more than 45° from c*, L_c and L_ab cannot be told apart and an isotropic size is imposed. Uncertainties come from refitting the model to Monte Carlo draws of every line's breadths. The Gaussian parts give a strain for each family; a Williamson–Hall fit is made within a family only when it has at least three lines. The report, a `_families.csv` file, the peaks CSV (family, F and φ), the session file and a fault plot (excess Lorentzian breadth against F; faulting puts the affected lines on a line through the origin) record it all.
 
+### The fault analysis
+
+From the family fit Völva reports a stacking coherence length, Λ_c = 1/B_rod, which holds whatever the fault model, and converts B_rod into probabilities under each model. With d the interlayer spacing:
+
+- **ABC stacking (P3, O3).** Twins, β = 2d B_rod, and isolated inversions, α = 2d B_rod/1.5 = 4d B_rod/3 (Warren's fcc coefficients; Warren, 1969). Up to 0.05 the first-order conversion is used (bias ≤ 5 %); above it, the calibration curve of the built-in recursion for the lines actually used. Above 0.20 no probability is reported. A **shift test** refines a, c and the displacement from the unaffected lines (at least three) and asks whether the affected lines with l ≡ 1 and l ≡ 2 (mod 3) are shifted in opposite directions, in units of each line's breadth, at 2σ. Isolated inversions shift them oppositely by about 0.15 of a breadth (l ≡ 1 to higher angle); twins hardly shift them. If the test finds such shifts, isolated inversions are favoured; otherwise both probabilities stand.
+- **Two-layer stacking (P2, hcp).** The **parity test**: persistent (growth) faults broaden the l even lines three times as much as the l odd lines; isolated (deformation) faults broaden both alike; strain varies smoothly with l and cannot make alternate lines differ (Warren's hcp result). The two slopes give both probabilities to first order: β = 2d (b_even − b_odd) and α = (4/3) d b_even − β. Odd lines broader than even lines are not explained by either fault and are handed over.
+
+Three tests decide how far the result can be trusted:
+- **Projection test.** The affected lines follow |l|/(c d*): the χ² of their residuals from the fit has p ≥ 0.01.
+- **Unaffected test.** The 00l and hk0 lines follow the size model by the same test. Failing it points to unequal layer spacings or another hkl-dependent broadening.
+- **Control test.** A control line (h − k = 3n, l ≠ 0) agrees with the size model within 2σ. Only then is faulting separated from an a–c cross strain, which broadens the 01l lines in exactly the angular pattern faults do (Stephens, 1999). A control line within two predicted FWHMs of an affected line sits on its tail and is left out.
+
+Each line's standard deviation in the fit and tests is at least 5 % of its Lorentzian breadth, scaled up for lines whose fitted area is below 50 standard errors. The Monte Carlo spread from the fit's covariance alone understated the scatter of weak lines on synthetic patterns. A line whose Lorentzian part 4.1 could not resolve is given its whole sample breadth as its uncertainty. The fit's uncertainties are the larger of the Monte Carlo spread and the linearised errors, scaled by the Birge ratio.
+
 ### Forward models
 
 Völva ships its own stacking-fault model, a numpy Hendricks–Teller recursion for an infinite crystal (Hendricks & Teller, 1942, in the matrix form of Treacy, Newsam & Deem, 1991). Layers are MO₂ slabs in two orientations. It covers four fault models: in ABC stacking, twins (the orientation persists and reverses with probability p) and isolated inversions (each slab inverted independently with probability p); in two-layer stacking, persistent faults (the alternation skips a flip) and isolated faults (one slab has the wrong orientation). To first order the rod's integral breadth in L, in units of 1/d, is coeff × p/2, with coeff 1 for twins, 1.5 for inversions, 1.5 and 0.5 for persistent faults on l even and l odd, and 1.5 for isolated faults (Warren, 1969). The recursion reproduces these to within 2 % at p = 0.02, and its departure from them at larger p gives the calibration curve Völva uses above p = 0.05. It also predicts the sign and size of the peak shifts used in the shift test. A test checks that the h − k = 3n rods carry no intensity between their Bragg points.
@@ -253,6 +267,17 @@ Every default in `volva/constants.py` is marked there as sourced, with its refer
 | `GUIDED_CENTRE_FWHM` | 0.25 | A guided fit holds its centre within 0.25 × the expected FWHM of the calculated position | Unsourced: judgement, the same as `INDEX_TOL_FWHM` |
 | `MIN_FAULT_UNAFFECTED`, `MIN_FAULT_AFFECTED` | 2, 2 | Fewest unaffected and affected single lines for a fault assessment | Unsourced: the fewest that leave one degree of freedom for the three-parameter fit |
 | `FAULT_MIN_L` | 2 | In ABC stacking, affected lines with l = 1 are reported but not fitted | Provisional: the forward-model check in the 4.2 design, to be replaced by the validation |
+| `FAULT_COEFF_TWIN`, `FAULT_COEFF_INVERSION` | 1, 1.5 | Rod breadth to probability in ABC stacking | Sourced: Warren (1969) for the fcc analogues; derived for MO₂ slabs; provisional until the validation |
+| `FAULT_COEFF_PERSISTENT_EVEN`, `_ODD`, `FAULT_COEFF_ISOLATED` | 1.5, 0.5, 1.5 | The same for two-layer stacking | Sourced: Warren (1969), hcp; provisional |
+| `FAULT_FIRST_ORDER_MAX` | 0.05 | Above this probability the calibration curve replaces the first-order conversion | Provisional: forward-model check, bias ≤ 5 % |
+| `FAULT_MAX` | 0.20 | Above this no probability is reported | Provisional: forward-model check, fits scatter by ±15 % |
+| `FAULT_SIGNIFICANCE` | 2σ | The fault term is resolved | Unsourced: statistical convention, as 4.1's 2σ rule |
+| `PROJECTION_TEST_P` | 0.01 | The affected lines follow \|l\|/(c d*), and the unaffected lines the size model | Unsourced: the level of 4.1's anisotropy test |
+| `CONTROL_AGREEMENT` | 2σ | A control line agrees with the size model | Unsourced: statistical convention |
+| `CONTROL_CLEARANCE` | 2 FWHM | A control line this close to an affected line is left out | Unsourced: judgement, from synthetic P3 patterns at B_rod = 0.06 nm⁻¹ |
+| `SHIFT_MIN_UNAFFECTED` | 3 | Fewest unaffected lines for the shift test | Unsourced |
+| `SHIFT_TEST_SIGMA`, `PARITY_TEST_SIGMA` | 2σ | Opposite shifts, and different parity slopes, are significant | Unsourced: statistical convention |
+| `LINE_SIGMA_FLOOR`, `LINE_SIGMA_SNR_REF` | 5 %, 50 | Least standard deviation of a line's Lorentzian breadth, and the area significance below which it is scaled up | Unsourced: set on 16 synthetic P3 patterns, where the fit's own spread gave χ² tests that failed unfaulted patterns |
 | `UNRESOLVED_FWHM` | 1.0 | Reflections within 1.0 × the observed FWHM of a peak's centre, and nearer it than any other fitted peak, are its components: two or more make it composite or ambiguous | Unsourced: a Rayleigh-like convention, to be tested in the 4.2 validation |
 | `MIN_DISPLACEMENT_LINES` | 3 | Fewest peaks for the specimen-displacement correction | Unsourced |
 | `DISPLACEMENT_SEARCH_DEG` | 0.2° | For that fit, a peak is paired with a line only if it is the only line within 0.2° (or the composite window, if wider) | Unsourced: the low-angle shift of a specimen about 0.4 mm off a 240 mm focusing circle |
@@ -262,7 +287,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 118 tests, in under a minute on a laptop:
+`python -m pytest` runs 125 tests, in under a minute on a laptop:
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
@@ -270,6 +295,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 - **End-to-end recovery** from synthetic patterns (true Voigt convolution, Kα doublet, Poisson noise).
 - **Indexing:** each CIF repair on a file with that fault; reflection conditions, multiplicities and calculated intensities (CeO₂; Si, where 222 is a structural zero; corundum on rhombohedral and hexagonal axes, which must agree); origin choice 2; single, composite, ambiguous, unindexed and excluded peaks; the displacement fit, including a displacement larger than a sharp peak; phases with one name; an unreadable phase; a regression test that an analysis without a cell gives exactly what 4.1.3 wrote, and that a cell for CeO₂ changes only the labels.
 - **Families:** classification for ABC and two-layer stacking; F and φ; rhombohedral cells converted; a synthetic P3 pattern built on the family model (L_c = 20 nm, L_ab = 40 nm) gives back the sizes, with B_rod within 2σ of zero when unfaulted and within 15 % of 0.02 nm⁻¹ when faulted; the report, families CSV, peaks columns and fault plot.
+- **Fault analysis:** unfaulted synthetic P3 is not called faulted and passes every test; at B_rod = 0.02 nm⁻¹ Λ_c is within 15 % of 50 nm and the twin probability within 15 % of 2d B_rod, with the inversion probability two-thirds of it; at 0.06 the calibration replaces first order and gives less; lines shifted oppositely by class are found by the shift test; for P2 the parity test finds persistent faults (0.03) and none when the faults are isolated; too few lines are not assessed.
 - **Forward models:** the h − k = 3n rods carry no intensity off Bragg in all four models; Warren's first-order breadths at p = 0.02; the first-order bias at 0.05 and 0.10; inversions shift the l ≡ 1 and l ≡ 2 lines oppositely and twins hardly at all; the calibration inverts to its input; the registry takes an entry point; the GSAS-II Layers input follows the same fault models (and, where GSAS-II is installed, gives a pattern).
 - **Guided fitting:** a CeO₂ line too weak for detection is found at its calculated position and used; a line left out of the pattern is reported as not detected; lines within one FWHM of another line are not tried; the methods text and session file record each attempt.
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
@@ -325,6 +351,7 @@ Questions, bug reports and patterns Völva gets wrong are welcome as GitHub issu
 - Pal (2025) *J. Alloys Compd.* 1048, 185324.
 - Ryan *et al.* (1988) *Nucl. Instrum. Methods B* 34, 396 (SNIP).
 - Stokes & Wilson (1942) *Proc. Camb. Phil. Soc.* 38, 313.
+- Stephens (1999) *J. Appl. Cryst.* 32, 281.
 - Thompson, Cox & Hastings (1987) *J. Appl. Cryst.* 20, 79.
 - Toby & Von Dreele (2013) *J. Appl. Cryst.* 46, 544 (GSAS-II).
 - Treacy, Newsam & Deem (1991) *Proc. R. Soc. Lond. A* 433, 499 (DIFFaX).

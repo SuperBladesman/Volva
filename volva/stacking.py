@@ -66,6 +66,9 @@ class LineRecord:
     strain_err: float = np.nan
     lclass: int = 0                      # ABC: l mod 3 of the l > 0 representative; two-layer: l mod 2
     guided: bool = False
+    L_resolved: bool = True              # the Lorentzian part was resolved (4.1's component split)
+    beta_s: float = np.nan               # 1/nm, total sample breadth (an upper bound on beta_L)
+    snr: float = np.nan                  # fitted area over its standard error
 
 
 @dataclass
@@ -105,6 +108,8 @@ class StackingResult:
     chi2: float = np.nan
     dof: int = 0
     notes: List[str] = field(default_factory=list)
+    # every line of the phase in the scan: (hkl, two_theta, family, F, phi, dstar)
+    all_lines: List[tuple] = field(default_factory=list, repr=False)
     # filled in by the fault analysis (faults.py)
     faults: Optional[object] = None
 
@@ -212,6 +217,7 @@ def _fit(y, sig, rows, fams, K, iso, x0=None):
         x0[(1 if iso else 2):] = 1e-3
     res = least_squares(lambda p: (_model(p, rows, fams, K, iso) - y) / sig, x0,
                         bounds=(np.zeros(n), np.full(n, np.inf)), method="trf")
+    _fit.last_jac = res.jac
     return res.x, float(np.sum(res.fun ** 2))
 
 
@@ -244,9 +250,17 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     for r in fit_rows:
         r.in_fit = True
     y = np.array([r.beta_L for r in fit_rows])
-    sig = np.array([max(r.beta_L_err, 0.02 * abs(r.beta_L), 1e-4) for r in fit_rows])
+    sig = np.array([line_sigma(r) for r in fit_rows])
     p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic)
     st.chi2, st.dof = chi2, len(fit_rows) - npar
+    # Linearised standard errors from the per-line sigmas (scaled up by the Birge ratio when the
+    # scatter exceeds them); each reported uncertainty is the larger of this and the Monte Carlo one.
+    try:
+        J = _fit.last_jac
+        cov = np.linalg.inv(J.T @ J) * max(1.0, chi2 / max(st.dof, 1))
+        perr = np.sqrt(np.clip(np.diag(cov), 0, None))
+    except np.linalg.LinAlgError:
+        perr = np.full(npar, np.nan)
     # Monte Carlo: refit to draws of every line's breadth
     draws = []
     for r in fit_rows:
@@ -264,13 +278,19 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         Lab = 1.0 / (P[:, 0] if st.isotropic else P[:, 1])
     st.L_c = float(1.0 / p[0]) if p[0] > 0 else np.inf
     st.L_ab = float(1.0 / (p[0] if st.isotropic else p[1])) if (p[0] if st.isotropic else p[1]) > 0 else np.inf
-    st.L_c_err = _robust_sd(Lc)
-    st.L_ab_err = _robust_sd(Lab)
+    u, v = p[0], (p[0] if st.isotropic else p[1])
+    su, sv = perr[0], (perr[0] if st.isotropic else perr[1])
+    st.L_c_err = float(np.nanmax([_robust_sd(Lc), su / u ** 2 if u > 0 else np.nan]))
+    st.L_ab_err = float(np.nanmax([_robust_sd(Lab), sv / v ** 2 if v > 0 else np.nan]))
     off = 1 if st.isotropic else 2
     for i, f in enumerate(fams):
         st.B_rod[f] = float(p[off + i])
-        st.B_rod_draws[f] = P[:, off + i]
-        st.B_rod_err[f] = float(np.std(P[:, off + i]))
+        mc_sd = float(np.std(P[:, off + i]))
+        lin = float(perr[off + i]) if np.isfinite(perr[off + i]) else 0.0
+        # widen the draws so that their spread matches the larger of the two estimates
+        scale = max(1.0, lin / mc_sd) if mc_sd > 0 else 1.0
+        st.B_rod_draws[f] = p[off + i] + (P[:, off + i] - np.mean(P[:, off + i])) * scale
+        st.B_rod_err[f] = float(max(mc_sd, lin))
     st.fit_ok = True
     # model size term and excess for every line, fitted or not
     for r in st.lines:
@@ -281,6 +301,20 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         r.excess = r.beta_L - r.model_size
         size_draws = st.K * np.hypot(c * P[:, 0], s * (P[:, 0] if st.isotropic else P[:, 1]))
         r.excess_err = float(np.hypot(r.beta_L_err, np.std(size_draws)))
+
+
+def line_sigma(r: LineRecord) -> float:
+    """Standard deviation given to a line's Lorentzian breadth in the fit and the tests.
+
+    When 4.1's split gave the line no significant Lorentzian part (its sample breadth went to the
+    Gaussian part, so beta_L = 0 with no spread), the Lorentzian breadth is only known to lie between
+    zero and the total sample breadth, and that is its uncertainty."""
+    s = max(r.beta_L_err, C.LINE_SIGMA_FLOOR * abs(r.beta_L), 1e-4)
+    if np.isfinite(r.snr) and 0 < r.snr < C.LINE_SIGMA_SNR_REF:
+        s *= C.LINE_SIGMA_SNR_REF / r.snr
+    if not r.L_resolved:
+        s = max(s, r.beta_s if np.isfinite(r.beta_s) else 0.0)
+    return float(s)
 
 
 def _robust_sd(x) -> float:
@@ -357,14 +391,25 @@ def analyse(res) -> Optional[StackingResult]:
         r = LineRecord(two_theta=p.two_theta, hkl=hkl, label=p.hkl, family=classify(hkl, kind), F=F, phi_deg=phi,
                        dstar=ds, used=bool(p.use), beta_L=p.beta_Ls * conv, beta_L_err=p.beta_Ls_err * conv,
                        beta_G=p.beta_Gs * conv, beta_G_err=p.beta_Gs_err * conv,
-                       guided="guided" in p.fit.flags)
+                       guided="guided" in p.fit.flags, L_resolved=p.component_mode != "Gaussian only",
+                       beta_s=p.beta_s * conv, snr=float(p.fit.snr_fit))
         r.lclass = (hkl[2] % 3) if kind == ABC else (hkl[2] % 2)
         r.strain = r.beta_G / (2 * ds)
         r.strain_err = r.beta_G_err / (2 * ds)
         st.lines.append(r)
         by_label[p.hkl] = p
     st.lines.sort(key=lambda r: r.two_theta)
+    disp = ix.displacement if np.isfinite(ix.displacement) else 0.0
+    for L in ix.lines:
+        if L.phase != phase.name:
+            continue
+        hkl = _positive_l(hexagonal_hkl(L.hkls[0], phase.cell))
+        ds, F, phi = geometry(hkl, a_nm, c_nm)
+        st.all_lines.append((hkl, L.two_theta + disp * np.cos(np.radians(L.two_theta / 2)), classify(hkl, kind),
+                             F, phi, ds))
     n_draws = min(C.FAMILY_MC_DRAWS, int(res.settings.mc_samples))
     family_fit(st, by_label, n_draws, seed=res.settings.seed)
     _family_summaries(st, by_label, lam, K)
+    from .faults import analyse as analyse_faults
+    st.faults = analyse_faults(st, by_label, lam)
     return st

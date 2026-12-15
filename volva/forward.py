@@ -42,18 +42,20 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import constants as C
+
 ABC, TWO_LAYER = "ABC", "two-layer"
 FAULTS = {ABC: ("twin", "inversion"), TWO_LAYER: ("persistent", "isolated")}
 LAYERS = {ABC: 3, TWO_LAYER: 2}
 
 
 def first_order_coeff(kind: str, fault: str, l: int = 0) -> float:
-    """Warren's coefficient: the rod's integral breadth in L is coeff * p / 2."""
+    """Warren's coefficient (constants.FAULT_COEFF_*): the rod's integral breadth in L is coeff * p / 2."""
     if kind == ABC:
-        return 1.0 if fault == "twin" else 1.5
+        return C.FAULT_COEFF_TWIN if fault == "twin" else C.FAULT_COEFF_INVERSION
     if fault == "persistent":
-        return 1.5 if l % 2 == 0 else 0.5
-    return 1.5
+        return C.FAULT_COEFF_PERSISTENT_EVEN if l % 2 == 0 else C.FAULT_COEFF_PERSISTENT_ODD
+    return C.FAULT_COEFF_ISOLATED
 
 
 # ------------------------------------------------------------------ the built-in recursion
