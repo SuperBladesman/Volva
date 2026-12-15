@@ -31,7 +31,8 @@ def test_classification_abc():
 def test_classification_two_layer():
     assert S.classify((1, 0, 2), S.TWO_LAYER) == S.FEVEN
     assert S.classify((1, 0, 1), S.TWO_LAYER) == S.FODD
-    assert S.classify((1, 0, 0), S.TWO_LAYER) == S.FHK0
+    assert S.classify((1, 0, 0), S.TWO_LAYER) == S.FHK0T      # second-order fault tail (#62)
+    assert S.classify((1, 1, 0), S.TWO_LAYER) == S.FHK0
     assert S.classify((1, 1, 2), S.TWO_LAYER) == S.FCONTROL
 
 

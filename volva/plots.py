@@ -440,7 +440,7 @@ def plot_comparison(fig, res):
     return fig
 
 
-_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (GREEN, "s"), "control": (PINK, "D"), "affected": (VERM, "^"),
+_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (GREEN, "s"), "hk0, h − k ≠ 3n": (GREEN, "v"), "control": (PINK, "D"), "affected": (VERM, "^"),
                  "affected, l even": (VERM, "^"), "affected, l odd": (ORANGE, "v"), "l = 1": (GREY, "x")}
 
 

@@ -96,14 +96,31 @@ def test_verdicts_follow_the_design_table(profile):
 
 
 def test_no_control_line_gives_not_separated(profile):
-    # weaken the control lines 113, 116 and 119 to nothing: faulting cannot be separated from strain
+    # weaken the control lines 113, 116 and 119 and every |hk| = 2 line to nothing: with one |hk| left,
+    # faults and an a-c cross strain broaden the lines in the same proportion and cannot be separated
+    w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
+    for l in range(-12, 13):
+        for hk in ((2, 0), (0, 2), (-2, 0), (0, -2), (2, -2), (-2, 2)):
+            w[(hk[0], hk[1], l)] = 1e-6
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    fr = res.stacking.faults
+    assert fr.control["status"] == "none"
+    assert not fr.joint.get("separates")
+    assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
+    assert "≤" in res.interpretation.headline
+
+
+def test_joint_fit_separates_faults_without_a_control_line(profile):
+    """#59: with no control line, the |hk| = 2 lines still separate faults from an a-c cross strain."""
     w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
     res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     fr = res.stacking.faults
     assert fr.control["status"] == "none"
-    assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
-    assert "≤" in res.interpretation.headline
+    assert fr.joint.get("separates") and fr.joint.get("used")
+    assert fr.verdict_key == "faulted"
+    assert abs(fr.B_rod - 0.02) < 3 * fr.B_rod_err + 0.004
 
 
 def test_spacing_disorder_is_not_explained(profile):

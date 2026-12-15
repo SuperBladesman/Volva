@@ -19,6 +19,12 @@ For 4.2.0, which also carries the changes prepared for 4.1.4 (listed at the end 
 - **Powder CIF (pdCIF) patterns** are read, as NIST, APS 11-BM and the ICDD distribute them: measured data on a corrected angle scale are preferred, calculated patterns are never used, weights become standard deviations, and the wavelength is taken from the file. The log names the block used.
 - **Certified-standard validation** (#64): `validation/srm1979.py` runs Völva on NIST's SRM 1979 certification data (data release mds2-2269) and compares each reflection's ⟨L⟩vol and ⟨L⟩area with the certificate (`validation/srm1979_certified.json`, Tables 3–5 of Cline *et al.*, 2020). Results are in VALIDATION.md.
 - **Family fit: crystallite shape** (#60). A cylinder (platelet or rod; height L_c, diameter 3π L_ab / 8) is fitted beside the ellipsoid, and the shape with the lower Akaike criterion is kept and reported. On unfaulted synthetic disc-shaped crystallites the false fault signal fell from p ≈ 0.013 to 0.006, and the verdict became *no faulting*.
+- **Faults separated from cross strain without a control line** (#59). The excess breadths of the affected and control lines are fitted together as F B_rod + X s (s ≥ 0, X = d*(xy) d*(z)/d*). When the lines span more than one |hk| (`JOINT_DXY_SPREAD`), cross strain alone is rejected at 2σ and the fault term is still resolved with s free, the verdict is *Faulted*, with the fault terms from this fit. Before, a pattern whose 116 was weak or on a tail stopped at *not separated*.
+- **Fault analysis: the remaining review items** (#62).
+  - The calibration curve is inverted only where it rises with p.
+  - The design note's *affected lines merge* hand-over is in (`MERGE_FRACTION`).
+  - In two-layer stacking, hk0 lines with h − k ≠ 3n form their own family, used for the in-plane size only when no hk0 line with h − k = 3n is available. Their rod passes through l = 0, and on the built-in recursion the breadth of 100 grew by about 8 % at B_rod = 0.15 nm⁻¹.
+  - Infinite Monte Carlo draws, from an unbounded size, now widen the size uncertainty instead of being dropped.
 - **Family fit: strain.** An isotropic strain term S d* is added when an F-test keeps it (`FAMILY_STRAIN_P`, `FAMILY_STRAIN_DSTAR_SPAN`). Without it the SRM 1979 15 nm data failed the unaffected test.
 
 ### Changed

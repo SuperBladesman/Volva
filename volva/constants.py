@@ -293,6 +293,16 @@ PARITY_TEST_SIGMA = 2.0
 # (UNSOURCED: a conventional 1 % level) and the lines span at least this factor in d*
 # (UNSOURCED: below it, S d* and the size term are nearly collinear).
 FAMILY_STRAIN_P = 0.01
+
+# UNSOURCED (judgement). The joint fault and cross-strain fit (#59) is tried only when
+# the lines' in-plane d* (|hk|) spread by at least 30 % of its mean; with one |hk| the
+# fault and cross-strain terms are exactly proportional.
+JOINT_DXY_SPREAD = 0.3
+
+# UNSOURCED (judgement; the design note's "affected lines merge" hand-over). When at
+# least half the affected lines would be wider than the gap to their nearest line at
+# the fitted fault broadening, line-by-line breadths no longer measure the faults.
+MERGE_FRACTION = 0.5
 FAMILY_STRAIN_DSTAR_SPAN = 1.5
 
 # UNSOURCED (set on synthetic P3 patterns built on the family model, 16 noise

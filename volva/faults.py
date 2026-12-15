@@ -29,7 +29,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from . import constants as C
-from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FODD, TWO_LAYER, StackingResult
+from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FHK0T, FODD, TWO_LAYER, StackingResult
 
 
 @dataclass
@@ -60,6 +60,7 @@ class FaultResult:
     control: dict = field(default_factory=dict)
     shift: dict = field(default_factory=dict)
     parity: dict = field(default_factory=dict)
+    joint: dict = field(default_factory=dict)       # faults and a-c cross strain fitted together (#59)
     handover: List[str] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
     verdict: str = ""
@@ -280,6 +281,69 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
         fr.control["note"] = "; ".join(notes)
 
 
+def _joint_fit(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
+    """Fit the excess Lorentzian breadths of the affected and control lines together as F B_fam + X s (#59).
+
+    X = d*(xy) d*(z) / d* (Stephens's S202 form). The ratio X / F = d*(xy) is the same for every line with
+    the same |hk|, so faults and an a-c cross strain separate only when the lines span more than one |hk|
+    (the |hk| = 2 lines, or control lines with F = 0). B is separated from s when the fit, with s free,
+    still resolves the primary fault term at FAULT_SIGNIFICANCE sigma."""
+    fams = list(st.B_rod)
+    tail_free = {lab for lab, _ in fr.control.get("lines", [])}
+    rows = [r for r in st.lines if r.in_fit and r.family in fams and np.isfinite(r.excess)
+            and np.isfinite(r.excess_sigma) and r.excess_sigma > 0]
+    ctrl = [r for r in st.lines if r.family == FCONTROL and r.label in tail_free and np.isfinite(r.excess)
+            and np.isfinite(r.excess_sigma) and r.excess_sigma > 0]
+    allr = rows + ctrl
+    X = np.array([np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar for r in allr])
+    dxy = np.array([np.sin(np.radians(r.phi_deg)) * r.dstar for r in allr])
+    k = len(fams) + 1
+    if len(allr) < k + 1:
+        fr.joint = dict(tested=False, note=f"{len(allr)} lines for {k} parameters")
+        return
+    spread = np.ptp(dxy) / max(np.mean(dxy), 1e-9) if len(allr) else 0.0
+    if spread < C.JOINT_DXY_SPREAD:
+        fr.joint = dict(tested=False, note="every line has the same in-plane d* (|hk|), so faults and cross strain "
+                                           "broaden them in the same proportion and cannot be told apart")
+        return
+    A = np.zeros((len(allr), k))
+    for i, r in enumerate(allr):
+        if r.family in fams:
+            A[i, fams.index(r.family)] = r.F
+        A[i, -1] = X[i]
+    y = np.array([r.excess for r in allr])
+    w = 1.0 / np.array([r.excess_sigma for r in allr])
+    Aw, yw = A * w[:, None], y * w
+    try:
+        cov = np.linalg.inv(Aw.T @ Aw)
+    except np.linalg.LinAlgError:
+        fr.joint = dict(tested=False, note="the joint fit is singular")
+        return
+    from scipy.optimize import lsq_linear
+    # every term is a broadening, so each is held at or above zero
+    p = lsq_linear(Aw, yw, bounds=(0.0, np.inf)).x
+    chi2 = float(np.sum((Aw @ p - yw) ** 2))
+    dof = len(allr) - k
+    # the alternative: cross strain alone, no faults
+    s_only = lsq_linear(Aw[:, -1:], yw, bounds=(0.0, np.inf)).x
+    chi2_strain_only = float(np.sum((Aw[:, -1:] @ s_only - yw) ** 2))
+    cov = cov * max(1.0, chi2 / max(dof, 1))      # errors from the unconstrained covariance (conservative)
+    err = np.sqrt(np.clip(np.diag(cov), 0, None))
+    primary = FEVEN if FEVEN in fams else fams[0]
+    j = fams.index(primary)
+    # separated when cross strain alone is rejected (by the Birge-scaled chi2 difference) and the fault
+    # term is resolved with the cross strain free
+    scale = max(1.0, chi2 / max(dof, 1))
+    dchi2 = (chi2_strain_only - chi2) / scale
+    sep = bool(dchi2 > C.FAULT_SIGNIFICANCE ** 2 and p[j] > C.FAULT_SIGNIFICANCE * err[j])
+    corr = float(cov[j, -1] / (err[j] * err[-1])) if err[j] > 0 and err[-1] > 0 else np.nan
+    fr.joint = dict(tested=True, B={f: float(p[i]) for i, f in enumerate(fams)},
+                    B_err={f: float(err[i]) for i, f in enumerate(fams)}, cross_strain_per_nm=float(p[-1]),
+                    cross_strain_err=float(err[-1]), correlation=corr, chi2=chi2, dof=int(dof),
+                    chi2_cross_strain_only=chi2_strain_only, delta_chi2=float(dchi2),
+                    lines=[r.label for r in allr], separates=sep, cov=cov.tolist(), families=fams)
+
+
 def _two_layer(st: StackingResult, fr: FaultResult) -> None:
     d = st.layer_nm
     if FEVEN not in st.B_rod or FODD not in st.B_rod:
@@ -329,10 +393,29 @@ def _two_layer(st: StackingResult, fr: FaultResult) -> None:
         fr.probabilities.append(pr)
 
 
+def _merge_check(st: StackingResult, lam_nm: float) -> str:
+    """The design note's 'affected lines merge' hand-over (#62): at the fitted fault broadening, do most
+    affected lines overlap a neighbouring line (predicted integral breadth wider than the gap)?"""
+    aff = [t for t in st.all_lines if t[2] in st.B_rod]
+    if len(aff) < 2:
+        return ""
+    pos = np.array(sorted(t[1] for t in st.all_lines))
+    n = 0
+    for hkl, tt, fam, F, phi, ds in aff:
+        gaps = np.abs(pos - tt)
+        gaps = gaps[gaps > 1e-6]
+        if len(gaps) and _predicted_breadth_deg(st, F, phi, ds, fam, lam_nm) > gaps.min():
+            n += 1
+    if n >= C.MERGE_FRACTION * len(aff):
+        return (f"the affected lines merge: {n} of {len(aff)} would be wider than the gap to their nearest line at "
+                "the fitted fault broadening, so their breadths cannot be measured line by line")
+    return ""
+
+
 def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr = FaultResult(model=st.model)
     fams = (FAFFECTED,) if st.model == ABC else (FEVEN, FODD)
-    unaff = [r for r in st.lines if r.used and r.in_fit and r.family in (F00L, FHK0, FCONTROL)]
+    unaff = [r for r in st.lines if r.used and r.in_fit and r.family in (F00L, FHK0, FHK0T, FCONTROL)]
     aff = [r for r in st.lines if r.used and r.in_fit and r.family in fams]
     fr.n_unaffected, fr.n_affected = len(unaff), len(aff)
     if not st.fit_ok:
@@ -347,6 +430,26 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.projection = _residual_test(st, aff, len(st.B_rod))
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
+    _joint_fit(st, fr, lam_nm)
+    if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened"):
+        # the control test could not separate faults from cross strain, but the joint fit can: the fault
+        # terms (and their draws) are taken from it, with the cross strain free
+        rng = np.random.default_rng(0)
+        fams = fr.joint["families"]
+        cov = np.array(fr.joint["cov"])
+        mean = np.array([fr.joint["B"][f] for f in fams] + [fr.joint["cross_strain_per_nm"]])
+        draws = rng.multivariate_normal(mean, cov, size=C.FAMILY_MC_DRAWS)
+        fr.joint["family_fit_B"] = {f: float(st.B_rod[f]) for f in fams}
+        for i, f in enumerate(fams):
+            st.B_rod[f] = float(mean[i])
+            st.B_rod_err[f] = float(np.sqrt(cov[i, i]))
+            st.B_rod_draws[f] = draws[:, i]
+        fr.joint["used"] = True
+        fr.notes.append(f"Faults separated from an a–c cross strain by fitting both to the excess breadths "
+                        f"({len(fr.joint['lines'])} lines of more than one |hk|): cross strain alone is rejected "
+                        f"(Δχ² = {fr.joint['delta_chi2']:.1f}); s = {1000 * fr.joint['cross_strain_per_nm']:.1f} ± "
+                        f"{1000 * fr.joint['cross_strain_err']:.1f} × 10⁻³ (held at or above zero); the fault terms "
+                        "below are from this fit.")
     if st.model == ABC:
         b, e = st.B_rod[FAFFECTED], st.B_rod_err[FAFFECTED]
         fr.B_rod, fr.B_rod_err = b, e
@@ -384,6 +487,9 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
             p.note = (p.note + "; " if p.note else "") + f"its upper bound exceeds {C.FAULT_MAX:g}"
     if fr.resolved and any(not p.in_range for p in fr.probabilities):
         fr.handover.append("the fault probability is beyond the range in which breadths give it")
+    merged = _merge_check(st, lam_nm)
+    if fr.resolved and merged:
+        fr.handover.append(merged)
     if fr.parity.get("status") == "reversed":
         fr.handover.append(fr.parity["note"])
     return fr
@@ -405,8 +511,8 @@ def _bound(v):
 
 def _sizes_text(st: StackingResult) -> str:
     n00 = len([r for r in st.lines if r.in_fit and r.family == F00L])
-    nhk = len([r for r in st.lines if r.in_fit and r.family == FHK0])
-    naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FCONTROL)])
+    nhk = len([r for r in st.lines if r.in_fit and r.family in (FHK0, FHK0T)])
+    naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FHK0T, FCONTROL)])
     lab = st.size_label
     if st.isotropic:
         return (f"{lab} {st.L_c:.1f} ± {st.L_c_err:.1f} nm, isotropic (no in-plane unaffected line), "
@@ -488,7 +594,7 @@ def apply_verdict(res) -> None:
         head = (f"Faulted beyond what breadths can quantify: stacking coherence length Λ_c = "
                 f"{fr.Lambda_c:.1f} nm; the fault probability exceeds {C.FAULT_MAX:g} under at least one model. "
                 "Refine the stacking with a full fault model (FAULTS or TOPAS).")
-    elif fr.control.get("status") == "agree":
+    elif fr.control.get("status") == "agree" or fr.joint.get("used"):
         key, level = "faulted", "info"
         text = f"Faulted: sizes from unaffected lines; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
         favour = ""

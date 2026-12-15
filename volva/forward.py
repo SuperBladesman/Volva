@@ -164,7 +164,12 @@ class Calibration:
             return 0.0 if b_L == 0 else np.nan
         ok = np.isfinite(self.b_L)
         x, y = self.b_L[ok], self.p[ok]
-        if b_L > x.max():
+        # invert only where the curve rises with p (#62): beyond the first point where it does not,
+        # a breadth could belong to more than one probability
+        bad = np.flatnonzero(np.diff(x) <= 0)
+        if len(bad):
+            x, y = x[:bad[0] + 1], y[:bad[0] + 1]
+        if len(x) == 0 or b_L > x.max():
             return np.nan
         if b_L < x.min():
             return float(b_L / x.min() * y[0])

@@ -40,6 +40,7 @@ STACKING_BY_SG = {166: ABC, 160: ABC, 194: TWO_LAYER, 186: TWO_LAYER}
 LAYERS_PER_CELL = {ABC: 3, TWO_LAYER: 2}
 
 F00L, FHK0, FCONTROL, FAFFECTED, FL1 = "00l", "hk0", "control", "affected", "l = 1"
+FHK0T = "hk0, h − k ≠ 3n"     # two-layer stacking only: a second-order fault tail (#62)
 FEVEN, FODD = "affected, l even", "affected, l odd"
 UNAFFECTED = (F00L, FHK0, FCONTROL)
 
@@ -212,6 +213,12 @@ def classify(hkl, kind: str) -> str:
     if h == 0 and k == 0:
         return F00L
     if l == 0:
+        # In two-layer stacking the (hk) rods with h - k != 3n pass through l = 0, so these lines are
+        # broadened along c* like the affected ones; F = 0 removes this to first order only. The powder
+        # average of the rod puts a tail on the high-angle side: on the built-in recursion the integral
+        # breadth of 100 grows by about 8 % at B_rod = 0.15 nm^-1 (p = 0.05) over a 0.04 nm^-1 size breadth.
+        if kind == TWO_LAYER and (h - k) % 3 != 0:
+            return FHK0T
         return FHK0
     if (h - k) % 3 == 0:
         return FCONTROL
@@ -400,6 +407,12 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     fams_all = affected_families(kind)
     used = [r for r in st.lines if r.used and r.family != FL1 and np.isfinite(r.beta_L)]
     unaff = [r for r in used if r.family in (F00L, FHK0)]
+    tail = [r for r in used if r.family == FHK0T]
+    if tail and not any(r.family == FHK0 for r in unaff):
+        unaff = unaff + tail
+        st.notes.append("No hk0 line with h − k = 3n is available, so hk0 lines with h − k ≠ 3n are used for the "
+                        "in-plane size; they carry a second-order fault tail, so L_ab may be understated when the "
+                        "fault probability is large.")
     ctrl = [r for r in used if r.family == FCONTROL]
     aff = [r for r in used if r.family in fams_all]
     if not any(r.family == FHK0 for r in unaff) and ctrl:
@@ -538,12 +551,15 @@ def _base_rho(rows) -> float:
 
 
 def _robust_sd(x) -> float:
+    """Half the 16–84 % range of the draws. Infinite draws (a size the draw left unbounded) are kept,
+    so that an unbounded size gives an infinite spread instead of an understated one (#62)."""
     x = np.asarray(x, float)
-    x = x[np.isfinite(x)]
+    x = x[~np.isnan(x)]
     if len(x) < 3:
         return np.nan
-    q16, q84 = np.percentile(x, [16, 84])
-    return float((q84 - q16) / 2)
+    x = np.sort(x)
+    q16, q84 = x[int(np.floor(0.16 * (len(x) - 1)))], x[int(np.ceil(0.84 * (len(x) - 1)))]
+    return float((q84 - q16) / 2) if np.isfinite(q84) and np.isfinite(q16) else np.inf
 
 
 def pk_lambda(pk) -> float:
@@ -553,7 +569,7 @@ def pk_lambda(pk) -> float:
 
 def _family_summaries(st: StackingResult, peaks_by_label, lam, K) -> None:
     from .methods import williamson_hall
-    fams = [F00L, FHK0, FCONTROL] + list(affected_families(st.model)) + ([FL1] if st.model == ABC else [])
+    fams = [F00L, FHK0, FHK0T, FCONTROL] + list(affected_families(st.model)) + ([FL1] if st.model == ABC else [])
     for f in fams:
         rows = [r for r in st.lines_in(f) if r.used]
         if not rows:
