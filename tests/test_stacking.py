@@ -1,4 +1,6 @@
 """Families and the family fit for layered structures (4.2, #43)."""
+import os
+
 import numpy as np
 import pytest
 
@@ -89,7 +91,7 @@ def test_outputs(profile, tmp_path):
     d = session_dict(res)
     assert d["stacking"]["model"] == "ABC" and d["stacking"]["lines"]
     paths = write_bundle(res, str(tmp_path), base="p3", figures=True, dpi=40)
-    names = {p.split("/")[-1] for p in paths}
+    names = {os.path.basename(p) for p in paths}
     assert "p3_families.csv" in names and "p3_faults.png" in names
     txt = open(tmp_path / "p3_peaks.csv", encoding="utf-8").read()
     assert "fault_factor_F" in txt
