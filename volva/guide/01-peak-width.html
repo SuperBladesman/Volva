@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Why diffraction peaks have width</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='00-index.html'>← A guide to Völva</a> · <a href='00-index.html'>Contents</a> · <a href='02-peak-shapes.html'>Peak shapes and breadths →</a></p>
+<h1>Why diffraction peaks have width</h1>
+<p><a id='width' name='width'></a></p>
+<p>Bragg's law tells you where a reflection appears:</p>
+<p align='center'><img src='eq/d4bb04ef8d3aa.png' width='126' height='43'></p>
+<p>For a perfect crystal that went on for ever, illuminated by perfectly parallel, perfectly monochromatic X-rays, each reflection would be infinitely sharp: a spike at exactly 2<em>θ</em>. Real peaks have width, and that width carries information. There are three sources of it, and the whole of line-profile analysis is about telling them apart.</p>
+<h2>Size: small crystals give broad peaks</h2>
+<p>At the exact Bragg angle, waves scattered by successive planes arrive in phase. Move a little away from it and each plane's wave is slightly out of step with the one before. In a crystal with many planes there is always another plane, deep in the stack, whose wave cancels the first one, so the intensity falls to zero very close to the Bragg angle. In a crystal only a few tens of planes thick there are not enough planes to cancel every wave, so intensity survives further from the Bragg angle and the peak is broader. The broadening depends on how far the crystal extends perpendicular to the reflecting planes, <em>L</em>, and not on the number of planes as such:</p>
+<p align='center'><img src='eq/d3e2d9d15bca6.png' width='147' height='64'></p>
+<p>where <em>β</em> is the breadth in radians of 2<em>θ</em> and <em>K</em> is a constant close to 1. This is the Scherrer equation (Scherrer, 1918), and <a href="05-size.html">chapter 5</a> says what <em>L</em> and <em>K</em> mean exactly.</p>
+<p>A word on names. What X-rays measure is the size of the regions that diffract coherently: the crystallites, or <em>coherent domains</em>. A particle seen in the electron microscope may hold many crystallites, so X-ray sizes are usually smaller than microscope sizes, and they measure a different thing. Neither is wrong.</p>
+<h2>Strain: varying spacings smear a peak out</h2>
+<p>If the spacing <em>d</em> varies from place to place, because of dislocations, point defects, composition gradients or stresses between grains, each region diffracts at a slightly different angle and the peak is the sum of them all. Differentiating Bragg's law shows how much a change in spacing moves a peak:</p>
+<p align='center'><img src='eq/dc4951167d5cb.png' width='410' height='64'></p>
+<p>So a spread of relative spacings, a <em>microstrain</em>, broadens a line in proportion to tan <em>θ</em>. <a href="06-strain.html">Chapter 6</a> defines the strain that Völva reports.</p>
+<h2>The instrument</h2>
+<p>Even a sample of large, perfect crystals gives peaks of finite width, because the instrument is imperfect too. The X-ray source has a natural line width and, for a laboratory tube, two lines, Kα<sub>1</sub> and Kα<sub>2</sub>; the beam diverges through the slits; the sample has a finite thickness and surface; the detector has a finite resolution. Their combined effect is the <em>instrument profile</em>. It is measured once with a standard of large, strain-free crystals and removed from every sample peak. <a href="04-instrument.html">Chapter 4</a> explains how.</p>
+<p><a id='reciprocal-units' name='reciprocal-units'></a></p>
+<h2>Why reciprocal units help</h2>
+<p>Size and strain both make peaks broader at high angle, so in degrees of 2<em>θ</em> they look alike (left-hand panel below). They separate cleanly in reciprocal units. The reciprocal spacing of a reflection is</p>
+<p align='center'><img src='eq/d91ee13c3ee9c.png' width='170' height='64'></p>
+<p>and a breadth <em>β</em> in 2<em>θ</em> becomes a breadth in <em>d</em>*:</p>
+<p align='center'><img src='eq/dcd33800596fd.png' width='136' height='64'></p>
+<p>In these units the size broadening is the same for every reflection, <em>β</em>* = <em>K</em>/<em>L</em>, while the strain broadening grows in proportion to <em>d</em>* (right-hand panel). That difference is the basis of every method that separates the two, from Williamson and Hall's plot onwards.</p>
+<p align='center'><img src="fig/size_strain_angle.png" width="532" height="303"></p>
+<p><em>Breadths for 30 nm crystallites with no strain, and for strain of 0.2 % in very large crystallites, for Cu Kα<sub>1</sub>. In 2θ (left) both grow with angle; in reciprocal units (right) size gives a constant breadth and strain one that rises in proportion to</em> d*.</p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>Derivation.</strong> Differentiating <i>d</i><sup>*</sup> = 2 sin θ/λ gives d<i>d</i><sup>*</sup> = (2 cos θ/λ) dθ = (cos θ/λ) d(2θ), so a breadth <em>β</em> in 2<em>θ</em> is β cos θ/λ in <em>d</em>*. Putting the Scherrer breadth into this gives β<sup>*</sup> = <i>K</i>/<i>L</i>, the same at every angle. Putting in the strain breadth of <a href="06-strain.html">chapter 6</a>, β = 4<i>e</i> tan θ, gives β<sup>*</sup> = 4<i>e</i> sin θ/λ = 2<i>e</i> <i>d</i><sup>*</sup>.</p>
+</td></tr></table>
+<h2>What follows from this</h2>
+<p>Three practical points come straight out of the physics.</p>
+<ul>
+<li><strong>You need several reflections, spread over a wide range of angle.</strong> One peak cannot separate size from strain, because one point cannot show how breadth varies with <em>d</em>*. The wider the range of <em>d</em>*, the better the separation.</li>
+<li><strong>High-angle peaks matter most for strain,</strong> and they are the weakest and the most overlapped. A slow scan to high angle is worth the time.</li>
+<li><strong>Size and strain need not be the same in every direction.</strong> Plate-like crystallites are thinner along one axis; strain may be larger along soft directions; faults broaden some reflections and not others. Breadths that scatter widely between reflections at similar <em>d</em>* are telling you this, and <a href="10-stacking-faults.html">chapter 10</a> shows how Völva treats one important case.</li>
+</ul>
+<h2>In Völva</h2>
+<p>Every method in Völva works with the breadth of the sample's own profile, after the instrument's has been removed, in radians of 2<em>θ</em> or in reciprocal units, at the Kα<sub>1</sub> wavelength. The next three chapters describe how that breadth is measured.</p>
+<p class='nav'><a href='00-index.html'>← A guide to Völva</a> · <a href='00-index.html'>Contents</a> · <a href='02-peak-shapes.html'>Peak shapes and breadths →</a></p>
+</body></html>

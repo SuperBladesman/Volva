@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Peak shapes and breadths</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='01-peak-width.html'>← Why diffraction peaks have width</a> · <a href='00-index.html'>Contents</a> · <a href='03-counts-to-peaks.html'>From counts to fitted peaks →</a></p>
+<h1>Peak shapes and breadths</h1>
+<p><a id='shapes' name='shapes'></a></p>
+<p>Before you can measure a breadth you need a shape to fit. Two functions do most of the work in diffraction, and a third is their combination.</p>
+<h2>Gaussian and Lorentzian</h2>
+<p>A <strong>Gaussian</strong> peak of full width at half maximum <em>H</em>, centred at zero and with unit area, is</p>
+<p align='center'><img src='eq/dd4ffc48829f0.png' width='321' height='74'></p>
+<p>and a <strong>Lorentzian</strong> of the same FWHM and area is</p>
+<p align='center'><img src='eq/dee67d9bfdd3f.png' width='218' height='68'></p>
+<p>They look alike near the top, but the Lorentzian has much longer tails (figure below). Tails matter: a fit that puts a Gaussian through a Lorentzian peak leaves the tails in the background and underestimates the breadth.</p>
+<h2>The Voigt function</h2>
+<p>When two broadening effects act together, the observed profile is their <em>convolution</em>: every point of one profile is spread out by the shape of the other. The convolution of a Gaussian with a Lorentzian is a <strong>Voigt</strong> function, and it has two widths, a Gaussian FWHM <em>G</em> and a Lorentzian FWHM <em>L</em>. Convolution has a useful property, which <a href="04-instrument.html">chapter 4</a> relies on:</p>
+<ul>
+<li>Gaussian widths add in quadrature: <i>G</i><sup>2</sup> = <i>G</i><sub>1</sub><sup>2</sup> + <i>G</i><sub>2</sub><sup>2</sup>.</li>
+<li>Lorentzian widths add linearly: <i>L</i> = <i>L</i><sub>1</sub> + <i>L</i><sub>2</sub>.</li>
+</ul>
+<p>A long tradition of line-profile analysis takes the Lorentzian part of a sample's profile as size broadening and the Gaussian part as strain broadening (de Keijser <em>et al.</em>, 1982; Langford, 1992). It is an assumption, not a law. A distribution of crystallite sizes can give a profile anywhere between Gaussian and Lorentzian with no strain at all, and a single size gives a profile that is neither. Two of Völva's six methods make this assumption and say so; the rest use the total breadth.</p>
+<p><a id='pseudo-voigt' name='pseudo-voigt'></a></p>
+<h2>The pseudo-Voigt</h2>
+<p>The Voigt function has no closed form, so fitting programs use an approximation, the <strong>pseudo-Voigt</strong>: a weighted sum of a Gaussian and a Lorentzian with the same FWHM,</p>
+<p align='center'><img src='eq/d7341a78f8016.png' width='282' height='43'></p>
+<p>where <em>η</em>, between 0 and 1, is the Lorentzian fraction. Völva fits every peak with a pseudo-Voigt, then converts its FWHM <em>H</em> and <em>η</em> into the <em>G</em> and <em>L</em> of the equivalent Voigt with the relations of Thompson, Cox and Hastings (1987), usually called TCH:</p>
+<p align='center'><img src='eq/d5231ff175272.png' width='737' height='43'></p>
+<p align='center'><img src='eq/d174bec85c1cb.png' width='528' height='43'></p>
+<p>Völva inverts these numerically: given <em>H</em> and <em>η</em> it finds the <em>G</em> and <em>L</em> that reproduce them.</p>
+<p align='center'><img src="fig/profiles.png" width="491" height="341"></p>
+<p><em>Three peaks with the same FWHM and height. The dash-dotted rectangle has the Lorentzian's area and height; its width is the Lorentzian's integral breadth, 1.57 × its FWHM.</em></p>
+<p><a id='integral-breadth' name='integral-breadth'></a></p>
+<h2>FWHM and integral breadth</h2>
+<p>There are two common ways to put a number on a peak's width.</p>
+<ul>
+<li>The <strong>full width at half maximum</strong>, FWHM, is easy to see and to measure by eye.</li>
+<li>The <strong>integral breadth</strong>, <em>β</em>, is the width of a rectangle with the same area and height as the peak: area divided by height.</li>
+</ul>
+<p>Völva uses the integral breadth throughout, because it is the one with a clean physical meaning. With the integral breadth, the Scherrer equation gives the volume-weighted mean column length of the crystallites, whatever their shape (<a href="05-size.html">chapter 5</a>). The FWHM has no such interpretation.</p>
+<p>For the two basic shapes the integral breadth is a fixed multiple of the FWHM:</p>
+<p align='center'><img src='eq/d1dcd965462c9.png' width='489' height='67'></p>
+<p>For a Voigt it depends on the mix (Langford, 1978):</p>
+<p align='center'><img src='eq/d27b1df22dc76.png' width='315' height='73'></p>
+<p>which tends to <em>β</em><sub>G</sub> for a pure Gaussian (<em>k</em> → 0) and to <em>β</em><sub>L</sub> for a pure Lorentzian.</p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>Derivation.</strong> A Gaussian with standard deviation <em>s</em> has height <img src='eq/i621c9e65258f.png' width='87' height='41' align='middle'> per unit area, so its integral breadth is <img src='eq/i0fa4a086e514.png' width='63' height='41' align='middle'>. Its FWHM is <img src='eq/i64c770f6bfce.png' width='92' height='41' align='middle'>, and the ratio of the two gives the 1.0645 above. A Lorentzian with half width at half maximum <em>γ</em> has height 1/(πγ) per unit area, so its integral breadth is πγ = (π/2)<i>L</i>.</p>
+</td></tr></table>
+<p><a id='doublet' name='doublet'></a></p>
+<h2>The Kα doublet</h2>
+<p>A copper tube emits two lines close together, Kα<sub>1</sub> at 0.1540562 nm and Kα<sub>2</sub> at 0.1544390 nm, with Kα<sub>2</sub> about half as intense. Each reflection is therefore a pair of peaks, overlapping at low angle and separating at high angle. Völva fits both: the Kα<sub>2</sub> peak has the same shape and width as the Kα<sub>1</sub> peak, 0.5 times its area, and sits exactly where Bragg's law puts it,</p>
+<p align='center'><img src='eq/d17eb3835d2dc.png' width='261' height='67'></p>
+<p>so the doublet adds no free parameters. All breadths are then those of the Kα<sub>1</sub> line. With a monochromated beam, a synchrotron or a file that records a single wavelength, Völva fits one peak.</p>
+<p><a id='asymmetry' name='asymmetry'></a></p>
+<h2>Asymmetry</h2>
+<p>At low angle, axial divergence of the beam gives peaks a tail on their low-angle side. A symmetric function fitted to an asymmetric peak returns the wrong width. Völva fits a <em>split</em> pseudo-Voigt, whose half widths on the two sides are σ(1 + <i>s</i>) and σ(1 − <i>s</i>) for a skew <em>s</em>. The split leaves the height, the FWHM and the integral breadth unchanged, so asymmetry is absorbed without biasing the breadth.</p>
+<h2>In Völva</h2>
+<p>Each peak is fitted as a split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair on a local straight-line background; overlapping peaks are fitted together. The fit gives <em>H</em>, <em>η</em> and their covariance; TCH turns them into <em>G</em> and <em>L</em>; Langford's formula turns those into an integral breadth. The <em>Peak</em> tab shows each fit with its Kα<sub>1</sub> and Kα<sub>2</sub> components, and the <em>Reflections</em> tab lists every FWHM and <em>η</em>.</p>
+<p class='nav'><a href='01-peak-width.html'>← Why diffraction peaks have width</a> · <a href='00-index.html'>Contents</a> · <a href='03-counts-to-peaks.html'>From counts to fitted peaks →</a></p>
+</body></html>

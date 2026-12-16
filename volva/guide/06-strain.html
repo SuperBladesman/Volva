@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Microstrain</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='05-size.html'>← Crystallite size</a> · <a href='00-index.html'>Contents</a> · <a href='07-methods.html'>The six methods →</a></p>
+<h1>Microstrain</h1>
+<p><a id='strain' name='strain'></a></p>
+<h2>Two kinds of strain</h2>
+<p>A uniform strain, the same in every crystallite, changes every spacing by the same fraction and shifts each peak without broadening it. That is <em>macrostrain</em>, and residual-stress measurements are built on it. <em>Microstrain</em> is different: the spacing varies from place to place, within crystallites and between them, so each reflection is spread over a range of angles. Dislocations, vacancies and interstitials, composition gradients in a solid solution, and the stresses between grains that expand or contract unevenly all cause it. In battery electrodes it can grow with cycling as the lattice swells and shrinks.</p>
+<p>Völva measures microstrain from breadth; it does not measure macrostrain.</p>
+<h2>Apparent strain</h2>
+<p>From <a href="01-peak-width.html">chapter 1</a>, a spread of relative spacings Δ<em>d</em>/<em>d</em> broadens a line by 2(Δ<i>d</i>/<i>d</i>) tan θ in 2<em>θ</em>. Völva defines the <strong>apparent strain</strong> <em>e</em> by the integral breadth that strain gives, in the form most Williamson–Hall analyses use:</p>
+<p align='center'><img src='eq/d4b771ed76af8.png' width='170' height='43'></p>
+<p>or, in reciprocal units,</p>
+<p align='center'><img src='eq/dcbab0fd668de.png' width='150' height='46'></p>
+<p>Every method in Völva uses this one definition, and reports <em>e</em> as a percentage.</p>
+<p><a id='rms-strain' name='rms-strain'></a></p>
+<h2>Apparent strain and root-mean-square strain</h2>
+<p>Papers report strain in several conventions, which differ by constant factors: <em>e</em> as above, a strain defined with 2 tan <em>θ</em> instead of 4 tan <em>θ</em>, or the root-mean-square strain ε<sub>rms</sub> = ⟨(Δ<i>d</i>/<i>d</i>)<sup>2</sup>⟩<sup>1/2</sup>. If the strains are distributed as a Gaussian, the conversion is</p>
+<p align='center'><img src='eq/d68c2ea6a2ec6.png' width='253' height='46'></p>
+<p>Before you compare your strain with a published one, check which convention the paper used. If it doesn't say, you can't compare them.</p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>Derivation.</strong> Suppose each column has a uniform strain <em>ε</em>, and <em>ε</em> varies between columns as a Gaussian with standard deviation ε<sub>rms</sub>. A column with strain <em>ε</em> diffracts at Δ(2θ) = −2ε tan θ, so the line profile is a Gaussian in 2<em>θ</em> with standard deviation 2ε<sub>rms</sub> tan θ. A Gaussian's integral breadth is <img src='eq/ic5d8098f9d07.png' width='52' height='41' align='middle'> times its standard deviation (<a href="02-peak-shapes.html">chapter 2</a>), so <img src='eq/i584f6f909ff3.png' width='161' height='41' align='middle'>. Setting this equal to 4<i>e</i> tan θ gives <img src='eq/i894f3b34b071.png' width='226' height='41' align='middle'>.</p>
+</td></tr></table>
+<h2>What Völva assumes about strain</h2>
+<ul>
+<li><strong>Strain is isotropic:</strong> the same in every direction, so one <em>e</em> describes every reflection. Real strain is often anisotropic, because crystals are stiffer in some directions than others; Stephens (1999) gives a widely used model of it. Breadths that scatter between reflections at similar angle are a sign of it.</li>
+<li><strong>In the Voigt-based methods, strain is Gaussian.</strong> The single-line and Voigt Williamson–Hall methods take the Gaussian part of each sample profile as strain (<a href="02-peak-shapes.html">chapter 2</a> explains why this is an assumption).</li>
+<li><strong>A strain must be both significant and material to be reported.</strong> Significant means larger than 2 standard uncertainties, including the instrument calibration's. Material means it accounts for at least 15 % of the breadth at the highest angle measured, where strain matters most. A strain that fails either test is reported as an upper limit, "&lt; 0.03 %" for example, not as a value.</li>
+</ul>
+<h2>Why the instrument matters even more for strain</h2>
+<p>An error in the instrument's Gaussian width grows with tan <em>θ</em>, exactly as strain broadening does. An instrument profile that is a little too narrow at high angle leaves extra breadth there, and that extra breadth looks just like strain. This is why Völva re-runs every method with the instrument profile tilted, as well as shifted, by its uncertainty (<a href="08-uncertainty.html">chapter 8</a>), and why a strain smaller than that systematic is reported as an upper limit.</p>
+<h2>In Völva</h2>
+<p>The strain is in the headline whenever it is resolved, and every method's strain, or its upper limit, is in the method table on the <em>Results</em> tab. The <em>Size by reflection</em> tab plots the single-line strains of each reflection against 2<em>θ</em>: if strain is isotropic they scatter about one value.</p>
+<p class='nav'><a href='05-size.html'>← Crystallite size</a> · <a href='00-index.html'>Contents</a> · <a href='07-methods.html'>The six methods →</a></p>
+</body></html>

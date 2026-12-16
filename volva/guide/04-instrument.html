@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>The instrument and its correction</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='03-counts-to-peaks.html'>← From counts to fitted peaks</a> · <a href='00-index.html'>Contents</a> · <a href='05-size.html'>Crystallite size →</a></p>
+<h1>The instrument and its correction</h1>
+<p><a id='instrument' name='instrument'></a></p>
+<p>Every peak you measure is the sample's own profile spread out by the instrument's. Before a breadth says anything about the sample, the instrument's share has to come out. This is the step where most published sizes go wrong, so it is worth understanding properly.</p>
+<p><a id='calibration' name='calibration'></a></p>
+<h2>Measuring the instrument: a line-profile standard</h2>
+<p>The instrument profile is measured with a standard whose own broadening is negligible: large, strain-free crystals of a well-characterised material. The usual choice is NIST Standard Reference Material 660c, lanthanum hexaboride (LaB<sub>6</sub>). Its peaks are as narrow as the instrument allows, so their widths <em>are</em> the instrument's widths.</p>
+<p>The standard must be measured exactly as the samples are: the same tube, slits, monochromator or filter, detector settings and sample geometry. Change any of these and the instrument profile changes, so the standard has to be measured again. A scan from low to high angle with plenty of counts on the high-angle peaks is worth the time, because those peaks fix the profile where it changes fastest.</p>
+<h2>Describing the profile: the Caglioti curve</h2>
+<p>Völva fits every peak of the standard, then describes how the instrument's total FWHM, <em>H</em>, varies with angle with the curve of Caglioti, Paoletti and Ricci (1958):</p>
+<p align='center'><img src='eq/d7660840e146a.png' width='273' height='43'></p>
+<p>and the Lorentzian fraction <em>η</em> as a constant, or as a straight line in 2<em>θ</em> when the trend is statistically significant. The instrument's Gaussian and Lorentzian widths at any angle come from the TCH decomposition (<a href="02-peak-shapes.html">chapter 2</a>) of these smooth curves. This is how Rietveld programs describe a pseudo-Voigt instrument, and it is far steadier than fitting <em>G</em> and <em>L</em> to each standard peak separately: the total width of a sharp peak is well determined, but its split into <em>G</em> and <em>L</em> is not, and separate fits turn that scatter into zig-zags.</p>
+<p>For the bundled synthetic profile, 20 LaB<sub>6</sub> peaks between 21–121° 2<em>θ</em> give <em>U</em> = 4.366 × 10<sup>−3</sup>, <em>V</em> = −1.288 × 10<sup>−3</sup> and <em>W</em> = 3.921 × 10<sup>−3</sup>, all in square degrees, and <em>η</em> = 0.49.</p>
+<p><a id='tab-instrument' name='tab-instrument'></a></p>
+<p align='center'><img src="fig/ex_instrument.png" width="540" height="450"></p>
+<p><em>The</em> Instrument <em>tab for the bundled example: the total FWHM of the standard's peaks with the Caglioti curve, the Gaussian and Lorentzian widths derived from it, the Lorentzian fraction η, and, after an analysis, the ratio of each sample peak's breadth to the instrument's.</em></p>
+<p><a id='deconvolution' name='deconvolution'></a></p>
+<h2>Removing the instrument: Voigt deconvolution</h2>
+<p>The observed profile is the convolution of the sample profile with the instrument profile. If both are Voigt functions, the rule from <a href="02-peak-shapes.html">chapter 2</a> applies to each part separately, and the sample's widths follow directly:</p>
+<p align='center'><img src='eq/db71cfabd60d3.png' width='193' height='53'></p>
+<p align='center'><img src='eq/d1c5656a889c6.png' width='158' height='43'></p>
+<p>The sample's integral breadth <em>β</em><sub>s</sub> is then Langford's Voigt breadth of <em>G</em><sub>s</sub> and <em>L</em><sub>s</sub>.</p>
+<p>The shortcuts you will see in papers work on the total breadths instead. Subtracting in quadrature, β<sub><i>s</i></sub><sup>2</sup> = β<sub>obs</sub><sup>2</sup> − β<sub>inst</sub><sup>2</sup>, is exact only if every profile is Gaussian; subtracting linearly, β<sub><i>s</i></sub> = β<sub>obs</sub> − β<sub>inst</sub>, is exact only if every profile is Lorentzian. For real, partly Lorentzian peaks the quadrature rule overstates the sample breadth, so sizes come out too small, and the linear rule understates it.</p>
+<p><a id='worked-311' name='worked-311'></a></p>
+<h3>One reflection, step by step</h3>
+<p>Take the 311 reflection of the bundled strained CeO<sub>2</sub> example at 56.34° 2<em>θ</em>. All widths are in degrees of 2<em>θ</em>.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Gaussian</th>
+<th>Lorentzian</th>
+<th>Integral breadth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fitted peak: FWHM 0.2852°, <em>η</em> = 0.80, split by TCH</td>
+<td><em>G</em><sub>obs</sub> = 0.1390</td>
+<td><em>L</em><sub>obs</sub> = 0.2141</td>
+<td><em>β</em><sub>obs</sub> = 0.4096</td>
+</tr>
+<tr>
+<td>Instrument at this angle, from the Caglioti curve</td>
+<td><em>G</em><sub>inst</sub> = 0.0508</td>
+<td><em>L</em><sub>inst</sub> = 0.0278</td>
+<td><em>β</em><sub>inst</sub> = 0.0846</td>
+</tr>
+<tr>
+<td>Sample: quadrature for <em>G</em>, linear for <em>L</em></td>
+<td><em>G</em><sub>s</sub> = 0.1294</td>
+<td><em>L</em><sub>s</sub> = 0.1863</td>
+<td><em>β</em><sub>s</sub> = 0.3636</td>
+</tr>
+</tbody>
+</table>
+<p>With <em>K</em> = 1 and the Kα<sub>1</sub> wavelength, the Scherrer equation turns <em>β</em><sub>s</sub> into a column length of 27.5 nm. The two shortcuts on the total breadths give <em>β</em><sub>s</sub> = 0.4008° (quadrature, 25.0 nm) and 0.3251° (linear, 30.8 nm). The instrument is a small part of this peak's breadth (<em>β</em><sub>obs</sub>/<em>β</em><sub>inst</sub> = 4.84), and still the shortcuts change the size by −9 % and +12 %; for peaks closer to the instrument's width the difference grows. (This peak is also broadened by strain, so its Scherrer size is not the crystallite size; <a href="07-methods.html">chapter 7</a> deals with that.)</p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>In Völva.</strong> Noise in the fit is anti-correlated between <em>G</em> and <em>L</em>: when one comes out a little too large, the other comes out too small. If the observed <em>G</em> falls below the instrument's while <em>L</em> is above it, taking each difference separately would keep the excess in <em>L</em> and throw away the deficit in <em>G</em>, and the sample breadth would be inflated. So a sample component is assigned only if its excess over the instrument is larger than 2 standard uncertainties of the fit and calibration together; otherwise the whole excess breadth goes to the other component, keeping the observed total breadth. When both components are significant they are scaled together so that the reconstructed profile has the observed breadth.</p>
+</td></tr></table>
+<p><a id='resolution' name='resolution'></a></p>
+<h2>The resolution limit</h2>
+<p>As crystallites grow, the sample's breadth shrinks towards zero and the observed peak approaches the instrument's. The difference between two nearly equal breadths is dominated by noise, so there is a largest size an instrument can measure. Völva handles this in two ways.</p>
+<ul>
+<li>A reflection whose sample breadth is less than 2 standard uncertainties above zero is <strong>resolution-limited</strong>. It gives only a lower bound on the size, from its breadth plus 2 standard uncertainties, and is left out of every mean and fit.</li>
+<li>A reflection whose observed breadth is less than 1.2 times the instrument's (the <em>resolution limit</em> in Settings) is flagged as near the limit, but kept: leaving such peaks out would bias the mean towards small sizes.</li>
+</ul>
+<p>For the bundled instrument at 56.34° 2<em>θ</em>, a breadth ratio of 1.2 corresponds to a size of about 460 nm. A laboratory diffractometer cannot measure sizes much above a few hundred nanometres; a synchrotron with a narrower instrument profile reaches further.</p>
+<h2>How good is the calibration?</h2>
+<p>The Caglioti fit has its own uncertainty, which Völva carries into every sample breadth, with a floor of 3 % of the instrument's <em>G</em> and <em>L</em>. An error in the instrument profile is shared by every reflection, so it cannot average out over many peaks; <a href="08-uncertainty.html">chapter 8</a> explains how Völva turns it into a systematic uncertainty on the final size and strain.</p>
+<p>Völva also refuses to correct a pattern with a profile made for different radiation, or with a different choice about fitting Kα<sub>2</sub>: the widths would not be comparable, and no values are reported.</p>
+<h2>In Völva</h2>
+<p>On the instrument card, <strong>New from standard…</strong> asks for the standard and an optional note on the optics, then for the standard's pattern, and fits it. Check the <em>Instrument</em> tab: the standard's points should lie on the curves, and <em>η</em> should not be pinned at 0 or 1. Save the profile with <em>File ▸ Save instrument profile</em> and reuse it with <strong>Load…</strong> for every sample measured the same way. Völva reloads the last profile when it starts.</p>
+<p class='nav'><a href='03-counts-to-peaks.html'>← From counts to fitted peaks</a> · <a href='00-index.html'>Contents</a> · <a href='05-size.html'>Crystallite size →</a></p>
+</body></html>

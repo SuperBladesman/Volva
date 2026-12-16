@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>From counts to fitted peaks</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='02-peak-shapes.html'>← Peak shapes and breadths</a> · <a href='00-index.html'>Contents</a> · <a href='04-instrument.html'>The instrument and its correction →</a></p>
+<h1>From counts to fitted peaks</h1>
+<p><a id='counts' name='counts'></a></p>
+<p>A diffraction pattern is a list of counts against 2<em>θ</em>. Getting from there to a breadth for each reflection takes four steps: estimate the noise, remove the background, find the peaks and fit them. Each step can bias a breadth, so it pays to know what happens in each.</p>
+<p><a id='noise' name='noise'></a></p>
+<h2>Counting noise</h2>
+<p>X-ray photons arrive at random, so a count <em>N</em> has a Poisson uncertainty:</p>
+<p align='center'><img src='eq/dd5232213dd48.png' width='87' height='46'></p>
+<p>A count of 10 000 is uncertain by 100, or 1 %; a count of 100 by 10, or 10 %. The noise is largest, in absolute terms, at the top of a strong peak, and largest relative to the signal in the weak tails, which is where the breadth is decided.</p>
+<p>Many instruments write counts per second, or scale the data, so the numbers in the file are not raw counts. Völva estimates a gain <em>g</em> from the scatter between neighbouring points, then takes the noise at each point as</p>
+<p align='center'><img src='eq/d0196ce6fe10a.png' width='114' height='46'></p>
+<p>where <em>N</em><sub>i</sub> is a smoothed estimate of the intensity there. For raw counts <em>g</em> is 1. This point-by-point σ is used to judge fits and to decide whether a peak is real.</p>
+<p><a id='background' name='background'></a></p>
+<h2>Background</h2>
+<p>Air scatter, fluorescence, amorphous material and the sample holder all add a slowly varying background. Völva removes it with SNIP, the <em>statistics-sensitive non-linear iterative peak-clipping</em> algorithm (Ryan <em>et al.</em>, 1988). SNIP repeatedly replaces each point by the smaller of itself and the mean of its two neighbours at a distance <em>p</em>, for <em>p</em> = 1, 2, … up to a half-width <em>m</em>:</p>
+<p align='center'><img src='eq/dff17f1dfe5ab.png' width='467' height='65'></p>
+<p>Peaks narrower than the window are clipped away and the slowly varying background is left. The clipping is done on transformed data, <img src='eq/i8fc4795e47c1.png' width='209' height='40' align='middle'>, which compresses strong peaks so that their flanks are not eaten into, and the result is transformed back.</p>
+<p>The window matters. Too narrow, and SNIP cuts into the tails of broad peaks, which then look narrower than they are: sizes come out too large. Too wide, and it cannot follow a curved background. Völva measures the widths of the strongest peaks first and sets the half-width to 2.5 times the 75th percentile of their FWHMs, kept between 0.8° and 6°. It warns if the half-width is less than 1.5 times the FWHM of the widest fitted peak. Each fit also has its own straight-line local background, which absorbs what SNIP leaves.</p>
+<p><a id='detection' name='detection'></a></p>
+<h2>Finding the peaks</h2>
+<p>Völva smooths the background-subtracted data lightly and looks for maxima. A candidate is kept only if its net area, above a straight baseline drawn two FWHMs either side, is at least 5 times the counting noise of that area. A test on area rather than height rejects the many small wiggles that noise makes, and using the local noise stops a high background at low angle from producing false peaks. A weaker maximum where a peak's Kα<sub>2</sub> line should be is recognised as Kα<sub>2</sub>, not as a reflection.</p>
+<p><a id='fitting' name='fitting'></a></p>
+<h2>Fitting</h2>
+<p>Peaks closer than a few widths are fitted together as a group, because the tail of one is under its neighbour. Each group is a straight-line background plus one split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair per peak (<a href="02-peak-shapes.html">chapter 2</a>), fitted by non-linear least squares. Every point has the same weight in the fit; the noise <em>σ</em> is used afterwards to judge it.</p>
+<p>Two numbers describe how good a fit is. The coefficient of determination, <em>R</em><sup>2</sup>, is the fraction of the variation in the data that the model explains. The <strong>reduced chi-squared</strong> compares the misfit with the counting noise:</p>
+<p align='center'><img src='eq/d3e190cb9910b.png' width='295' height='70'></p>
+<p>for <em>N</em> points and <em>p</em> fitted parameters. A fit whose residuals are pure counting noise has χ<sup>2</sup><sub>ν</sub> ≈ 1; a value well above 1 means the model misses something real. <em>R</em><sup>2</sup> is low for a weak peak even when the fit is perfect, because there is little variation to explain, so Völva accepts a fit if <em>R</em><sup>2</sup> ≥ 0.9 or its residuals are within counting noise (χ<sup>2</sup><sub>ν</sub> ≤ 1.5).</p>
+<p>A fitted peak must also pass three further tests before its breadth is used:</p>
+<ul>
+<li>its fitted area is at least 5 standard errors, so its width is reliable;</li>
+<li>it is at least 0.7 times as wide as the instrument allows at that angle, since a sample peak cannot be narrower than the instrument makes it, and a narrower one is noise or a spike;</li>
+<li>its width did not end on a fitting bound.</li>
+</ul>
+<p>A fit whose <em>η</em> ends at 0 or 1 is flagged: its shape is not determined, and the two methods that split the breadth into Gaussian and Lorentzian parts treat it with care.</p>
+<p><a id='residuals' name='residuals'></a>
+<a id='tab-pattern' name='tab-pattern'></a></p>
+<h2>Reading the residuals</h2>
+<p>The <em>Pattern</em> and <em>Peak</em> tabs plot the fit's residuals as (obs − calc)/<em>σ</em>, the misfit at each point in units of its own counting noise. Because the noise grows with intensity, residuals in counts look large under strong peaks even when the fit is perfect; in units of <em>σ</em>, noise looks the same everywhere.</p>
+<ul>
+<li>For a good fit, the residuals scatter about zero and almost all lie between the dashed lines at ±3<em>σ</em>; with Gaussian noise about three points in a thousand fall outside them by chance.</li>
+<li>A <strong>systematic</strong> pattern, such as a wave across a peak or a run of points on one side, means the model misses something: an unfitted shoulder, the wrong shape, or a background that cuts into a tail.</li>
+<li>The axis is fixed at ±5<em>σ</em> so that different fits look alike. Points beyond it are marked at the edge and counted; <em>View ▸ Fit the residual axis to the data</em> widens it.</li>
+</ul>
+<p>Exported pattern figures use the conventional difference curve, obs − calc in counts, offset below the pattern, as journals expect.</p>
+<p><a id='tab-peak' name='tab-peak'></a>
+<a id='tab-gallery' name='tab-gallery'></a></p>
+<h2>In Völva</h2>
+<p>The <em>Peak</em> tab shows one reflection at a time: the data, the group's fit, the Kα<sub>1</sub> and Kα<sub>2</sub> components, the residuals and the numbers for that peak. Step through the peaks with ◀ ▶ or Alt+← and Alt+→. The <em>Gallery</em> tab shows every fit at once, which is the quickest way to spot a bad one. Untick a doubtful peak in the <em>Reflections</em> tab and the results update; your choice is kept when you press <strong>Analyse</strong> again.</p>
+<p>The log lists every fit with its FWHM, <em>η</em>, <em>R</em><sup>2</sup> and the reason for any rejection.</p>
+<p class='nav'><a href='02-peak-shapes.html'>← Peak shapes and breadths</a> · <a href='00-index.html'>Contents</a> · <a href='04-instrument.html'>The instrument and its correction →</a></p>
+</body></html>

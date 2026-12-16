@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Uncertainties and verdicts</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='07-methods.html'>← The six methods</a> · <a href='00-index.html'>Contents</a> · <a href='09-phases.html'>Phases and indexing →</a></p>
+<h1>Uncertainties and verdicts</h1>
+<p><a id='uncertainty' name='uncertainty'></a></p>
+<p>A size without an uncertainty can't be compared with anything, and an uncertainty that leaves out the largest error is worse than none, because it looks trustworthy. Völva tracks three kinds of uncertainty and keeps them apart.</p>
+<h2>1. The fit: Monte Carlo propagation</h2>
+<p>Each fit gives the FWHM and <em>η</em> of a peak and their covariance: how uncertain each is, and how their errors are linked. The path from those two numbers to a sample breadth is non-linear (TCH decomposition, subtraction in quadrature, Langford's formula, a constraint at zero), so the usual first-order error formulae are unreliable, especially for breadths close to the instrument's.</p>
+<p>Völva uses Monte Carlo propagation instead. For each peak it draws 2000 pairs of FWHM and <em>η</em> from a normal distribution with the fit's covariance, and the instrument's <em>G</em> and <em>L</em> at that angle from their calibration uncertainties, and runs the whole correction on every draw. The spread of the 2000 resulting sample breadths is the breadth's standard uncertainty; the draws themselves are carried into every method. The random numbers come from a fixed seed, so the same data and settings always give the same numbers.</p>
+<p>For the 311 reflection of <a href="04-instrument.html">chapter 4</a>, the sample breadth is 0.3636° with a standard uncertainty of 0.0025°.</p>
+<h2>2. The methods: regression errors and scatter</h2>
+<ul>
+<li>The per-reflection methods (Scherrer, single-line) report the mean and the standard deviation between reflections, which includes any real anisotropy.</li>
+<li>The straight-line methods (Monshi, Williamson–Hall, Voigt Williamson–Hall, Halder–Wagner) report the standard errors of the slope and intercept of a least-squares fit, propagated to the size and strain.</li>
+</ul>
+<p>These are statistical uncertainties: they describe how precisely the data fix the answer, if the method's assumptions hold. They say nothing about whether the assumptions hold, which is why the six methods are compared.</p>
+<p><a id='systematic' name='systematic'></a></p>
+<h2>3. The instrument: a systematic uncertainty</h2>
+<p>The instrument profile is subtracted from every reflection, so an error in it shifts every sample breadth in the same direction. It does not average out over reflections, and neither of the uncertainties above contains it. Völva estimates it directly: it re-runs every method with the instrument profile moved by one standard uncertainty of its calibration, both up and down, in two ways:</p>
+<ul>
+<li><strong>as an offset,</strong> the same at every angle;</li>
+<li><strong>as a tilt in tan <em>θ</em>,</strong> narrower at one end and broader at the other, which mimics strain (<a href="06-strain.html">chapter 6</a>).</li>
+</ul>
+<p>Half the change in each result is its systematic uncertainty, and the headline quotes it separately: "Instrument-calibration systematic: ± 0.3 nm" means that an error of one standard uncertainty in the instrument profile would move the size by about that much. A strain is called resolved only if it exceeds 2 times the statistical and systematic uncertainties added in quadrature.</p>
+<p><a id='significance' name='significance'></a></p>
+<h2>Significance, upper limits and lower bounds</h2>
+<p>Völva uses one test of significance throughout: a quantity is resolved if it exceeds 2 standard uncertainties. With normal errors, a quantity that is really zero exceeds that by chance about 2 % of the time. When a quantity fails, Völva gives a bound instead of a value, because a number with an uncertainty as large as itself invites misreading.</p>
+<ul>
+<li><strong>Strain not resolved:</strong> an upper limit, "&lt; 0.028 %", which is the strain plus 2 standard uncertainties.</li>
+<li><strong>Size not resolved by a straight-line method</strong> (an intercept or slope consistent with zero): a lower bound on the size.</li>
+<li><strong>A reflection at the resolution limit:</strong> a lower bound from that reflection (<a href="04-instrument.html">chapter 4</a>).</li>
+<li><strong>Most reflections at the resolution limit:</strong> the headline is a single lower bound, "&gt; X nm", and no mean is given.</li>
+<li><strong>No instrument profile:</strong> the instrument's breadth has not been removed, so every size is a lower bound, and Völva says so.</li>
+</ul>
+<p><a id='tab-results' name='tab-results'></a>
+<a id='verdicts' name='verdicts'></a></p>
+<h2>Verdicts</h2>
+<p>The verdict above the tabs says in a few words what kind of answer you have; hold the pointer over it for the full wording. The ones you will meet most often are:</p>
+<table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Size resolved; no strain resolved</td>
+<td>Strain is within its uncertainty of zero; the headline is the Scherrer mean</td>
+</tr>
+<tr>
+<td>Size and strain resolved</td>
+<td>Both are significant and material; the headline comes from a size–strain method</td>
+</tr>
+<tr>
+<td>Size resolved; strain not significant, or strain evidence mixed</td>
+<td>The methods disagree about strain; read the findings</td>
+</tr>
+<tr>
+<td>Approximate size: strain indicated but not quantified</td>
+<td>Sizes fall with angle, but no size–strain line quantifies the strain</td>
+</tr>
+<tr>
+<td>Anisotropic: the size depends on direction</td>
+<td>Per-reflection sizes differ by more than their uncertainties; report them per reflection</td>
+</tr>
+<tr>
+<td>Lower bound only</td>
+<td>No instrument profile, or crystallites beyond the instrument's resolution</td>
+</tr>
+<tr>
+<td>Not reported: the settings do not match the instrument profile</td>
+<td>The radiation or Kα<sub>2</sub> setting differs from the calibration</td>
+</tr>
+<tr>
+<td>Faulted, and the other stacking verdicts</td>
+<td>See <a href="10-stacking-faults.html">chapter 10</a></td>
+</tr>
+</tbody>
+</table>
+<p>Below the verdict, the <em>Results</em> tab gives the key numbers as tiles, the findings that led to the verdict, every method's result and the Methods text.</p>
+<p><a id='tab-report' name='tab-report'></a>
+<a id='tab-log' name='tab-log'></a></p>
+<h2>In Völva</h2>
+<p><em>File ▸ Export results</em> writes a report with every number and its uncertainty, CSV tables of the reflections and methods, the figures, the Methods text and a session file that records every setting and the file's checksum. The <em>Report</em> tab shows the report before you export it, and the <em>Log</em> tab shows every step of the analysis, including each fit and each rejection.</p>
+<p class='nav'><a href='07-methods.html'>← The six methods</a> · <a href='00-index.html'>Contents</a> · <a href='09-phases.html'>Phases and indexing →</a></p>
+</body></html>

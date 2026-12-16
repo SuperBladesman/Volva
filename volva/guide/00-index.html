@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>A guide to Völva</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='00-index.html'>Contents</a> · <a href='01-peak-width.html'>Why diffraction peaks have width →</a></p>
+<h1>A guide to Völva</h1>
+<p><a id='contents' name='contents'></a></p>
+<p>Völva measures crystallite size and microstrain from the breadths of powder diffraction peaks. This guide explains how: where peak breadth comes from, how a peak is measured, how the instrument's share is removed, and how six methods turn what is left into a size and a strain. It is written for final-year undergraduates and MSc students who know Bragg's law and a little statistics. Boxes marked <strong>Derivation</strong> take the mathematics further for anyone who wants it; you can skip them on a first read.</p>
+<p>Each chapter ends with what Völva does in practice, and the worked examples use the patterns that come with Völva, so you can open the same files and get the same numbers. Press <strong>F1</strong> in the application to open this guide beside your results, or the <strong>?</strong> on any tab to jump to the part that explains it.</p>
+<h2>Contents</h2>
+<ol>
+<li><a href="01-peak-width.html">Why diffraction peaks have width</a>: size, strain and the instrument, and why reciprocal units help</li>
+<li><a href="02-peak-shapes.html">Peak shapes and breadths</a>: Gaussian, Lorentzian, Voigt and pseudo-Voigt; FWHM and integral breadth</li>
+<li><a href="03-counts-to-peaks.html">From counts to fitted peaks</a>: background, counting noise, peak detection and fitting</li>
+<li><a href="04-instrument.html">The instrument and its correction</a>: line-profile standards, the Caglioti curve and Voigt deconvolution</li>
+<li><a href="05-size.html">Crystallite size</a>: the Scherrer equation, column lengths and the constant <em>K</em></li>
+<li><a href="06-strain.html">Microstrain</a>: what "strain" means here, and how it broadens a line</li>
+<li><a href="07-methods.html">The six methods</a>: Scherrer, single-line, Monshi, Williamson–Hall, Voigt Williamson–Hall and Halder–Wagner</li>
+<li><a href="08-uncertainty.html">Uncertainties and verdicts</a>: Monte Carlo errors, calibration systematics and lower bounds</li>
+<li><a href="09-phases.html">Phases and indexing</a>: assigning reflections, overlaps and guided fits</li>
+<li><a href="10-stacking-faults.html">Stacking faults in layered structures</a>: reflection families, rods and fault probabilities</li>
+<li><a href="11-worked-examples.html">Worked examples</a>: three analyses from start to finish</li>
+<li><a href="12-symbols.html">Symbols</a>: every symbol used, with its units</li>
+<li><a href="13-references.html">References</a></li>
+</ol>
+<h2>How to read it</h2>
+<p>If you are new to line-profile analysis, read chapters 1 to 7 in order, then work through the first example in chapter 11 with Völva open. Chapters 8 to 10 can wait until you need them: chapter 8 when a result says "lower bound" or "not resolved", chapter 9 when you add a phase, chapter 10 for layered materials.</p>
+<p>The <a href="https://github.com/SuperBladesman/Volva/blob/main/README.md">README</a> is the reference for every rule and threshold Völva applies; this guide is the explanation behind them. Where the two seem to disagree, the README and the code are right, and the guide needs fixing: please open an issue.</p>
+<p class='nav'><a href='00-index.html'>Contents</a> · <a href='01-peak-width.html'>Why diffraction peaks have width →</a></p>
+</body></html>

@@ -590,7 +590,7 @@ def plot_faults(fig, res, single=False):
     _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit"
           + ("; the cross-strain\nterm s X is taken off each excess" if getattr(st, "cross_in_fit", False) else ""),
           loc="upper left")
-    ax.legend(frameon=False, fontsize=7, loc="lower right")
+    ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))   # clear of the 00l lines at F = 1
     ax2.set_ylim(bottom=0)
     _style(ax2, mt("φ, angle between d* and c* / °"), mt("β*L / 10⁻³ nm⁻¹"), f"{st.phase}: {st.model} stacking")
     ax2.legend(frameon=False, fontsize=7)

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Phases and indexing</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='08-uncertainty.html'>← Uncertainties and verdicts</a> · <a href='00-index.html'>Contents</a> · <a href='10-stacking-faults.html'>Stacking faults in layered structures →</a></p>
+<h1>Phases and indexing</h1>
+<p><a id='phases' name='phases'></a></p>
+<p>Without a phase, Völva treats every fitted peak as a single reflection of the sample and uses them all. That is fine for a clean, single-phase cubic pattern. It goes wrong when two reflections overlap in one peak, when a second phase or an impurity contributes lines, or when you need to know which reflection is which to see anisotropy. Giving Völva the phase, as a CIF or as a cell and space group, fixes all three.</p>
+<p><a id='indexing' name='indexing'></a></p>
+<h2>What indexing does</h2>
+<p>From the cell and space group, Völva lists every reflection the space group allows in the scan range, at the angle Bragg's law gives from its spacing <em>d</em><sub>hkl</sub>. When the CIF has atoms, it also calculates each line's powder intensity:</p>
+<p align='center'><img src='eq/d0038221941d9.png' width='281' height='71'></p>
+<p>where <em>F</em><sub>hkl</sub> is the structure factor summed over every atom in the cell, <em>m</em><sub>hkl</sub> the multiplicity (how many symmetry-equivalent reflections fall at the same angle) and the last factor the Lorentz–polarisation factor for an unpolarised beam. Intensities let Völva tell a line that matters from one too weak to affect a peak.</p>
+<p>Real patterns are rarely exactly where the cell says. A sample surface a little above or below the diffractometer's axis, a common error in Bragg–Brentano geometry, shifts every peak by</p>
+<p align='center'><img src='eq/dfb1787844ef6.png' width='145' height='43'></p>
+<p>for some constant <em>p</em> (Völva fits it in degrees of 2<em>θ</em>). Völva fits <em>p</em> from the peaks that have only one possible reflection nearby, at least 3 of them, and refits without any outliers. Then it assigns each fitted peak.</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+<th>Used?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>single</td>
+<td>one reflection, or several at the same <em>d</em>, of one phase</td>
+<td>yes, if of the first phase</td>
+</tr>
+<tr>
+<td>composite</td>
+<td>two or more reflections of one phase that one fitted peak cannot separate</td>
+<td>no</td>
+</tr>
+<tr>
+<td>ambiguous</td>
+<td>reflections of more than one phase within the peak's width</td>
+<td>no</td>
+</tr>
+<tr>
+<td>unindexed</td>
+<td>no reflection within the tolerance: another phase, or a wrong cell</td>
+<td>no</td>
+</tr>
+<tr>
+<td>excluded range</td>
+<td>inside a 2<em>θ</em> range you chose to leave out</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>A composite peak is left out because its breadth is partly the separation of its components, not the sample's broadening: using it would give too small a size. The <a href="https://github.com/SuperBladesman/Volva/blob/main/README.md#indexing">README</a> gives the exact tolerances.</p>
+<p><a id='guided' name='guided'></a></p>
+<h2>Guided fitting</h2>
+<p>Detection can miss a weak line, or one sitting on the tail of a stronger neighbour. Once the phase is known, Völva fits each missed line of the first phase at its calculated position, with its centre held within 0.25 of the expected FWHM. Because the cell fixes where to look, there is no search, and so no "look-elsewhere" penalty, so a guided line needs a fitted area of only 3 standard errors, against 5 for a peak found by detection. Every other test is the same. A line that fails is reported as not detected, never as having zero breadth.</p>
+<p><a id='excluded-ranges' name='excluded-ranges'></a></p>
+<h2>Excluded ranges</h2>
+<p>Some features have no place in the analysis: a sample-holder peak, an impurity line you can't index, a detector artefact. Add a 2<em>θ</em> range in the phases window, with a reason. Peaks inside it are still fitted, so they don't distort their neighbours, but not used, and the Methods text gives each range with its reason.</p>
+<p><a id='cifs' name='cifs'></a></p>
+<h2>Reading CIFs</h2>
+<p>CIFs from different programs and databases vary a lot. Völva reads them with gemmi, after repairing common faults (non-ASCII characters, unquoted space-group names, repeated block names, the reverse rhombohedral setting), and notes each repair. Two checks deserve a mention.</p>
+<ul>
+<li><strong>The symmetry operators decide the space group</strong> when a file lists them, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not.</li>
+<li><strong>The cell must have the symmetry of the space group.</strong> A cell within 0.1 % (lengths) and 0.1° (angles) of it is made exact, with a note. One further off is refused: NIST's own cell block for SRM 1979 gives γ = 90° for hexagonal ZnO. When this happens the phases window puts the file's cell and space group in the form, so that you can correct the one that is wrong; with the space group unchanged, the file's atoms are kept.</li>
+</ul>
+<p><a id='tab-reflections' name='tab-reflections'></a></p>
+<h2>In Völva</h2>
+<p><em>Edit phases and stacking…</em> (Ctrl+P) takes CIFs, dropped on the window or chosen, or a cell and space group typed in. The first phase is the one analysed; the others only label peaks. Leave out a phase that is not in the sample: every line of every phase counts, whatever its intensity.</p>
+<p>The <em>Reflections</em> tab lists every fitted peak with its 2<em>θ</em>, hkl, status, family (for layered structures), FWHM, <em>η</em>, the ratio of its breadth to the instrument's, its Scherrer size and any flags. Untick a peak to leave it out, or type an hkl label; the results update straight away, and your choices are kept when you press <strong>Analyse</strong> again. A choice whose peak is no longer fitted is dropped, with a warning that gives its position.</p>
+<p class='nav'><a href='08-uncertainty.html'>← Uncertainties and verdicts</a> · <a href='00-index.html'>Contents</a> · <a href='10-stacking-faults.html'>Stacking faults in layered structures →</a></p>
+</body></html>
