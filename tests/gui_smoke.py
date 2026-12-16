@@ -2,6 +2,9 @@
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# a Windows console or CI log may use cp1252, which has no Λ or ⟨⟩
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 from volva.gui.app import MainWindow, PlotTab
@@ -99,10 +102,10 @@ assert "Control lines" in rv.tests.text() or "control" in rv.tests.text().lower(
 assert any(w.table.item(r, 4) and w.table.item(r, 4).text() for r in range(w.table.rowCount())), "no families in table"
 # an edit re-runs the fault analysis off the GUI thread, and the table and dashboard follow
 n_used = sum(p.use for p in w.result.peaks)
-w.table.item(3, 0).setCheckState(Qt.Unchecked)
-w._rerun()
+w.table.item(3, 0).setCheckState(Qt.Unchecked)       # starts the 250 ms re-run timer, as a click does
 t0 = time.time()
-while (w._thread is not None or getattr(w, "_rerun_pending", False)) and time.time() - t0 < 300:
+while (w._rerun_timer.isActive() or w._thread is not None or getattr(w, "_rerun_pending", False)) \
+        and time.time() - t0 < 300:
     app.processEvents(); time.sleep(0.02)
 assert sum(p.use for p in w.result.peaks) == n_used - 1 and w.result.stacking is not None, "rerun lost"
 # long names wrap or elide instead of widening the window

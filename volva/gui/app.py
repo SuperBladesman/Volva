@@ -540,6 +540,16 @@ class MainWindow(QMainWindow):
         self._worker.failed.connect(self._cleanup)
         self._thread.start()
 
+    def closeEvent(self, e):
+        """Let a running analysis finish before the window goes, so that its thread is not destroyed mid-run."""
+        self._rerun_timer.stop()
+        self._rerun_pending = False
+        if self._thread is not None:
+            self.statusBar().showMessage("Finishing the running analysis…")
+            self._thread.quit()
+            self._thread.wait()
+        super().closeEvent(e)
+
     def _cleanup(self, *_):
         if self._thread:
             self._thread.quit()
