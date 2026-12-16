@@ -33,8 +33,16 @@ w.table.item(1, 2).setText("200")
 w._rerun()
 assert not w.result.peaks[0].use and w.result.peaks[1].hkl == "200"
 print("after untick:", w.result.interpretation.headline)
+# Analyse again (as a settings change asks for): the untick and the label are kept (#75)
+w.analyse()
+t0 = time.time()
+while w._thread is not None and time.time() - t0 < 120:
+    app.processEvents(); time.sleep(0.02)
+assert not w.result.peaks[0].use and w.result.peaks[1].hkl == "200", "Analyse undid the choices made by hand"
+assert w.table.item(0, 0).checkState() == Qt.Unchecked and "made by hand" in w.statusBar().currentMessage()
 w.copy_methods_text()
 assert QApplication.clipboard().text().startswith("Crystallite size and microstrain were determined"), "methods text not copied"
+assert QApplication.clipboard().mimeData().hasHtml(), "methods text copied without its rich-text form"
 assert "Methods text" in w.txt_result.toPlainText()
 # verdict above the headline, tooltips on every tab, keyboard and table stepping
 assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.strip_chip.toolTip()
@@ -49,6 +57,23 @@ w.table.setCurrentCell(3, 1); app.processEvents()
 assert w.peak_index == 3, "moving through the table did not move the Peak tab"
 for ax in w.plot_tabs["Pattern"].fig.axes:
     assert "(" not in ax.get_xlabel() or "/" in ax.get_xlabel(), ax.get_xlabel()
+# residuals in σ on a fixed ±5σ axis, widened on request (#74)
+w.tabs.setCurrentWidget(w.plot_tabs["Pattern"]); app.processEvents()
+ylims = [ax.get_ylim() for ax in w.plot_tabs["Pattern"].fig.axes if "σ" in ax.get_ylabel()]
+assert ylims and abs(ylims[0][1] - 5.0) < 1e-9 and abs(ylims[0][0] + 5.0) < 1e-9, f"residual axis {ylims}"
+was = w.act_resid.isChecked()
+w.act_resid.setChecked(True); app.processEvents()
+assert w._resid_args()["fit_axis"] is True
+w.act_resid.setChecked(was); app.processEvents()
+# the instrument card: Load… and New from standard…, the standard and optics note in a dialog (#74)
+assert w.dlg_cal is not None and not w.dlg_cal.isVisible() and w.cmb_standard.count() > 0
+w._prepare_new_profile()
+assert "Kα" in w.lbl_cal_radiation.text() and "Ka," not in w.lbl_cal_radiation.text()
+if out:
+    os.makedirs(out, exist_ok=True)
+    w._prepare_new_profile()
+    w.dlg_cal.resize(560, 260); w.dlg_cal.show(); app.processEvents()
+    w.dlg_cal.grab().save(os.path.join(out, "new_profile_dialog.png")); w.dlg_cal.hide()
 for i in range(w.tabs.count()):
     w.tabs.setCurrentIndex(i); app.processEvents()
     if out:
@@ -79,8 +104,30 @@ d._try_add({"cell": [3.25, 3.25, 5.2, 90, 90, 90], "space_group": "P 63 m c", "n
 assert d.alert_box.isVisibleTo(d) and "not added" in d.alert.text(), "a wrong cell was not refused visibly"
 phases, ranges, reasons, stacking, breadth = d.values()
 assert len(phases) == 1 and ranges == [[60.0, 62.0]] and reasons == ["an impurity line"] and stacking == "auto"
+assert not d.cell_form.isVisibleTo(d), "the cell form is open when nothing asked for it"
 if out:
     d.resize(1100, 760); d.show(); app.processEvents(); d.grab().save(os.path.join(out, "phases_dialog.png"))
+d.close()
+# no phase: a plain statement instead of an empty list (#74)
+d = PhasesDialog([], [], [], "none", "total")
+assert d.empty.isVisibleTo(d) and not d.list.isVisibleTo(d) and not d.list_buttons.isVisibleTo(d)
+if out:
+    d.resize(1100, 760); d.show(); app.processEvents(); d.grab().save(os.path.join(out, "phases_dialog_empty.png"))
+# a CIF whose cell does not fit its space group: refused, with its cell and space group offered in the form
+cif_dir = tempfile.mkdtemp()
+src = open(os.path.join(os.path.dirname(ex), "validation", "srm1979_ZnO_15nm.cif")).read()
+bad_cif = os.path.join(cif_dir, "ZnO_gamma90.cif")
+with open(bad_cif, "w") as fh:
+    fh.write(src.replace("_cell_angle_gamma                 120", "_cell_angle_gamma                 90"))
+d._try_add({"cif": bad_cif})
+assert "not added" in d.alert.text() and d.cell_form.isVisibleTo(d), "a refused CIF did not open the form"
+assert d.ed_sg.text() == "P 63 m c" and abs(d.cell[5].value() - 90) < 1e-9 and d.ed_name.text() == "ZnO_gamma90"
+if out:
+    d.grab().save(os.path.join(out, "phases_dialog_refused.png"))
+d.cell[5].setValue(120); d._add_cell()
+assert len(d.phases) == 1, "the corrected cell was not added"
+if out:
+    d.grab().save(os.path.join(out, "phases_dialog_added.png"))
 d.close()
 
 t, y, _ = synth.layered_pattern(P3["cell"], "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, tt=np.arange(10, 125, 0.02))

@@ -41,7 +41,16 @@ _QUOTED_NUMBER = re.compile(r"""^(['"])(-?\d*\.?\d+(?:[eE][-+]?\d+)?(?:\(\d+\))?
 
 
 class CifError(ValueError):
-    """The file cannot be read as a crystal structure, even after the repairs."""
+    """The file cannot be read as a crystal structure, even after the repairs.
+
+    When the file's cell does not fit its space group, ``cell`` and ``space_group`` carry what the file
+    says, so that the window can offer them for correction by hand (#74)."""
+
+    def __init__(self, message, cell=None, space_group=None, name=None):
+        super().__init__(message)
+        self.cell = cell
+        self.space_group = space_group
+        self.name = name
 
 
 @dataclass
@@ -372,7 +381,8 @@ def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
         raise CifError(f"{fname}: the cell (a {cell[0]:g}, b {cell[1]:g}, c {cell[2]:g} Å; α {cell[3]:g}, "
                        f"β {cell[4]:g}, γ {cell[5]:g}°) does not have the symmetry of {sg.xhm()} "
                        f"({sg.crystal_system_str()}). One of them is wrong in the file; correct it, or enter "
-                       "the cell and space group by hand.")
+                       "the cell and space group by hand.",
+                       cell=[float(v) for v in cell], space_group=sg.xhm(), name=os.path.splitext(fname)[0])
     if dev_len > 0 or dev_ang > 0:
         notes.append(f"The cell was made exact for {sg.xhm()} (largest change {100 * dev_len:.2g} % in a length, "
                      f"{dev_ang:.2g}° in an angle; the file's values are rounded or slightly off).")

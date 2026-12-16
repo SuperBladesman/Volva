@@ -496,7 +496,8 @@ def write_bundle(res: AnalysisResult, out_dir: str, base: str | None = None, fig
         from matplotlib.figure import Figure
         from . import plots
         meta = {"Software": f"Völva {__version__}", "Source": res.pattern.name}
-        for name, fn in ([("pattern", lambda fg: plots.plot_pattern(fg, res)),
+        # the exported pattern keeps the conventional difference curve on the data's scale (#74)
+        for name, fn in ([("pattern", lambda fg: plots.plot_pattern(fg, res, residuals="difference")),
                          ("sizes", lambda fg: plots.plot_sizes(fg, res)),
                          ("comparison", lambda fg: plots.plot_comparison(fg, res)),
                          ("wh", lambda fg: plots.plot_linear(fg, res, "wh")),

@@ -6,14 +6,18 @@ from __future__ import annotations
 
 import html
 import os
+import re
 from typing import List, Optional
 
 import numpy as np
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
-                               QListWidgetItem, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QTableWidget,
-                               QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QPalette, QTextDocument
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
+                               QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStyleOptionHeader,
+                               QStyleOptionViewItem, QStylePainter, QTableWidget, QTableWidgetItem, QTextBrowser,
+                               QVBoxLayout, QWidget)
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
@@ -22,6 +26,7 @@ from .. import constants as C
 
 from .. import plots
 from ..cif import CifError, phase_from_spec
+from ..typeset import hm, rich
 from ..wording import count
 from ..faults import CONTROL_TEXT, projection_text, unaffected_text
 from ..stacking import stacking_kind
@@ -76,6 +81,124 @@ def verdict_tip(res) -> str:
     fr = st.faults if st is not None else None
     fv = getattr(fr, "verdict", "") if fr is not None else ""
     return f"{fv}. {it.verdict}" if fv and fv != it.verdict else it.verdict
+
+
+class RichDelegate(QStyledItemDelegate):
+    """Draws an item's text as rich text, so that a table or list cell can carry subscripts (#74). The item's
+    text is plain analysis text, set by rich() here; an item whose text starts with '<' is taken as HTML."""
+
+    def _doc(self, option, index):
+        doc = QTextDocument()
+        doc.setDefaultFont(option.font)
+        text = str(index.data() or "")
+        html_text = text if text.startswith("<") else rich(text)
+        col = option.palette.color(QPalette.HighlightedText if option.state & QStyle.State_Selected
+                                   else QPalette.Text).name()
+        doc.setHtml(f"<span style='color:{col}'>{html_text}</span>")
+        doc.setDocumentMargin(2)
+        return doc
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
+        doc = self._doc(opt, index)
+        painter.save()
+        r = style.subElementRect(QStyle.SE_ItemViewItemText, opt, opt.widget)
+        painter.translate(r.left(), r.top() + max(0, (r.height() - doc.size().height()) / 2))
+        doc.drawContents(painter)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        doc = self._doc(option, index)
+        return QSize(int(doc.idealWidth()) + 8, int(doc.size().height()) + 2)
+
+
+class RichCombo(QComboBox):
+    """A combo box that shows its items as rich text (L<sub>vol</sub>, LaB<sub>6</sub>, Cu Kα) while keeping the
+    plain item text as its value, which settings, files and scripts use (#74)."""
+
+    def __init__(self, display=rich, parent=None):
+        super().__init__(parent)
+        self._display = display
+        self.setItemDelegate(_ComboDelegate(display, self))
+
+    def paintEvent(self, _):
+        p = QStylePainter(self)
+        opt = QStyleOptionComboBox()
+        self.initStyleOption(opt)
+        text = opt.currentText
+        opt.currentText = ""
+        p.drawComplexControl(QStyle.CC_ComboBox, opt)
+        p.drawControl(QStyle.CE_ComboBoxLabel, opt)
+        r = self.style().subControlRect(QStyle.CC_ComboBox, opt, QStyle.SC_ComboBoxEditField, self)
+        doc = QTextDocument()
+        doc.setDefaultFont(self.font())
+        doc.setDocumentMargin(0)
+        role = QPalette.Text if self.isEnabled() else QPalette.PlaceholderText
+        doc.setHtml(f"<span style='color:{self.palette().color(role).name()}'>{self._display(text)}</span>")
+        p.save()
+        p.setClipRect(r)
+        p.translate(r.left() + 4, r.top() + max(0, (r.height() - doc.size().height()) / 2))
+        doc.drawContents(p)
+        p.restore()
+
+
+class _ComboDelegate(RichDelegate):
+    def __init__(self, display, parent=None):
+        super().__init__(parent)
+        self._display_fn = display
+
+    def _doc(self, option, index):
+        doc = QTextDocument()
+        doc.setDefaultFont(option.font)
+        col = option.palette.color(QPalette.HighlightedText if option.state & QStyle.State_Selected
+                                   else QPalette.Text).name()
+        doc.setHtml(f"<span style='color:{col}'>{self._display_fn(str(index.data() or ''))}</span>")
+        doc.setDocumentMargin(4)
+        return doc
+
+
+def radiation_text(name: str) -> str:
+    """'Cu Ka', as the settings store it, shown as Cu Kα."""
+    return rich(re.sub(r"\bKa\b", "Kα", str(name)))
+
+
+class RichHeader(QHeaderView):
+    """A horizontal header whose labels are drawn as rich text (β / β<sub>inst</sub>)."""
+
+    def __init__(self, parent=None):
+        super().__init__(Qt.Horizontal, parent)
+
+    def paintSection(self, painter, rect, index):
+        if not rect.isValid():
+            return
+        opt = QStyleOptionHeader()
+        self.initStyleOption(opt)
+        opt.rect = rect
+        opt.section = index
+        text = str(self.model().headerData(index, Qt.Horizontal, Qt.DisplayRole) or "")
+        opt.text = ""
+        painter.save()
+        self.style().drawControl(QStyle.CE_Header, opt, painter, self)
+        doc = QTextDocument()
+        doc.setDefaultFont(self.font())
+        doc.setDocumentMargin(0)
+        col = self.palette().color(QPalette.ButtonText).name()
+        doc.setHtml(f"<span style='color:{col}'>{rich(text)}</span>")
+        painter.translate(rect.left() + max(4, (rect.width() - doc.idealWidth()) / 2),
+                          rect.top() + max(0, (rect.height() - doc.size().height()) / 2))
+        doc.drawContents(painter)
+        painter.restore()
+
+    def sectionSizeFromContents(self, index):
+        sz = super().sectionSizeFromContents(index)
+        doc = QTextDocument()
+        doc.setDefaultFont(self.font())
+        doc.setHtml(rich(str(self.model().headerData(index, Qt.Horizontal, Qt.DisplayRole) or "")))
+        return QSize(max(sz.width(), int(doc.idealWidth()) + 16), sz.height())
 
 
 class ElidedLabel(QLabel):
@@ -179,17 +302,32 @@ class PhasesDialog(QDialog):
         al.addWidget(self.alert)
         self.alert_box.setVisible(False)
         lv.addWidget(self.alert_box)
+        self.empty = label("No phase yet: peaks are not indexed, and every fitted peak is used. Add the phase's "
+                           "CIF above, or enter its cell and space group below.", "muted")
+        lv.addWidget(self.empty)
         self.list = QListWidget()
-        self.list.setMinimumHeight(140)
-        lv.addWidget(self.list, 1)
-        row = QHBoxLayout()
+        self.list.setMinimumHeight(72)
+        self.list.setMaximumHeight(180)
+        self.list.setItemDelegate(RichDelegate(self.list))
+        lv.addWidget(self.list)
+        self.list_buttons = QWidget()
+        row = QHBoxLayout(self.list_buttons)
+        row.setContentsMargins(0, 0, 0, 0)
         for text, fn in (("Make first (analysed)", self._first), ("Remove", self._remove)):
             bb = QPushButton(text)
             bb.clicked.connect(fn)
             row.addWidget(bb)
         row.addStretch()
-        lv.addLayout(row)
-        lv.addWidget(label("Add a phase by cell and space group", "h2"))
+        lv.addWidget(self.list_buttons)
+        # a second way in, folded away: a phase from its cell and space group, without a CIF
+        self.btn_cell = QPushButton("Or enter a cell and space group  ▸")
+        self.btn_cell.setCheckable(True)
+        self.btn_cell.setObjectName("link")
+        self.btn_cell.toggled.connect(self._show_cell_form)
+        lv.addWidget(self.btn_cell, 0, Qt.AlignLeft)
+        self.cell_form = QWidget()
+        cf = QVBoxLayout(self.cell_form)
+        cf.setContentsMargins(0, 0, 0, 0)
         g = QGridLayout()
         self.cell = []
         for i, (name, val) in enumerate(zip(("a / Å", "b / Å", "c / Å", "α / °", "β / °", "γ / °"),
@@ -201,7 +339,7 @@ class PhasesDialog(QDialog):
             g.addWidget(QLabel(name), 0, i)
             g.addWidget(sp, 1, i)
             self.cell.append(sp)
-        lv.addLayout(g)
+        cf.addLayout(g)
         r2 = QHBoxLayout()
         self.ed_sg = QLineEdit()
         self.ed_sg.setPlaceholderText("Space group, e.g. P 63 m c or 186")
@@ -212,7 +350,10 @@ class PhasesDialog(QDialog):
         r2.addWidget(self.ed_sg, 2)
         r2.addWidget(self.ed_name, 1)
         r2.addWidget(badd)
-        lv.addLayout(r2)
+        cf.addLayout(r2)
+        self.cell_form.setVisible(False)
+        lv.addWidget(self.cell_form)
+        lv.addStretch()
         root.addWidget(left, 3)
 
         # ---- stacking and ranges
@@ -283,22 +424,42 @@ class PhasesDialog(QDialog):
 
     # ---- phases
     def _describe(self, spec) -> str:
+        """One line of HTML for the list: name, space group typeset, cell and source."""
         ph = phase_from_spec(spec)
         a, b, c, al, be, ga = ph.cell
         src = os.path.basename(spec["cif"]) if spec.get("cif") else "cell and space group"
-        return (f"{ph.name}  ·  {ph.space_group}  ·  a {a:.4f}, b {b:.4f}, c {c:.4f} Å; α {al:g}, β {be:g}, γ {ga:g}°"
-                f"  ·  {src}" + (f"  ·  {count(len(ph.notes), 'note')}" if ph.notes else ""))
+        return (f"{html.escape(ph.name)}  ·  {hm(ph.space_group)}  ·  <i>a</i> {a:.4f}, <i>b</i> {b:.4f}, "
+                f"<i>c</i> {c:.4f} Å; α {al:g}, β {be:g}, γ {ga:g}°  ·  {html.escape(src)}"
+                + (f"  ·  {count(len(ph.notes), 'note')}" if ph.notes else ""))
+
+    def _show_cell_form(self, on):
+        self.cell_form.setVisible(on)
+        self.btn_cell.setText("Or enter a cell and space group  " + ("▾" if on else "▸"))
 
     def _try_add(self, spec):
         try:
             self._describe(spec)
         except (CifError, Exception) as e:   # refused, with the reason
             name = os.path.basename(spec.get("cif", "")) or spec.get("name", "phase")
-            self.alert.setText(f"<b>{html.escape(name)} was not added.</b> {html.escape(str(e))}")
+            why = str(e)
+            if why.startswith(name + ": "):            # the reader names the file too
+                why = why[len(name) + 2:]
+            msg = f"<b>{html.escape(name)} was not added.</b> {rich(why[:1].upper() + why[1:])}"
+            if isinstance(e, CifError) and e.cell is not None:
+                # the file's cell does not fit its space group: offer both, to correct by hand
+                for sp, v in zip(self.cell, e.cell):
+                    sp.setValue(v)
+                self.ed_sg.setText(e.space_group or "")
+                self.ed_name.setText(e.name or "")
+                self.btn_cell.setChecked(True)
+                msg += (" The form below holds the file's cell and space group: correct the one that is wrong, "
+                        "then press <b>Add phase</b>.")
+            self.alert.setText(msg)
             self.alert_box.setVisible(True)
             return
         self.alert_box.setVisible(False)
         self.phases.append(spec)
+        self.btn_cell.setChecked(False)
         self._refresh()
 
     def _choose(self):
@@ -341,20 +502,23 @@ class PhasesDialog(QDialog):
             try:
                 text = self._describe(spec)
             except Exception as e:  # a file that was readable before but not now
-                text = f"{spec}: {e}"
-            QListWidgetItem(("Analysed: " if i == 0 else "Labels only: ") + text, self.list)
+                text = html.escape(f"{spec}: {e}")
+            QListWidgetItem(("<b>Analysed:</b> " if i == 0 else "<span>Labels only:</span> ") + text, self.list)
+        self.empty.setVisible(not self.phases)
+        self.list.setVisible(bool(self.phases))
+        self.list_buttons.setVisible(bool(self.phases))
         kind = None
         if self.phases:
             try:
                 ph = phase_from_spec(self.phases[0])
                 kind = stacking_kind(ph)
-                name = f"{ph.name} ({ph.space_group})"
+                name = f"{html.escape(ph.name)} ({hm(ph.space_group)})"
             except Exception:
                 kind = None
         if kind:
-            self.suggest_text.setText(f"<b>{html.escape(name)} can hold {kind} stacking faults.</b> The analysis is "
-                                      "off unless you turn it on: the same space groups include graphite, MoS₂, MAX "
-                                      "phases and NiAs types, where it may not be wanted.")
+            self.suggest_text.setText(f"<b>{name} can hold {kind} stacking faults.</b> The analysis is "
+                                      "off unless you turn it on: the same space groups include graphite, "
+                                      "MoS<sub>2</sub>, MAX phases and NiAs types, where it may not be wanted.")
         self.suggest.setVisible(bool(kind))
 
     # ---- ranges
@@ -479,6 +643,7 @@ class ResultsView(QWidget):
         self.fam = QTableWidget(0, 5)
         self.fam.setHorizontalHeaderLabels(["Family", "Lines", "Family fit", "Williamson–Hall within the family",
                                             "Role"])
+        self.fam.setItemDelegate(RichDelegate(self.fam))
         self.fam.verticalHeader().setVisible(False)
         self.fam.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.fam.horizontalHeader().setStretchLastSection(True)
@@ -500,11 +665,11 @@ class ResultsView(QWidget):
         f.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         lay = QVBoxLayout(f)
         lay.setSpacing(2)
-        lay.addWidget(label(html.escape(title), "tilelabel"))
-        val = label(html.escape(value), "tilevalue")
+        lay.addWidget(label(rich(title), "tilelabel"))
+        val = label(rich(value), "tilevalue")
         val.setTextInteractionFlags(Qt.TextSelectableByMouse)
         lay.addWidget(val)
-        lay.addWidget(label(html.escape(sub), "muted"))
+        lay.addWidget(label(rich(sub), "muted"))
         self.tiles.addWidget(f, r, c)
 
     def _clear_tiles(self):
@@ -570,8 +735,8 @@ class ResultsView(QWidget):
             mark = "✓" if ok else "!"
             return (f"<tr><td valign='top' style='padding:4px 8px 4px 0'><span style='background:{col};"
                     f"color:{t['pass_fg'] if ok else t['flag_fg']};padding:1px 6px;border-radius:4px'>{mark}</span></td>"
-                    f"<td style='padding:4px 0'><span style='color:{t['text']}'>{html.escape(title)}</span><br>"
-                    f"<span style='color:{t['label']};font-size:11px'>{html.escape(detail)}</span></td></tr>")
+                    f"<td style='padding:4px 0'><span style='color:{t['text']}'>{rich(title)}</span><br>"
+                    f"<span style='color:{t['label']};font-size:11px'>{rich(detail)}</span></td></tr>")
         rows = []
         pj, un = fr.projection, fr.unaffected
         if pj.get("tested"):
