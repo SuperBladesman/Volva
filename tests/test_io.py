@@ -58,3 +58,27 @@ def test_rejects_binary_and_garbage(tmp_path):
         load_pattern(_w(tmp_path, "x.raw", "binary"))
     with pytest.raises(LoadError):
         load_pattern(_w(tmp_path, "x.txt", "hello\nworld\n"))
+
+
+def _pdcif(block, x="_pd_proc_2theta_corrected", y="_pd_proc_intensity_total", scale=1.0):
+    rows = "\n".join(f"{a:.4f} {scale * b:.1f}" for a, b in zip(TT[::5], Y[::5]))
+    return f"data_{block}\n_diffrn_radiation_wavelength 1.5406\nloop_\n{x}\n{y}\n{rows}\n"
+
+
+def test_pdcif_prefers_measured_corrected_data_and_skips_calculated_blocks(tmp_path):
+    text = _pdcif("zno_meas") + _pdcif("zno_calc", scale=0.5) + _pdcif("zno_raw", x="_pd_meas_2theta_scan",
+                                                                       y="_pd_meas_counts_total")
+    p = load_pattern(_w(tmp_path, "zno.cif", text))
+    assert p.meta["pdcif_block"] == "zno_meas" and p.intensity.max() == pytest.approx(Y.max(), rel=0.01)
+    assert "zno_calc" in p.meta["note_pdcif"]
+
+
+@pytest.mark.parametrize("block", ["calcite_scan", "sample_calcined_800C"])
+def test_pdcif_measured_calcite_or_calcined_block_is_not_taken_for_calculated(tmp_path, block):
+    p = load_pattern(_w(tmp_path, "c.cif", _pdcif(block)))
+    assert p.meta["pdcif_block"] == block
+
+
+def test_pdcif_with_only_calculated_blocks_is_refused(tmp_path):
+    with pytest.raises(LoadError, match="only calculated"):
+        load_pattern(_w(tmp_path, "c.cif", _pdcif("phase1_calc")))

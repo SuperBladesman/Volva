@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-For 4.2.0. The changes for 4.1.4 are in the next section.
+For 4.2.0, which also carries the changes prepared for 4.1.4 (listed at the end of this section); there will be no separate 4.1.4.
 
 ### Added
 - **Indexing against a CIF or a cell** (#36). `AnalysisSettings(phases=[...], excluded_ranges=[...])`, or `volva-cli analyse --cif FILE ... --cell "a b c α β γ" --space-group SG --exclude LO-HI`; the first phase given, by `--cif` or `--cell`, is the one analysed. Völva lists each phase's allowed reflections in the scan range, with calculated powder intensities (|F|² over the whole cell × multiplicity × Lorentz–polarisation) when the CIF has atoms. It fits a specimen-displacement correction (Δ2θ = p cos θ) from peaks with only one line within reach, refitted without outliers, and gives each fitted peak a status: single, composite (two or more reflections of one phase within the observed FWHM), ambiguous (reflections of more than one phase), unindexed, or in an excluded range. Only single reflections of the first phase are used. The report gains an INDEXING section; the peaks CSV and the session file gain phase, status, calculated position and components; the session file records each CIF's SHA-256; the methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason (`volva/indexing.py`). A phase that cannot be read raises `CifError` (the command line exits with status 2) rather than leaving the analysis unindexed.
@@ -16,10 +16,44 @@ For 4.2.0. The changes for 4.1.4 are in the next section.
 - New thresholds in `constants.py` and the README table, each marked unsourced with its reason: `INDEX_TOL_SIGMA`, `INDEX_TOL_FWHM`, `INDEX_TOL_MAX_FWHM`, `UNRESOLVED_FWHM`, `MIN_DISPLACEMENT_LINES`, `DISPLACEMENT_SEARCH_DEG`, `DISPLACEMENT_OUTLIER_SIGMA`.
 - A regression test: an analysis without a cell gives exactly what 4.1.3 wrote for the shipped examples (session record, both CSVs, methods text and report; `tests/data/regression_4_1_3.json`), and a cell for CeO₂ changes only the labels.
 
+- **Powder CIF (pdCIF) patterns** are read, as NIST, APS 11-BM and the ICDD distribute them: measured data on a corrected angle scale are preferred, calculated patterns (blocks named with a separate `calc` token) are never used, weights become standard deviations, and the wavelength is taken from the file. The log names the block used.
+- **Certified-standard validation** (#64): `validation/srm1979.py` runs Völva on NIST's SRM 1979 certification data (data release mds2-2269) and compares each reflection's ⟨L⟩vol and ⟨L⟩area with the certificate (`validation/srm1979_certified.json`, Tables 3–5 of Cline *et al.*, 2020). Results are in VALIDATION.md.
+- **Family fit: crystallite shape** (#60). A cylinder (platelet or rod; height L_c, diameter 3π L_ab / 8, ⟨L⟩vol from a chord-length table good to 0.05 % for H/D = 0.001–1000 and to 0.04 % at 10⁻⁵ and 10⁵ through its edge rows) is fitted beside the ellipsoid. The ellipsoid is kept unless the cylinder's Akaike criterion is lower by more than 2 (`SHAPE_DELTA_AIC`); the report gives the difference. Chosen by the Akaike criterion alone, it lowered the false fault signal on unfaulted synthetic disc-shaped crystallites from p ≈ 0.013 to 0.006; with the ΔAIC rule it is rarely chosen on the validation grid (5 of 264), because neither single shape describes a population of shapes (VALIDATION.md §7).
+- **Faults separated from cross strain without a control line** (#59). When no control line can decide, or the control lines are broadened too, the family model is refitted with a cross-strain term X s added to every line (s ≥ 0, X = d*(xy) d*(z)/d*), on the family fit's lines and the usable control lines. When the lines span more than one |hk| (`JOINT_DXY_SPREAD`), cross strain alone is rejected at p < 0.0455 on as many degrees of freedom as there are fault terms (`JOINT_P`), and the fault term is still resolved with s free, the verdict is *Faulted*, with sizes and fault terms from this fit. The fault plot then takes X s off each excess.
+- **Fault analysis: the remaining review items** (#62).
+  - The calibration curve is inverted only where it rises with p.
+  - The design note's *affected lines merge* condition is in (`MERGE_FRACTION`), as a caution beside the verdict.
+  - In two-layer stacking, hk0 lines with h − k ≠ 3n form their own family, used for the in-plane size only when no hk0 line with h − k = 3n is available. Their rod passes through l = 0, and on the built-in recursion the breadth of 100 grew by about 8 % at B_rod = 0.15 nm⁻¹.
+  - Infinite Monte Carlo draws, from an unbounded size, now widen the size uncertainty instead of being dropped.
+- **Family fit: strain.** An isotropic strain term S d* is added when an F-test keeps it (`FAMILY_STRAIN_P`, `FAMILY_STRAIN_DSTAR_SPAN`). Without it the SRM 1979 15 nm data failed the unaffected test.
+
+- **Desktop application, redesigned** (#63). The four steps of an analysis (instrument profile, sample pattern, phases, settings) run down the left side as numbered cards, with **Analyse** always in view; the verdict and headline sit above the tabs, with the reflections table (use, 2θ, hkl, status, family, FWHM, η, β/βᵢ, size, flags) below. A *Results* tab opens with the verdict, the key numbers as tiles and, for stacking faults, the fault plot and a checklist of the tests behind the verdict. *Edit ▸ Phases, stacking and excluded ranges…* (Ctrl+P) takes CIFs by drag and drop or a typed cell, says why a file is refused, switches the stacking analysis and records a reason for each excluded range. A dark theme by default and a light one (*View ▸ Light theme*), in Crameri's batlow colours; plots stay on white, with the colour-blind-safe batlowS series and a marker for each.
+
+- **Validation grid** (#65): `validation/grid.py` makes, analyses and summarises 88 explicit-stack cases (ABC twins and inversions over p, thickness and diameter; two-layer persistent and isolated faults; a wrong-model control), 285 analyses. It found an additive offset of about +0.01 in ABC fault probabilities, caused by the spread of crystallite shapes, and set `FAULT_DETECTION_DB_ABC` = 0.012: below it, in ABC stacking and without agreeing control lines, the verdict is no faulting. Before it, 16 of 27 unfaulted patterns were called *Faulted* or *Faulting likely*; with it, none. The other provisional thresholds were checked and kept. Results and the working range are in VALIDATION.md §7.
+
+### Changed
+- **The stacking-fault analysis is opt-in** (#61). `stacking` now defaults to `"none"`; `"auto"` (command line `--stacking auto`) takes the model from the space group as before. When the space group allows layer stacking, the log says that the analysis is available.
+- **The family fit uses total sample breadths by default**, and adds the fault term to the Lorentzian part of a Voigt fault-free profile, not to the total breadth (exact when the fault-free profile is a Voigt, whose Fourier coefficients multiply; one Lorentzian share, the median of the unaffected lines, is assumed for every line, so it is an approximation where that share varies). Lorentzian parts alone overstated sizes by 25–90 % on synthetic and SRM 1979 data. `stacking_breadth="lorentzian"` keeps the old behaviour.
+- **Control test power** raised from 2σ to 3.65σ (`CONTROL_POWER_SIGMA`), so that a cross strain makes a control line "agree" by chance less than 5 % of the time; at 2σ a weak 116 did so half the time. Control lines narrower than the fault-free model now make the verdict *not explained*.
+- Verdicts list the three lines with the largest residuals when a χ² test fails, and give small probabilities to two significant figures.
+
+### Fixed
+- **Peak fitting (affects 4.1 results too):** two peaks whose cores fell inside each other's minimum fitting window (0.3°) but outside the grouping reach were fitted separately, each with the other unmodelled in its window. Both fits failed: on the SRM 1979 60 nm data the 112 and 201 lines (0.26° apart, 0.018° wide) were lost. Such peaks are now fitted together, and a window otherwise stops short of a neighbour (`WINDOW_MERGE_CORE_FWHM`, `WINDOW_CLEAR_FWHM`). The shipped examples, and the 4.1.3 regression test, are unchanged.
+- **Indexing:** a peak with a line of the same phase within 2 × its FWHM that no peak was fitted to is now composite, not single (`BLEND_FWHM`, `BLEND_MIN_INTENSITY`); on SRM 1979, 315 and 322 (0.13° apart) had been fitted as one line.
+- **CIF reading:** gemmi gave a block with an incomplete cell a 1 Å cubic cell without a word. Missing parameters are now filled in where the crystal system fixes them, with a note, and refused otherwise; a cell within 0.1 % and 0.1° of the space group's symmetry is made exact, with a note, and one further off is refused (NIST's SRM 1979 block gives γ = 90° for P6₃mc; `CELL_LENGTH_TOL`, `CELL_ANGLE_TOL`); monoclinic cells keep the angle of their own unique axis; a space group given only by its number is accepted when the number has one setting.
+
 ### Dependencies
 - gemmi (MPL-2.0), `>=0.7`, for CIFs, space groups and structure factors.
 
 ### Fixed after an independent review (before release)
+- A control line narrower than the fault-free model had its excess clamped at the model's Gaussian part, which removed the line's own error: a weak line 8 % narrow came out at millions of σ and made the verdict *not explained*. The inversion now continues below zero.
+- In two-layer stacking, with 100 and 200 but no 110 the control lines were put into the fit and could not test it.
+- A measured pdCIF block named for calcite or a calcined sample was taken for a calculated pattern.
+- The cylinder size term was clipped beyond H/D = 1:50 and could be badly wrong there; it is now right to 0.05 % from H/D = 10⁻⁵ to 10⁵.
+- The crystallite shape flipped between bottles of one powder on Akaike differences below 1.
+- The joint fit worked on residuals of a fit without cross strain, treated the shared size-model error as independent and used a fixed seed; it is now a refit of the whole family model (above).
+- The *affected lines merge* condition was reported as a hand-over beside a *Faulted* verdict; it is a caution.
+- After a second independent check: the joint fit is no longer adopted when its separation rests on one control line (each is left out in turn); it runs only when the control lines cannot decide or are broadened, so its Monte Carlo no longer costs seconds otherwise; the Methods text, report and families table describe the model actually used (cylinder, strain, cross strain) and are made after the joint fit; edits re-run the fault analysis off the GUI thread; long file and phase names wrap or elide instead of widening the window; the cylinder table's edge rows are used beyond it; equal cell values are kept exactly; the frozen app bundles the cylinder table; fewer than 50 Monte Carlo draws skip the fault analysis with a warning; a range typed with a decimal comma is read, and an unreadable one is refused when the phases window is applied.
 - A weak or Gaussian-only control line could let an unfaulted sample with a–c cross strain be called *Faulted*; the line's own error was counted twice in its test. A control line now counts only if it could have seen the cross strain that would explain the affected lines, and a line whose Lorentzian part was not resolved is not used (`CONTROL_POWER_SIGMA`). A negative-control test with a weakened 116 covers it.
 - The GSAS-II Layers input placed the oxygens of each slab the wrong way round, which made the interlayers octahedral instead of prismatic; the validation patterns were remade.
 - Guided fitting no longer tries a line within three FWHM of a fitted peak, rejects a guided fit narrower than 0.7 × the expected FWHM, and subtracts each accepted guided line before the next (`GUIDED_CLEARANCE_FWHM`, `GUIDED_MIN_WIDTH`).
@@ -27,22 +61,22 @@ For 4.2.0. The changes for 4.1.4 are in the next section.
 - A stacking model forced on a cell that is neither hexagonal nor rhombohedral is refused with a warning; one that does not match the space group is warned about.
 - An upper bound above 0.20 now hands over instead of being quoted. The methods text says when the size was isotropic or the controls had to be fitted. Three literals that duplicated moved thresholds now use the constants.
 
-## Unreleased, for 4.1.4
-
-### Added
+### Prepared for 4.1.4: added
 - **Methods text.** Edit ▸ Copy methods text (Ctrl+Shift+C) copies a Methods paragraph describing the analysis as run: the version and its DOI, the peak model and Kα2 handling, the background, the reflections used, the standard and the instrument model, how the instrument was removed, the size convention and K, the six methods, the Monte Carlo and calibration uncertainties, and which method the quoted value comes from, followed by the citation. The *Result* tab shows it, every export writes it as `<name>_methods.txt`, and `volva.report.methods_text(result)` returns it (#32).
 - `volva/citation.py` holds the DOI for all versions and the DOI of each release; the About box gives the citation.
 - **Verdict.** A few words above the headline say what kind of answer the analysis gives (size and strain resolved, size resolved, a lower bound only, anisotropic, approximate, or not reported), coloured by level. It is also the first line of the result in the text report, and a `# Verdict:` header line in the summary CSV (`Interpretation.verdict`, `verdict_level`) (#33).
 - Each tab carries a tooltip saying what it shows; the method tabs say what the method assumes (`volva.methods.ASSUMPTIONS`) (#33).
 - Alt+← and Alt+→ step through the reflections on the *Peak* tab, and moving through the peak table moves the *Peak* tab with it (#33).
 
-### Changed
+### Prepared for 4.1.4: changed
 - Axis labels are written as quantity / unit (2θ / °, Size / nm, β cos θ / mrad), in place of quantity (unit) (#33).
 
-### Repository
+### Prepared for 4.1.4: repository
 - CI uses actions/checkout@v5 and actions/setup-python@v6, which run on Node.js 24; GitHub has deprecated Node.js 20 (#22).
+- `volva-cli --help` names the program `volva-cli`, not `volva`, which starts the desktop app (#26).
+- Documentation fixes (#25): no test count in `environment.yml`; copyright 2025–2026; generic instrument examples in the calibration note; dates with ordinals everywhere, including those `tools/bump_version.py` writes; users' own patterns, profiles, CIFs and tables at the top level are ignored by git.
 
-## 4.1.3: 16 November 2026
+## 4.1.3: 16th November 2026
 
 Preparation for the first public release. No change to any result.
 
@@ -67,7 +101,7 @@ Preparation for the first public release. No change to any result.
 - README rewritten for the public repository: installation with pip, a check on the synthetic examples, the command line and the Python interface. Corrected: 4.1.2 had 48 tests, not 42 (there are now 52), and asymmetry is fitted (split pseudo-Voigts, from 4.1.1), so the limitation that said it was not modelled has gone.
 
 
-## 4.1.2: 24 September 2026
+## 4.1.2: 24th September 2026
 
 Prompted by slow, noise-dominated analyses of four real laboratory patterns run at a 3σ detection threshold.
 
@@ -91,7 +125,7 @@ Prompted by slow, noise-dominated analyses of four real laboratory patterns run 
 - Method table in the text report no longer runs columns together.
 
 
-## 4.1.1: 24 September 2026
+## 4.1.1: 24th September 2026
 
 Changes prompted by the first calibration from a real LaB₆ scan.
 
@@ -112,7 +146,7 @@ Changes prompted by the first calibration from a real LaB₆ scan.
 - Strain from methods that find no Gaussian broadening reads "none detected".
 
 
-## 4.1.0: 24 September 2026
+## 4.1.0: 24th September 2026
 
 This release rebuilds Völva 4.0 as a package with a PySide6 desktop application. The audit IDs (C1–C5, M1–M8) refer to *Völva 4.0 audit for lab rollout*.
 

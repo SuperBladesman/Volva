@@ -12,7 +12,7 @@ hidden += collect_submodules("gemmi")
 a = Analysis(
     ["volva_app.py"],
     pathex=["."],
-    datas=[("volva/gui/volva.ico", "volva/gui"), ("examples", "examples"),
+    datas=[("volva/gui/volva.ico", "volva/gui"), ("volva/cylinder_table.npy", "volva"), ("examples", "examples"),
            ("README.md", "."), ("VALIDATION.md", "."), ("CHANGELOG.md", ".")],
     hiddenimports=hidden,
     excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "notebook", "pytest"],

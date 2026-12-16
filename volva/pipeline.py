@@ -47,9 +47,10 @@ class AnalysisSettings:
     # "space_group": symbol}, optionally with "name"; the first is the phase analysed.
     phases: List[dict] = field(default_factory=list)
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
+    excluded_reasons: List[str] = field(default_factory=list)          # optional, one per range, for the record
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
-    stacking: str = "auto"             # "auto" (from the space group), "abc", "two-layer" or "none"
-    stacking_breadth: str = "lorentzian"   # family fit on "lorentzian" parts (default), "total" breadths, or "auto"
+    stacking: str = "none"             # opt-in: "auto" (model from the space group), "abc", "two-layer" or "none"
+    stacking_breadth: str = "total"        # family fit on "total" sample breadths (default), "lorentzian" parts, or "auto"
 
     @property
     def K(self) -> float:
@@ -143,6 +144,8 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
     for k, v in pattern.meta.items():
         if k.startswith("warning"):
             res.warnings.append(v)
+        elif k.startswith("note"):
+            log.append(v)
     log.append(f"Wavelength: Kα1 {wl['ka1']:.6f} nm, Kα2 {wl['ka2']:.6f} nm, ratio {wl['ratio']:.2f}; "
                f"doublet {'fitted' if settings.doublet else 'not fitted'}")
     if settings.wavelength == "From file" and not pattern.wavelength:
@@ -231,7 +234,7 @@ def _index(res: AnalysisResult):
     would describe an analysis that was not the one requested."""
     from .indexing import AMBIGUOUS, COMPOSITE, SINGLE, Assignment, IndexResult, exclusion, index_peaks
     s, log = res.settings, res.log
-    excluded = [tuple(r) for r in s.excluded_ranges]
+    excluded = [(float(r[0]), float(r[1])) for r in s.excluded_ranges]
     if s.phases:
         from .cif import phase_from_spec
         phases = [phase_from_spec(spec) for spec in s.phases]
@@ -254,8 +257,10 @@ def _index(res: AnalysisResult):
         log.append(f"Indexing against {names}: " + ", ".join(f"{n} {k}" for k, n in ix.counts().items()))
     n_ex = sum(1 for p in res.peaks if p.status == "excluded range")
     if excluded:
-        log.append(f"Excluded ranges {', '.join(f'{min(a, b):g}–{max(a, b):g}°' for a, b in excluded)}: "
-                   f"{n_ex} peak(s) left out")
+        reasons = list(getattr(s, "excluded_reasons", []) or [])
+        parts = [f"{min(a, b):g}–{max(a, b):g}°" + (f" ({reasons[i]})" if i < len(reasons) and reasons[i] else "")
+                 for i, (a, b) in enumerate(excluded)]
+        log.append(f"Excluded ranges {', '.join(parts)}: {n_ex} peak(s) left out")
     for n in ix.notes:
         log.append(f"  {n}")
 

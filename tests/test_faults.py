@@ -16,7 +16,7 @@ D2 = 1.12 / 2
 
 def _p3(profile, B, seed=2, **kw):
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=B, seed=seed, **kw)
-    return run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    return run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
 
 
 def test_unfaulted_p3_is_not_called_faulted(profile):
@@ -53,7 +53,7 @@ def test_shift_test_sees_opposite_shifts(profile):
 
 def _p2(profile, B):
     t, y, _ = synth.layered_pattern(P2CELL, "P 63/m m c", Lc=20, Lab=40, B_rod=B, seed=3, fault_families="two-layer")
-    return run_analysis(Pattern(t, y, path="p2.xy"), profile, AnalysisSettings(phases=[P2], mc_samples=200))
+    return run_analysis(Pattern(t, y, path="p2.xy"), profile, AnalysisSettings(phases=[P2], stacking="auto", mc_samples=200))
 
 
 def test_parity_test_finds_persistent_faults(profile):
@@ -74,7 +74,7 @@ def test_isolated_faults_leave_no_parity_difference(profile):
 def test_too_few_lines_are_not_assessed(profile):
     t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2,
                                     tt=np.arange(10, 40, 0.02))
-    res = run_analysis(Pattern(t, y, path="p3s.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=100))
+    res = run_analysis(Pattern(t, y, path="p3s.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=100))
     fr = res.stacking.faults
     assert not fr.assessed and ("unaffected" in fr.reason or "no family fit" in fr.reason)
 
@@ -96,20 +96,38 @@ def test_verdicts_follow_the_design_table(profile):
 
 
 def test_no_control_line_gives_not_separated(profile):
-    # weaken the control lines 113, 116 and 119 to nothing: faulting cannot be separated from strain
+    # weaken the control lines 113, 116 and 119 and every |hk| = 2 line to nothing: with one |hk| left,
+    # faults and an a-c cross strain broaden the lines in the same proportion and cannot be separated
     w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
-    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
-    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    for l in range(-12, 13):
+        for hk in ((2, 0), (0, 2), (-2, 0), (0, -2), (2, -2), (-2, 2)):
+            w[(hk[0], hk[1], l)] = 1e-6
+    # B_rod = 0.04 (d B_rod 0.022) is above the ABC detection limit, which applies without control lines
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, weights=w)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     fr = res.stacking.faults
     assert fr.control["status"] == "none"
+    assert not fr.joint.get("separates")
     assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
     assert "≤" in res.interpretation.headline
+
+
+def test_joint_fit_separates_faults_without_a_control_line(profile):
+    """#59: with no control line, the |hk| = 2 lines still separate faults from an a-c cross strain."""
+    w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, weights=w)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    fr = res.stacking.faults
+    assert fr.control["status"] == "none"
+    assert fr.joint.get("separates") and fr.joint.get("used")
+    assert fr.verdict_key == "faulted"
+    assert abs(fr.B_rod - 0.04) < 3 * fr.B_rod_err + 0.004
 
 
 def test_spacing_disorder_is_not_explained(profile):
     # broaden the 00l lines with l (a spread of layer spacings): the unaffected test must fail
     t, y, truth = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, spacing_spread=0.004)
-    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     assert res.stacking.faults.verdict_key == "not explained"
     assert res.interpretation.verdict.startswith("hkl-dependent broadening")
 
@@ -121,5 +139,64 @@ def test_cross_strain_with_a_weak_control_line_is_never_called_faulted(profile):
     for wt, seed in ((0.3, 2), (0.3, 5), (0.12, 2), (0.12, 5)):
         t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.0, seed=seed,
                                         weights={(1, 1, 6): wt}, cross=cross)
-        res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=200))
+        res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
         assert res.stacking.faults.verdict_key != "faulted", seed
+
+
+def test_merging_lines_are_a_caution_not_a_hand_over():
+    from volva import stacking as S
+    from volva.faults import _merge_check
+    st = S.StackingResult(model=S.ABC, phase="P3", a_nm=0.289, c_nm=1.68, layer_nm=0.56, size_label="L_vol", K=1.0)
+    st.L_c, st.L_ab, st.B_rod = 20.0, 40.0, {S.FAFFECTED: 0.5}
+    # three affected lines 0.05 degrees apart: at B_rod = 0.5 nm^-1 they are far wider than their gaps
+    st.all_lines = [((1, 0, l), 36.0 + 0.05 * i, S.FAFFECTED, 0.5, 60.0, 4.0) for i, l in enumerate((1, 4, 7))]
+    assert "merge" in _merge_check(st, 0.15406)
+    st.B_rod = {S.FAFFECTED: 0.0}
+    st.all_lines = [((1, 0, l), 20.0 + 10 * i, S.FAFFECTED, 0.5, 60.0, 4.0) for i, l in enumerate((1, 4, 7))]
+    assert _merge_check(st, 0.15406) == ""
+
+
+def test_a_small_abc_fault_term_without_agreeing_controls_is_below_the_detection_limit(profile):
+    """The floor from the validation grid (#65): d B_rod < FAULT_DETECTION_DB_ABC is not faulting unless
+    the control lines agree with the fault-free model."""
+    from volva import constants as C
+    from volva.faults import apply_verdict
+    res = _p3(profile, 0.02)
+    st, fr = res.stacking, res.stacking.faults
+    assert st.layer_nm * fr.B_rod < C.FAULT_DETECTION_DB_ABC and fr.control["status"] == "agree" and fr.resolved
+    # the same fault term with no control line to check the size model is not reported as faulting
+    from volva.faults import analyse
+    for r in st.lines:
+        if r.family == "control":
+            r.used = False
+    fr2 = analyse(st, {p.hkl: p for p in res.peaks}, res.wavelength["ka1"])
+    assert fr2.control["status"] == "none" and fr2.below_floor and not fr2.resolved
+    st.faults = fr2
+    apply_verdict(res)
+    assert fr2.verdict_key == "no faulting"
+    assert any("detection limit" in f.text for f in res.interpretation.findings)
+
+
+def test_an_adopted_joint_fit_is_the_family_model(profile):
+    """After the joint fit is adopted, predict() and the stored chi2 include the cross-strain term."""
+    from volva.stacking import line_sigma
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, cross=0.0075)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    st, fr = res.stacking, res.stacking.faults
+    assert fr.joint.get("used") and st.cross_in_fit and fr.verdict_key == "faulted"
+    chi2 = sum(((r.beta_L - st.predict(r)) / line_sigma(r)) ** 2 for r in st.lines if r.in_fit)
+    assert chi2 == pytest.approx(st.chi2, rel=1e-9)
+    # the families table is made after the joint fit, so its sizes are the adopted ones
+    hk0 = next(f for f in st.families if f.family == "hk0")
+    assert hk0.size_nm == st.L_ab
+    from volva.report import methods_text
+    assert "cross-strain term" in methods_text(res)
+
+
+def test_a_separation_resting_on_one_control_line_is_not_adopted(profile):
+    """Review of #67: one mis-measured control line must not decide the joint fit."""
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=5, cross=0.0075)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    fr = res.stacking.faults
+    assert fr.joint.get("fragile") == ["116"] and not fr.joint.get("separates")
+    assert fr.verdict_key != "faulted"

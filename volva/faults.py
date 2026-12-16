@@ -29,7 +29,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from . import constants as C
-from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FODD, TWO_LAYER, StackingResult
+from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FHK0T, FODD, TWO_LAYER, StackingResult
 
 
 @dataclass
@@ -51,7 +51,8 @@ class FaultResult:
     n_affected: int = 0
     B_rod: float = np.nan                  # 1/nm (ABC; for two-layer the l even slope)
     B_rod_err: float = np.nan
-    resolved: bool = False                 # fault term > FAULT_SIGNIFICANCE sigma
+    resolved: bool = False                 # fault term > FAULT_SIGNIFICANCE sigma (and above the ABC floor)
+    below_floor: bool = False              # resolved in sigma, but below FAULT_DETECTION_DB_ABC
     Lambda_c: float = np.nan               # nm
     Lambda_c_err: float = np.nan
     probabilities: List[Probability] = field(default_factory=list)
@@ -60,7 +61,9 @@ class FaultResult:
     control: dict = field(default_factory=dict)
     shift: dict = field(default_factory=dict)
     parity: dict = field(default_factory=dict)
+    joint: dict = field(default_factory=dict)       # faults and a-c cross strain fitted together (#59)
     handover: List[str] = field(default_factory=list)
+    cautions: List[str] = field(default_factory=list)   # shown as warnings; they do not change the verdict
     notes: List[str] = field(default_factory=list)
     verdict: str = ""
     verdict_level: str = ""
@@ -83,14 +86,22 @@ def _residual_test(st: StackingResult, rows, nparam) -> dict:
         return dict(tested=False, chi2=np.nan, dof=dof, p=np.nan, passed=True,
                     note=f"not testable: {len(rows)} line(s) for {nparam} parameter(s)")
     s = 0.0
+    z = []
     for r in rows:
-        b = st.B_rod.get(r.family, 0.0)
-        model = r.model_size + r.F * b
+        model = st.predict(r)
         sig = line_sigma(r)
-        s += ((r.beta_L - model) / sig) ** 2
+        z.append((r.label, (r.beta_L - model) / sig, r.dstar))
+        s += z[-1][1] ** 2
     p = float(_chi2.sf(s, dof))
+    worst = sorted(z, key=lambda t: -abs(t[1]))[:3]
     return dict(tested=True, chi2=float(s), dof=int(dof), p=p, passed=p >= C.PROJECTION_TEST_P,
-                lines=[r.label for r in rows])
+                lines=[r.label for r in rows],
+                worst=[(lab, round(float(v), 1), round(float(d), 2)) for lab, v, d in worst])
+
+
+def _worst_text(test) -> str:
+    w = test.get("worst") or []
+    return ("; largest residuals " + ", ".join(f"{lab} {v:+.1f} σ (d* {d:.1f} nm⁻¹)" for lab, v, d in w)) if w else ""
 
 
 def _convert_abc(st: StackingResult, fr: FaultResult, lines_fit) -> None:
@@ -213,7 +224,9 @@ def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> 
 def _predicted_breadth_deg(st: StackingResult, F, phi, ds, family, lam_nm) -> float:
     """Integral breadth (degrees 2θ) the family model gives a line, sample part only."""
     c, s = np.cos(np.radians(phi)), np.sin(np.radians(phi))
-    b = st.K * np.hypot(c / st.L_c, s / st.L_ab) + F * st.B_rod.get(family, 0.0)
+    X = ds * np.sin(np.radians(phi)) * np.cos(np.radians(phi))         # cross-strain shape, as cross_shape
+    b = st.add_lorentzian(float(st.size_term(phi)) + st.strain_S * ds, F * st.B_rod.get(family, 0.0)
+                          + st.cross_s * X)
     th = np.arcsin(min(lam_nm * ds / 2, 1.0))
     return float(np.degrees(b * lam_nm / np.cos(th)))
 
@@ -235,17 +248,18 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
     aff = [r for r in st.lines if r.in_fit and r.family in st.B_rod and np.isfinite(r.excess)]
     def X(r):
         return float(np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar)
-    num = sum(X(r) * r.excess / line_sigma(r) ** 2 for r in aff)
-    den = sum(X(r) ** 2 / line_sigma(r) ** 2 for r in aff)
+    num = sum(X(r) * r.excess / r.excess_sigma ** 2 for r in aff)
+    den = sum(X(r) ** 2 / r.excess_sigma ** 2 for r in aff)
     s_cross = num / den if den > 0 else 0.0
     weak, z = [], []
+    usable = [r.label for r in ctrl]
     for r in ctrl:
         if not r.L_resolved:
             # 4.1 put the whole breadth into the Gaussian part, so the line says nothing about the
             # Lorentzian broadening the test compares; a weak line's total breadth was not reliable either
             weak.append(f"{r.label} (its Lorentzian part was not resolved)")
             continue
-        ex, sig = r.excess, float(np.hypot(line_sigma(r), r.model_size_err))
+        ex, sig = r.excess, r.excess_sigma
         predicted = max(s_cross, 0.0) * X(r)
         # the power requirement matters only when there is a fault-like excess to explain
         excess_found = any(st.B_rod[f] > C.FAULT_SIGNIFICANCE * st.B_rod_err.get(f, np.inf) for f in st.B_rod)
@@ -260,16 +274,28 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
         parts = (["left out: " + "; ".join(tails)] if tails else []) + \
                 (["too weak to detect the cross strain that would explain the affected lines: " + "; ".join(weak)]
                  if weak else [])
-        fr.control = dict(status="none", note="; ".join(parts) if parts else note)
+        fr.control = dict(status="none", note="; ".join(parts) if parts else note, usable=usable)
         return
     broad = [lab for lab, v in z if v > C.CONTROL_AGREEMENT]
     agree = [lab for lab, v in z if abs(v) <= C.CONTROL_AGREEMENT]
     status = "broadened" if broad else ("agree" if agree else "narrower")
     fr.control = dict(status=status, lines=[(lab, round(float(v), 2)) for lab, v in z],
-                      cross_strain_per_nm=float(s_cross))
+                      cross_strain_per_nm=float(s_cross), usable=usable)
     notes = (["left out: " + "; ".join(tails)] if tails else []) + (["too weak to test: " + "; ".join(weak)] if weak else [])
     if notes:
         fr.control["note"] = "; ".join(notes)
+
+
+def _joint_fit(st: StackingResult, fr: FaultResult, peaks_by_label):
+    """Faults and an a–c cross strain fitted together (#59): the family model refitted with s X added to every
+    line, on the family fit's lines and the usable control lines. X / F = d*(xy) is the same for every line
+    with the same |hk|, so the two separate only when the lines span more than one |hk|. See
+    stacking.joint_refit for the test."""
+    from .stacking import joint_refit
+    n_draws = min((len(v) for v in st.B_rod_draws.values()), default=C.FAMILY_MC_DRAWS)
+    info, sol = joint_refit(st, peaks_by_label, set(fr.control.get("usable", [])), n_draws)
+    fr.joint = info
+    return sol
 
 
 def _two_layer(st: StackingResult, fr: FaultResult) -> None:
@@ -321,10 +347,30 @@ def _two_layer(st: StackingResult, fr: FaultResult) -> None:
         fr.probabilities.append(pr)
 
 
+def _merge_check(st: StackingResult, lam_nm: float) -> str:
+    """The design note's 'affected lines merge' condition (#62), reported as a caution: at the fitted fault
+    broadening, do most affected lines overlap a neighbouring line (predicted integral breadth wider than
+    the gap)?"""
+    aff = [t for t in st.all_lines if t[2] in st.B_rod]
+    if len(aff) < 2:
+        return ""
+    pos = np.array(sorted(t[1] for t in st.all_lines))
+    n = 0
+    for hkl, tt, fam, F, phi, ds in aff:
+        gaps = np.abs(pos - tt)
+        gaps = gaps[gaps > 1e-6]
+        if len(gaps) and _predicted_breadth_deg(st, F, phi, ds, fam, lam_nm) > gaps.min():
+            n += 1
+    if n >= C.MERGE_FRACTION * len(aff):
+        return (f"the affected lines merge: {n} of {len(aff)} would be wider than the gap to their nearest line at "
+                "the fitted fault broadening, so their breadths cannot be measured line by line")
+    return ""
+
+
 def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr = FaultResult(model=st.model)
     fams = (FAFFECTED,) if st.model == ABC else (FEVEN, FODD)
-    unaff = [r for r in st.lines if r.used and r.in_fit and r.family in (F00L, FHK0, FCONTROL)]
+    unaff = [r for r in st.lines if r.used and r.in_fit and r.family in (F00L, FHK0, FHK0T, FCONTROL)]
     aff = [r for r in st.lines if r.used and r.in_fit and r.family in fams]
     fr.n_unaffected, fr.n_affected = len(unaff), len(aff)
     if not st.fit_ok:
@@ -335,10 +381,32 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
                      f"{C.MIN_FAULT_UNAFFECTED} and {C.MIN_FAULT_AFFECTED}")
         return fr
     fr.assessed = True
-    nsize = 1 if st.isotropic else 2
+    nsize = (1 if st.isotropic else 2) + (1 if st.strain_in_fit else 0)
     fr.projection = _residual_test(st, aff, len(st.B_rod))
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
+    sol = None
+    if fr.control.get("status") in ("none", "broadened"):
+        # only when the control lines cannot decide, or are broadened too: otherwise the joint fit's result
+        # would not be used, and its Monte Carlo refits cost seconds
+        sol = _joint_fit(st, fr, peaks_by_label)
+    else:
+        fr.joint = dict(tested=False, note=f"not needed: the control lines {fr.control.get('status')}")
+    if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened"):
+        # The control lines either could not test the family fit (none) or are broader than it (broadened);
+        # the joint fit separates the faults from a cross strain, so it becomes the family model: sizes,
+        # strain, fault terms and their draws are taken from it, with the cross strain free.
+        from .stacking import use_solution
+        fr.joint["family_fit_B"] = {f: float(st.B_rod[f]) for f in fr.joint["families"]}
+        use_solution(st, sol)
+        fr.joint["used"] = True
+        fr.projection = _residual_test(st, aff, len(st.B_rod) + 1)
+        fr.unaffected = _residual_test(st, unaff, nsize)
+        fr.notes.append(f"Faults separated from an a–c cross strain by refitting the family model with both "
+                        f"({len(fr.joint['lines'])} lines of more than one |hk|): cross strain alone is rejected "
+                        f"(Δχ² = {fr.joint['delta_chi2']:.1f} on {len(st.B_rod)} d.o.f., p = {fr.joint['p']:.2g}); "
+                        f"s = {1000 * st.cross_s:.1f} ± {1000 * st.cross_s_err:.1f} × 10⁻³ (held at or above "
+                        "zero); the sizes and fault terms below are from this fit.")
     if st.model == ABC:
         b, e = st.B_rod[FAFFECTED], st.B_rod_err[FAFFECTED]
         fr.B_rod, fr.B_rod_err = b, e
@@ -349,6 +417,12 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.resolved = bool(np.isfinite(fr.B_rod) and fr.B_rod > C.FAULT_SIGNIFICANCE * fr.B_rod_err)
     if st.model == TWO_LAYER and fr.parity.get("significant"):
         fr.resolved = True
+    if (st.model == ABC and fr.resolved and st.layer_nm * fr.B_rod < C.FAULT_DETECTION_DB_ABC
+            and fr.control.get("status") != "agree"):
+        # significant against the line errors, but within the offset that a spread of crystallite shapes
+        # gives unfaulted powders (validation grid, #65). Control lines that agree with the model have
+        # checked it between 00l and hk0, where that offset arises, so then the floor does not apply.
+        fr.resolved, fr.below_floor = False, True
     draws = np.concatenate([st.B_rod_draws[f] for f in st.B_rod_draws if f in (FAFFECTED, FEVEN)]) \
         if st.B_rod_draws else np.array([])
     if fr.resolved and fr.B_rod > 0:
@@ -358,11 +432,16 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     # reasons to hand over to a full fault refinement
     if fr.projection.get("tested") and not fr.projection["passed"]:
         fr.handover.append(f"the affected lines do not follow |l|/(c d*) (χ² {fr.projection['chi2']:.1f} for "
-                           f"{fr.projection['dof']} d.o.f., p = {fr.projection['p']:.2g})")
+                           f"{fr.projection['dof']} d.o.f., p = {fr.projection['p']:.2g}{_worst_text(fr.projection)})")
+    if fr.control.get("status") == "narrower":
+        fr.handover.append("the control lines are narrower than the fault-free model predicts ("
+                           + ", ".join(f"{lab} {v:+.1f} σ" for lab, v in fr.control["lines"])
+                           + "), so the size model does not describe them")
     if fr.unaffected.get("tested") and not fr.unaffected["passed"]:
         fr.handover.append(f"the unaffected lines do not follow the size model (χ² {fr.unaffected['chi2']:.1f} for "
-                           f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}); unequal layer spacings "
-                           "or another hkl-dependent broadening")
+                           f"{fr.unaffected['dof']} d.o.f., p = {fr.unaffected['p']:.2g}{_worst_text(fr.unaffected)}); "
+                           "unequal layer spacings, another hkl-dependent broadening, or line breadths distorted "
+                           "where lines crowd together at high angle")
     # a bound quoted at value + 2 sigma must also lie in range, or the verdict would quote it
     for p in fr.probabilities:
         if p.in_range and np.isfinite(p.value) and np.isfinite(p.err) and p.value + 2 * p.err > C.FAULT_MAX \
@@ -371,6 +450,9 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
             p.note = (p.note + "; " if p.note else "") + f"its upper bound exceeds {C.FAULT_MAX:g}"
     if fr.resolved and any(not p.in_range for p in fr.probabilities):
         fr.handover.append("the fault probability is beyond the range in which breadths give it")
+    merged = _merge_check(st, lam_nm)
+    if fr.resolved and merged:
+        fr.cautions.append(merged + "; a full fault refinement (FAULTS, TOPAS) will be more reliable")
     if fr.parity.get("status") == "reversed":
         fr.handover.append(fr.parity["note"])
     return fr
@@ -378,19 +460,30 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
 
 # ------------------------------------------------------------------ verdicts (#46)
 def _pv(v, e, digits=3):
+    """Value ± error, with enough decimals that the error shows two significant figures when it is small."""
+    if np.isfinite(e) and e > 0:
+        digits = max(digits, min(6, 1 - int(np.floor(np.log10(e)))))
     return f"{v:.{digits}f} ± {e:.{digits}f}" if np.isfinite(e) else f"{v:.{digits}f}"
+
+
+def _bound(v):
+    """An upper bound to two significant figures."""
+    d = max(3, min(6, 1 - int(np.floor(np.log10(v))))) if v > 0 else 3
+    return f"{v:.{d}f}"
 
 
 def _sizes_text(st: StackingResult) -> str:
     n00 = len([r for r in st.lines if r.in_fit and r.family == F00L])
-    nhk = len([r for r in st.lines if r.in_fit and r.family == FHK0])
-    naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FCONTROL)])
+    nhk = len([r for r in st.lines if r.in_fit and r.family in (FHK0, FHK0T)])
+    naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FHK0T, FCONTROL)])
+    nct = len([r for r in st.lines if r.in_fit and r.family == FCONTROL])
+    ctl = f", {nct} control" if nct else ""
     lab = st.size_label
     if st.isotropic:
         return (f"{lab} {st.L_c:.1f} ± {st.L_c_err:.1f} nm, isotropic (no in-plane unaffected line), "
-                f"from {n00} 00l and {naf} affected lines")
+                f"from {n00} 00l{ctl} and {naf} affected lines")
     return (f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm "
-            f"(fitted to {n00} 00l, {nhk} hk0 and {naf} affected lines)")
+            f"(fitted to {n00} 00l, {nhk} hk0{ctl} and {naf} affected lines)")
 
 
 _NAMES = {"twin": "twins", "inversion": "isolated inversions", "persistent": "persistent (growth) faults",
@@ -403,7 +496,7 @@ def _probs_text(fr: FaultResult, bound: bool) -> str:
         if not np.isfinite(p.value):
             continue
         if bound:
-            parts.append(f"≤ {p.value + 2 * (p.err if np.isfinite(p.err) else 0):.3f} if {_NAMES[p.model]}")
+            parts.append(f"≤ {_bound(p.value + 2 * (p.err if np.isfinite(p.err) else 0))} if {_NAMES[p.model]}")
         else:
             parts.append(f"{_pv(p.value, p.err)} if {_NAMES[p.model]}")
     return " or ".join(parts)
@@ -440,9 +533,12 @@ def apply_verdict(res) -> None:
     it.add("info", "Stacking faults", f"{model}: {brod}; " + "; ".join(tests) + ".")
     for n in fr.notes + [p.note for p in fr.probabilities if p.note]:
         it.add("info", "Stacking faults", n)
+    for c in fr.cautions:
+        it.add("warning", "Stacking faults", c[0].upper() + c[1:] + ".")
     not_explained = ((fr.projection.get("tested") and not fr.projection["passed"])
                      or (fr.unaffected.get("tested") and not fr.unaffected["passed"])
-                     or fr.parity.get("status") == "reversed")
+                     or fr.parity.get("status") == "reversed"
+                     or fr.control.get("status") == "narrower")
     beyond = fr.resolved and any(not p.in_range for p in fr.probabilities)
     sizes = _sizes_text(st)
     replace = True
@@ -456,8 +552,17 @@ def apply_verdict(res) -> None:
         key, level = "no faulting", it.verdict_level
         replace = False
         lim = fr.B_rod + C.FAULT_SIGNIFICANCE * fr.B_rod_err
-        it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
-                                        f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
+        if fr.below_floor:
+            tw = fr.prob("twin")
+            it.add("ok", "Stacking faults",
+                   f"No faulting resolved: the fault term (d B_rod = {st.layer_nm * fr.B_rod:.4f}"
+                   + (f", twin probability {tw.value:.3f}" if tw is not None else "")
+                   + f") is below the detection limit, d B_rod = {C.FAULT_DETECTION_DB_ABC:g} (twin probability "
+                   f"{2 * C.FAULT_DETECTION_DB_ABC:.3f}). Unfaulted powders with a spread of crystallite shapes give "
+                   f"a fault term this large (VALIDATION.md §7). Family fit: {sizes}.")
+        else:
+            it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
+                                            f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
         text, head = "No faulting resolved", ""
     elif beyond:
         key, level = "beyond range", "warning"
@@ -465,9 +570,9 @@ def apply_verdict(res) -> None:
         head = (f"Faulted beyond what breadths can quantify: stacking coherence length Λ_c = "
                 f"{fr.Lambda_c:.1f} nm; the fault probability exceeds {C.FAULT_MAX:g} under at least one model. "
                 "Refine the stacking with a full fault model (FAULTS or TOPAS).")
-    elif fr.control.get("status") == "agree":
+    elif fr.control.get("status") == "agree" or fr.joint.get("used"):
         key, level = "faulted", "info"
-        text = f"Faulted: sizes from unaffected lines; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
+        text = f"Faulted: sizes from the family fit; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
         favour = ""
         if st.model == ABC and fr.shift.get("status") == "isolated inversions favoured":
             pi = fr.prob("inversion")

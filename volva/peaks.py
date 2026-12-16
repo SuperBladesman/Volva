@@ -188,8 +188,13 @@ def _drop_ka2(cands, wl, step, log):
 # ---------------------------------------------------------------------------
 # Grouping
 # ---------------------------------------------------------------------------
-def group_candidates(cands: List[Candidate], wl, doublet=True, reach=2.5, max_group=8):
-    """Group candidates whose fitting windows overlap."""
+def group_candidates(cands: List[Candidate], wl, doublet=True, reach=2.5, max_group=8,
+                     window_reach=3.0, min_half_window=0.3):
+    """Group candidates whose fitting windows overlap.
+
+    Two candidates are fitted together when their profiles overlap (reach x FWHM each) or when the core
+    of one (WINDOW_MERGE_CORE_FWHM x its FWHM about its centre) lies inside the other's fitting window
+    (as fit_group sets it): a sharp neighbour inside a window is better fitted than left out."""
     if not cands:
         return []
     cands = sorted(cands, key=lambda c: c.pos)
@@ -198,11 +203,20 @@ def group_candidates(cands: List[Candidate], wl, doublet=True, reach=2.5, max_gr
         d = float(ka2_position(c.pos, wl) - c.pos) if doublet else 0.0
         return c.pos - reach * c.fwhm_est, c.pos + reach * c.fwhm_est + d
 
+    def window_hi(c):
+        d = float(ka2_position(c.pos, wl) - c.pos) if doublet else 0.0
+        return c.pos + max(window_reach * c.fwhm_est, min_half_window) + d
+
     groups = [[cands[0]]]
     for c in cands[1:]:
         lo, _ = span(c)
-        _, hi_prev = span(groups[-1][-1])
-        if lo < hi_prev:
+        prev = groups[-1][-1]
+        _, hi_prev = span(prev)
+        overlap = lo < hi_prev
+        in_window = (c.pos - C.WINDOW_MERGE_CORE_FWHM * c.fwhm_est < window_hi(prev)
+                     or prev.pos + C.WINDOW_MERGE_CORE_FWHM * prev.fwhm_est
+                     > c.pos - max(window_reach * c.fwhm_est, min_half_window))
+        if overlap or in_window:
             groups[-1].append(c)
         else:
             groups.append([c])
@@ -300,16 +314,31 @@ def _covariance(res, m):
 def fit_group(two_theta, y_sub, group: List[Candidate], wl, doublet=True,
               reach=3.0, min_half_window=0.3, group_id=0, noise=1.0,
               min_r2=C.DEFAULT_MIN_R2, asymmetry=True, min_fwhm=None, log=None,
-              min_area_sigma=C.MIN_AREA_SIGNIFICANCE_ACCEPT, centre_halfwidth=None) -> List[PeakFit]:
+              min_area_sigma=C.MIN_AREA_SIGNIFICANCE_ACCEPT, centre_halfwidth=None,
+              others: Optional[List[Candidate]] = None) -> List[PeakFit]:
     """
     Fit a group of overlapping peaks. Candidates that turn out to be spurious
     (amplitude not significant, or narrower than ``min_fwhm``) are removed and
     the group is refitted, so that noise cannot distort the real peaks.
+
+    ``others``: the candidates of other groups. The window is kept WINDOW_CLEAR_FWHM of their FWHMs
+    away from them, so that a sharp neighbour inside the minimum window is not fitted as part of
+    this peak's tail or background (unless that would cut into this group's own reach).
     """
     step = float(np.median(np.diff(two_theta)))
+    own_lo = min(c.pos - reach * c.fwhm_est for c in group)
+    own_hi = max(c.pos + reach * c.fwhm_est + (float(ka2_position(c.pos, wl) - c.pos) if doublet else 0.0)
+                 for c in group)
     lo_w = min(c.pos - max(reach * c.fwhm_est, min_half_window) for c in group)
     hi_w = max(c.pos + max(reach * c.fwhm_est, min_half_window)
                + (float(ka2_position(c.pos, wl) - c.pos) if doublet else 0.0) for c in group)
+    for o in others or []:
+        if any(o is c for c in group):
+            continue
+        if o.pos < own_lo:
+            lo_w = max(lo_w, min(o.pos + C.WINDOW_CLEAR_FWHM * o.fwhm_est, own_lo))
+        elif o.pos > own_hi:
+            hi_w = min(hi_w, max(o.pos - C.WINDOW_CLEAR_FWHM * o.fwhm_est, own_hi))
     m = (two_theta >= lo_w) & (two_theta <= hi_w)
     x, y = two_theta[m], y_sub[m]
     sw = np.broadcast_to(np.asarray(noise, float), y_sub.shape)[m]
@@ -497,7 +526,7 @@ def fit_all(two_theta, y_sub, cands, wl, doublet=True, min_r2=C.DEFAULT_MIN_R2,
     for gid, g in enumerate(groups):
         fits.extend(fit_group(two_theta, y_sub, g, wl, doublet=doublet, group_id=gid,
                               noise=noise, min_r2=min_r2, asymmetry=asymmetry, min_fwhm=min_fwhm,
-                              log=log))
+                              log=log, others=cands))
     # remove duplicates (two candidates converging on the same peak)
     fits.sort(key=lambda f: f.center)
     out = []

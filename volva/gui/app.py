@@ -14,8 +14,8 @@ import warnings
 
 import numpy as np
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QFontDatabase, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
@@ -35,10 +35,13 @@ from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
+from .panels import ElidedLabel, soft, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
 TAB_TIPS = {
-    "Result": "The verdict and headline, what the methods say together, and every method's result",
+    "Results": "The verdict, the key numbers and what decided them; with a stacking model, the fault plot and the "
+               "families; then every finding, the six methods and the Methods text",
     "Pattern": "The whole pattern with the background, the fitted profile and the peaks used",
     "Peak": "One reflection at a time, with its fit and residuals. Alt+← and Alt+→ step through them; "
             "so does moving through the peak table",
@@ -57,6 +60,10 @@ TAB_TIPS = {
     "Report": "The full text report, as exported",
     "Log": "What was done, step by step",
 }
+
+# text colours of the finding levels on each theme's page colour (each at least 4.5:1)
+LEVEL_TEXT = {"dark": {"critical": "#FDAFA7", "warning": "#E3C16F", "info": "#9DB6E0", "ok": "#7CC6B8"},
+              "light": {"critical": "#7C1B06", "warning": "#7A5A00", "info": "#1F4E79", "ok": "#185562"}}
 
 LEVEL_STYLE = {
     "critical": ("CRITICAL", "#b00020"),
@@ -90,10 +97,15 @@ class PlotTab(QWidget):
     def __init__(self, draw, parent=None, extra=None):
         super().__init__(parent)
         self.draw_fn = draw
-        self.fig = Figure(figsize=(9, 5.5), facecolor="white")
+        self.fig = Figure(figsize=(9, 5.5), dpi=100, facecolor="white")
         self.canvas = FigureCanvasQTAgg(self.fig)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(2, 2, 2, 2)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 8, 0, 0)
+        card = QFrame()
+        card.setObjectName("plotcard")      # plots stay on white whatever the theme
+        outer.addWidget(card)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(8, 6, 8, 8)
         top = QHBoxLayout()
         top.addWidget(NavigationToolbar2QT(self.canvas, self))
         if extra is not None:
@@ -125,9 +137,13 @@ class MainWindow(QMainWindow):
         self._thread = None
         self._table_updating = False
         self._rerun_timer = QTimer(self, singleShot=True, interval=250, timeout=self._rerun)
+        self.theme = str(self.qs.value("theme", "dark"))
+        self.phases, self.ranges, self.range_reasons = [], [], []
+        self.stacking, self.stacking_breadth = "none", "total"
 
         self._build_menu()
         self._build_ui()
+        self.apply_theme(self.theme)
         self._autoload_profile()
         self._refresh_all()
 
@@ -159,6 +175,15 @@ class MainWindow(QMainWindow):
         self.act_methods.setToolTip("Copy a Methods paragraph describing this analysis, with the version, DOI and citation")
         self.act_methods.triggered.connect(self.copy_methods_text)
         e.addAction(self.act_methods)
+        a = QAction("&Phases, stacking and excluded ranges…", self)
+        a.setShortcut(QKeySequence("Ctrl+P"))
+        a.triggered.connect(self.edit_phases)
+        e.addAction(a)
+        v = self.menuBar().addMenu("&View")
+        self.act_theme = QAction("&Light theme", self, checkable=True)
+        self.act_theme.setChecked(self.theme == "light")
+        self.act_theme.toggled.connect(lambda on: self.apply_theme("light" if on else "dark"))
+        v.addAction(self.act_theme)
         h = self.menuBar().addMenu("&Help")
         a = QAction("About Völva", self)
         a.triggered.connect(self.about)
@@ -174,20 +199,24 @@ class MainWindow(QMainWindow):
         split = QSplitter(Qt.Horizontal)
         self.setCentralWidget(split)
 
-        # ---------------- left panel
+        # ---------------- the workflow rail
         left = QWidget()
+        left.setObjectName("page")
         lv = QVBoxLayout(left)
+        lv.setSpacing(10)
 
-        g, f = self._group("1. Instrument profile")
+        self.card_inst = c = StepCard(1, "Instrument profile")
         self.lbl_profile = QLabel("None loaded")
         self.lbl_profile.setWordWrap(True)
-        f.addRow(self.lbl_profile)
+        c.add(self.lbl_profile)
+        f = QFormLayout()
         self.cmb_standard = QComboBox()
         self.cmb_standard.addItems(list(C.STANDARDS))
         f.addRow("Standard:", self.cmb_standard)
         self.ed_note = QLineEdit()
-        self.ed_note.setPlaceholderText("e.g. Aeris, Cu, 1/4° divergence slit")
+        self.ed_note.setPlaceholderText("e.g. instrument, Cu, 1/4° divergence slit")
         f.addRow("Optics note:", self.ed_note)
+        c.add(f)
         row = QHBoxLayout()
         b1 = QPushButton("Calibrate…")
         b1.setToolTip("Fit a line-profile standard (e.g. NIST SRM 660c LaB₆) measured with the same optics")
@@ -198,16 +227,16 @@ class MainWindow(QMainWindow):
         b3.clicked.connect(self.save_profile)
         for b in (b1, b2, b3):
             row.addWidget(b)
-        f.addRow(row)
-        lv.addWidget(g)
+        c.add(row)
+        lv.addWidget(c)
 
-        g, f = self._group("2. Sample")
+        self.card_sample = c = StepCard(2, "Sample pattern")
         self.lbl_sample = QLabel("No pattern loaded")
         self.lbl_sample.setWordWrap(True)
-        f.addRow(self.lbl_sample)
+        c.add(self.lbl_sample)
         b = QPushButton("Open pattern…")
         b.clicked.connect(self.open_pattern)
-        f.addRow(b)
+        c.add(b)
         rr = QHBoxLayout()
         self.chk_range = QCheckBox("Limit 2θ to")
         self.sp_tmin = QDoubleSpinBox(decimals=2, minimum=1, maximum=179, value=15)
@@ -216,10 +245,21 @@ class MainWindow(QMainWindow):
         rr.addWidget(self.sp_tmin)
         rr.addWidget(QLabel("–"))
         rr.addWidget(self.sp_tmax)
-        f.addRow(rr)
-        lv.addWidget(g)
+        c.add(rr)
+        lv.addWidget(c)
 
-        g, f = self._group("3. Settings")
+        self.card_phases = c = StepCard(3, "Phases")
+        self.lbl_phases = label("None: peaks are not indexed (4.1 analysis)")
+        c.add(self.lbl_phases)
+        b = QPushButton("Edit phases and stacking…")
+        b.setToolTip("Index against CIFs or cells, exclude 2θ ranges and turn on the stacking-fault analysis (Ctrl+P)")
+        b.clicked.connect(self.edit_phases)
+        c.add(b)
+        lv.addWidget(c)
+
+        self.card_settings = c = StepCard(4, "Settings")
+        f = QFormLayout()
+        f.setLabelAlignment(Qt.AlignRight)
         self.cmb_wl = QComboBox()
         self.cmb_wl.addItems(list(C.WAVELENGTHS) + ["From file", "Custom"])
         self.cmb_wl.currentTextChanged.connect(self._wl_changed)
@@ -228,7 +268,7 @@ class MainWindow(QMainWindow):
         self.sp_ka2 = QDoubleSpinBox(decimals=7, minimum=0.01, maximum=1.0, singleStep=1e-4, value=0.1544390)
         self.sp_ka1.setEnabled(False)
         self.sp_ka2.setEnabled(False)
-        f.addRow("Kα1 / Kα2 (nm):", self._hbox(self.sp_ka1, self.sp_ka2))
+        f.addRow("Kα1 / Kα2 / nm:", self._hbox(self.sp_ka1, self.sp_ka2))
         self.chk_doublet = QCheckBox("Fit Kα2 component")
         self.chk_doublet.setChecked(True)
         f.addRow(self.chk_doublet)
@@ -256,52 +296,72 @@ class MainWindow(QMainWindow):
                                        value=C.DEFAULT_RESOLUTION_RATIO)
         self.sp_ratio.setToolTip("β_obs/β_inst below this: reflection is near the resolution limit. If most are, only a lower bound is reported")
         f.addRow("Resolution limit:", self.sp_ratio)
-        lv.addWidget(g)
+        c.add(f)
+        lv.addWidget(c)
 
+        lv.addWidget(label("Every setting and file checksum goes into the session file when you export.", "muted"))
+        lv.addStretch(1)
+        # the Analyse button stays in view below the scrolling steps
         self.btn_run = QPushButton("Analyse")
-        self.btn_run.setMinimumHeight(38)
-        self.btn_run.setStyleSheet("QPushButton{font-weight:bold;background:#0072B2;color:white;border-radius:4px}"
-                                   "QPushButton:disabled{background:#9ab}")
+        self.btn_run.setObjectName("primary")
+        self.btn_run.setToolTip("Run the analysis with these settings (Ctrl+R)")
         self.btn_run.clicked.connect(self.analyse)
-        lv.addWidget(self.btn_run)
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=self.analyse)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
-        lv.addWidget(self.progress)
 
-        g = QGroupBox("Peaks (untick to exclude; type hkl labels)")
-        gl = QVBoxLayout(g)
-        self.table = QTableWidget(0, 8)
-        self.table.setHorizontalHeaderLabels(["Use", "2θ (°)", "hkl", "FWHM (°)", "η", "β/βᵢ", "Scherrer (nm)", "Flags"])
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setStretchLastSection(True)
-        self.table.itemChanged.connect(self._table_changed)
-        self.table.cellDoubleClicked.connect(self._table_dbl)
-        gl.addWidget(self.table)
-        row = QHBoxLayout()
-        for text, fn in [("All", lambda: self._set_all(True)), ("None", lambda: self._set_all(False)),
-                         ("Only clean", self._only_clean)]:
-            b = QPushButton(text)
-            b.clicked.connect(fn)
-            row.addWidget(b)
-        gl.addLayout(row)
-        lv.addWidget(g, 1)
-
+        for cb in (self.cmb_standard, self.cmb_wl, self.cmb_size):
+            cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            cb.setMinimumContentsLength(14)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setWidget(left)
-        scroll.setMinimumWidth(480)
-        split.addWidget(scroll)
+        rail = QWidget()
+        rail.setObjectName("page")
+        rv = QVBoxLayout(rail)
+        rv.setContentsMargins(0, 0, 0, 8)
+        rv.setSpacing(6)
+        rv.addWidget(scroll, 1)
+        bar = QWidget()
+        bv = QVBoxLayout(bar)
+        bv.setContentsMargins(12, 0, 12, 0)
+        bv.addWidget(self.btn_run)
+        bv.addWidget(self.progress)
+        rv.addWidget(bar)
+        rail.setMinimumWidth(420)
+        split.addWidget(rail)
 
-        # ---------------- right: tabs
+        # ---------------- main area: title, verdict strip, tabs; reflections below
+        right_split = QSplitter(Qt.Vertical)
+        top = QWidget()
+        top.setObjectName("page")
+        tv = QVBoxLayout(top)
+        tv.setContentsMargins(8, 8, 8, 0)
+        self.lbl_title = ElidedLabel("Völva", "h1")
+        tv.addWidget(self.lbl_title)
+        self.strip = QFrame()
+        self.strip.setObjectName("verdict")
+        sh = QHBoxLayout(self.strip)
+        self.strip_chip = QLabel("")
+        sh.addWidget(self.strip_chip)
+        self.strip_text = label("", "headline")
+        sh.addWidget(self.strip_text, 1)
+        b = QPushButton("Open results →")
+        b.clicked.connect(lambda: self.tabs.setCurrentWidget(self.results_view))
+        sh.addWidget(b)
+        tv.addWidget(self.strip)
         self.tabs = QTabWidget()
-        split.addWidget(self.tabs)
+        tv.addWidget(self.tabs, 1)
+        right_split.addWidget(top)
+        split.addWidget(right_split)
         split.setStretchFactor(1, 1)
-        split.setSizes([500, 1000])
+        split.setSizes([450, 1050])
 
         self.txt_result = QTextBrowser()
-        self.tabs.addTab(self.txt_result, "Result")
+        self.results_view = ResultsView(self.txt_result)
+        self.tabs.addTab(self.results_view, "Results")
         self.plot_tabs = {}
 
         def add(name, fn, extra=None):
@@ -316,15 +376,18 @@ class MainWindow(QMainWindow):
         nl.setContentsMargins(0, 0, 0, 0)
         bp = QPushButton("◀")
         bp.setToolTip("Previous reflection (Alt+←)")
+        bp.setAccessibleName("Previous reflection")
         bp.clicked.connect(lambda: self._step_peak(-1))
         bn = QPushButton("▶")
         bn.setToolTip("Next reflection (Alt+→)")
+        bn.setAccessibleName("Next reflection")
         bn.clicked.connect(lambda: self._step_peak(1))
         self.lbl_peak = QLabel("")
         for w in (bp, self.lbl_peak, bn):
             nl.addWidget(w)
         add("Peak", lambda fg: plots.plot_peak(fg, self.result, self.peak_index), extra=nav)
         add("Gallery", lambda fg: plots.plot_gallery(fg, self.result))
+        add("Faults", lambda fg: plots.plot_faults(fg, self.result))
         add("Instrument", lambda fg: plots.plot_instrument(fg, self.profile, self.result))
         add("Size by reflection", lambda fg: plots.plot_sizes(fg, self.result))
         add("Williamson-Hall", lambda fg: plots.plot_linear(fg, self.result, "wh"))
@@ -332,7 +395,6 @@ class MainWindow(QMainWindow):
         add("Halder-Wagner", lambda fg: plots.plot_linear(fg, self.result, "hw"))
         add("Monshi", lambda fg: plots.plot_linear(fg, self.result, "monshi"))
         add("Comparison", lambda fg: plots.plot_comparison(fg, self.result))
-        add("Faults", lambda fg: plots.plot_faults(fg, self.result))
         mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
         self.txt_report = QPlainTextEdit(readOnly=True)
         self.txt_report.setFont(mono)
@@ -343,10 +405,89 @@ class MainWindow(QMainWindow):
         for i in range(self.tabs.count()):
             self.tabs.setTabToolTip(i, TAB_TIPS.get(self.tabs.tabText(i), ""))
         self.tabs.currentChanged.connect(self._tab_changed)
+
+        bottom = QFrame()
+        bottom.setObjectName("card")
+        gl = QVBoxLayout(bottom)
+        hdr = QHBoxLayout()
+        hdr.addWidget(label("Reflections", "h2", wrap=False))
+        self.lbl_counts = label("", "muted")
+        hdr.addWidget(self.lbl_counts, 1)
+        for text, fn in [("All", lambda: self._set_all(True)), ("None", lambda: self._set_all(False)),
+                         ("Only clean", self._only_clean)]:
+            b = QPushButton(text)
+            b.clicked.connect(fn)
+            hdr.addWidget(b)
+        gl.addLayout(hdr)
+        self.table = QTableWidget(0, 10)
+        self.table.setHorizontalHeaderLabels(["Use", "2θ / °", "hkl", "Status", "Family", "FWHM / °", "η",
+                                              "β / βᵢ", "Size / nm", "Flags"])
+        self.table.verticalHeader().setVisible(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setToolTip("Untick to exclude a reflection; type an hkl label; double-click to see the peak")
+        self.table.itemChanged.connect(self._table_changed)
+        self.table.cellDoubleClicked.connect(self._table_dbl)
+        gl.addWidget(self.table)
+        right_split.addWidget(bottom)
+        right_split.setSizes([640, 300])
+
         for key, d in (("Alt+Left", -1), ("Alt+Right", 1)):
             QShortcut(QKeySequence(key), self, activated=lambda d=d: self._step_peak(d, show=True))
         self.table.currentCellChanged.connect(self._table_current)
         self.statusBar().showMessage("Ready")
+
+    def apply_theme(self, name):
+        """Dark (default) or light chrome; plots stay on white."""
+        self.theme = name if name in THEMES else "dark"
+        self.qs.setValue("theme", self.theme)
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(stylesheet(self.theme))
+        if hasattr(self, "act_theme") and self.act_theme.isChecked() != (self.theme == "light"):
+            self.act_theme.setChecked(self.theme == "light")
+        if hasattr(self, "results_view"):
+            self._update_cards()
+            self._refresh_all()
+
+    def edit_phases(self):
+        d = PhasesDialog(self.phases, self.ranges, self.range_reasons, self.stacking, self.stacking_breadth,
+                         start_dir=self._dir(), parent=self)
+        if d.exec():
+            self.phases, self.ranges, self.range_reasons, self.stacking, self.stacking_breadth = d.values()
+            self._update_cards()
+            if self.result is not None:
+                self.statusBar().showMessage("Phases changed: press Analyse to index again.")
+
+    def _update_cards(self):
+        """The status line of each step card."""
+        th = self.theme
+        self.card_inst.set_status("loaded" if self.profile else "none: sizes are lower bounds",
+                                  ok=True if self.profile else False, theme=th)
+        self.card_sample.set_status("loaded" if self.pattern else "", ok=True if self.pattern else None, theme=th)
+        if self.phases:
+            from ..cif import phase_from_spec
+            parts = []
+            for i, spec in enumerate(self.phases):
+                try:
+                    ph = phase_from_spec(spec)
+                    parts.append(f"{'<b>' if i == 0 else ''}{html.escape(soft(ph.name))} · {html.escape(ph.space_group)}"
+                                 f"{'</b>' if i == 0 else ''}")
+                except Exception as e:
+                    parts.append(f"{html.escape(soft(spec.get('cif') or spec.get('name') or spec))}: "
+                                 f"{html.escape(soft(e))}")
+            st = {"none": "off", "auto": "from the space group", "abc": "ABC", "two-layer": "two-layer"}[self.stacking]
+            txt = "<br>".join(parts) + f"<br>Stacking analysis: <b>{st}</b>"
+            if self.ranges:
+                txt += f"<br>{len(self.ranges)} excluded range(s)"
+            self.lbl_phases.setText(txt)
+            self.card_phases.set_status(f"{len(self.phases)} phase(s)", ok=True, theme=th)
+        else:
+            self.lbl_phases.setText("None: peaks are not indexed (4.1 analysis)"
+                                    + (f"<br>{len(self.ranges)} excluded range(s)" if self.ranges else ""))
+            self.card_phases.set_status("optional", ok=None, theme=th)
+        self.card_settings.set_status("", ok=None, theme=th)
 
     @staticmethod
     def _hbox(*ws):
@@ -370,7 +511,10 @@ class MainWindow(QMainWindow):
             prominence_sigma=self.sp_prom.value(), min_r2=self.sp_r2.value(),
             resolution_ratio=self.sp_ratio.value(),
             two_theta_min=self.sp_tmin.value() if self.chk_range.isChecked() else None,
-            two_theta_max=self.sp_tmax.value() if self.chk_range.isChecked() else None)
+            two_theta_max=self.sp_tmax.value() if self.chk_range.isChecked() else None,
+            phases=[dict(p) for p in self.phases], excluded_ranges=[list(r) for r in self.ranges],
+            excluded_reasons=list(self.range_reasons), stacking=self.stacking,
+            stacking_breadth=self.stacking_breadth)
         if self.cmb_size.currentText() == "Custom K":
             s.k_custom = self.sp_k.value()
         else:
@@ -396,6 +540,16 @@ class MainWindow(QMainWindow):
         self._worker.failed.connect(self._cleanup)
         self._thread.start()
 
+    def closeEvent(self, e):
+        """Let a running analysis finish before the window goes, so that its thread is not destroyed mid-run."""
+        self._rerun_timer.stop()
+        self._rerun_pending = False
+        if self._thread is not None:
+            self.statusBar().showMessage("Finishing the running analysis…")
+            self._thread.quit()
+            self._thread.wait()
+        super().closeEvent(e)
+
     def _cleanup(self, *_):
         if self._thread:
             self._thread.quit()
@@ -414,10 +568,13 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ actions
     def open_pattern(self):
         fp, _ = QFileDialog.getOpenFileName(self, "Open sample pattern", self._dir(),
-                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml);;All files (*)")
+                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
             return
         self.qs.setValue("last_dir", os.path.dirname(fp))
+        self._load_pattern_file(fp)
+
+    def _load_pattern_file(self, fp):
         try:
             self.pattern = load_pattern(fp)
         except LoadError as e:
@@ -429,17 +586,19 @@ class MainWindow(QMainWindow):
         if p.wavelength:
             self.cmb_wl.setCurrentText("From file")
             txt += f"\nWavelength from file: Kα1 {p.wavelength['ka1']:.6f} nm"
-        self.lbl_sample.setText(txt)
+        self.lbl_sample.setText(soft(txt))
         for k, v in p.meta.items():
             if k.startswith("warning"):
                 self.log("⚠ " + v)
+            elif k.startswith("note"):
+                self.log(v)
         self.log(f"Loaded {p.path}")
         self._refresh_all()
         self.tabs.setCurrentWidget(self.plot_tabs["Pattern"])
 
     def calibrate(self):
         fp, _ = QFileDialog.getOpenFileName(self, "Open line-profile standard pattern", self._dir(),
-                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml);;All files (*)")
+                                            "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
             return
         try:
@@ -540,7 +699,7 @@ class MainWindow(QMainWindow):
             t += f"\n{p.note}"
         if p.warnings:
             t += f"\n⚠ {len(p.warnings)} warning(s) — see Log"
-        self.lbl_profile.setText(t)
+        self.lbl_profile.setText(soft(t))
 
     def analyse(self):
         if self.pattern is None:
@@ -565,7 +724,7 @@ class MainWindow(QMainWindow):
             self.log("⚠ " + w)
         self._fill_table()
         self._refresh_all()
-        self.tabs.setCurrentWidget(self.txt_result)
+        self.tabs.setCurrentWidget(self.results_view)
         self.statusBar().showMessage(res.interpretation.headline if res.interpretation else "Done")
 
     def _rerun(self):
@@ -578,11 +737,25 @@ class MainWindow(QMainWindow):
         s = self.result.settings
         s2 = self.settings()
         s.size_convention, s.k_custom = s2.size_convention, s2.k_custom
-        rerun_methods(self.result, use=use, hkl=hkl, settings=s)
+        if self.result.stacking is None and getattr(s, "stacking", "none") == "none":
+            rerun_methods(self.result, use=use, hkl=hkl, settings=s)
+            self._reran(self.result)
+            return
+        # the family fit and fault analysis take seconds: off the GUI thread, as Analyse is
+        if self._thread is not None:
+            self._rerun_pending = True
+            return
+        self._busy(True, "Updating the analysis…")
+        self._start(rerun_methods, self._reran, self.result, use=use, hkl=hkl, settings=s)
+
+    def _reran(self, _):
         self._fill_table(keep_state=True)
         self._refresh_all()
         if self.result.interpretation:
             self.statusBar().showMessage(self.result.interpretation.headline)
+        if getattr(self, "_rerun_pending", False):
+            self._rerun_pending = False
+            QTimer.singleShot(0, self._rerun)
 
     def copy_methods_text(self):
         if self.result is None:
@@ -628,29 +801,50 @@ class MainWindow(QMainWindow):
         res = self.result
         self._table_updating = True
         self.table.setRowCount(len(res.peaks) if res else 0)
+        th = THEMES[self.theme]
         if res:
             K, lam = res.settings.K, res.wavelength["ka1"]
+            fam = {}
+            st = getattr(res, "stacking", None)
+            if st is not None:
+                fam = {r.label: (r.family, r.in_fit) for r in st.lines}
+            counts = {}
             for i, p in enumerate(res.peaks):
                 it = QTableWidgetItem()
                 it.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
                 it.setCheckState(Qt.Checked if p.use else Qt.Unchecked)
                 self.table.setItem(i, 0, it)
-                vals = [f"{p.two_theta:.3f}", p.hkl, f"{p.fit.fwhm:.4f}", f"{p.fit.eta:.2f}", f"{p.ratio:.2f}"]
+                status = p.status or ("" if not res.settings.phases else "")
+                counts[status or "not indexed"] = counts.get(status or "not indexed", 0) + 1
+                f, infit = fam.get(p.hkl, ("", False))
                 if p.resolution_limited:
                     b = _bound(p, K, lam)
-                    vals.append(f"> {b:.0f}" if np.isfinite(b) else "RL")
+                    size = f"> {b:.0f}" if np.isfinite(b) else "RL"
                 else:
-                    vals.append(f"{K * lam / (p.beta_s * np.cos(p.theta)):.1f}" if p.beta_s > 0 else "—")
-                vals.append(", ".join(x.replace("_", " ") for x in p.flags + p.fit.flags))
+                    size = f"{K * lam / (p.beta_s * np.cos(p.theta)):.1f}" if p.beta_s > 0 else "—"
+                vals = [f"{p.two_theta:.3f}", p.hkl, status + (", guided" if "guided" in p.fit.flags else ""),
+                        f + (" (in fit)" if infit else ""), f"{p.fit.fwhm:.4f}", f"{p.fit.eta:.2f}",
+                        f"{p.ratio:.2f}", size, ", ".join(x.replace("_", " ") for x in p.flags + p.fit.flags)]
                 for j, v in enumerate(vals, start=1):
                     item = QTableWidgetItem(v)
                     if j == 2:
                         item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsEditable | Qt.ItemIsSelectable)
                     else:
                         item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
-                    if j in (1, 3, 4, 5, 6):
+                    if j in (1, 5, 6, 7, 8):
                         item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    if j == 3 and status in ("composite", "ambiguous", "unindexed"):
+                        item.setForeground(Qt.GlobalColor.black)
+                        item.setBackground(QColor(th["flag_bg"]))
+                    if j == 3 and status in ("composite", "ambiguous") and p.index_note:
+                        item.setToolTip(p.index_note)
                     self.table.setItem(i, j, item)
+            if res.settings.phases or res.settings.excluded_ranges:
+                self.lbl_counts.setText(f"{len(res.peaks)} fitted · " + " · ".join(f"{n} {k}" for k, n in counts.items()))
+            else:
+                self.lbl_counts.setText(f"{len(res.peaks)} fitted · not indexed (no phase given)")
+        else:
+            self.lbl_counts.setText("")
         self._table_updating = False
 
     def _table_changed(self, item):
@@ -730,6 +924,20 @@ class MainWindow(QMainWindow):
 
     def _refresh_all(self):
         self._render_result()
+        self.results_view.show_result(self.result, self.theme)
+        res = self.result
+        th = THEMES[self.theme]
+        name = res.pattern.name if res else (self.pattern.name if self.pattern else "")
+        self.lbl_title.setText(name if name else f"Völva {__version__}")
+        if res is not None and res.interpretation is not None:
+            it = res.interpretation
+            self.strip_chip.setText(html.escape(it.verdict.split(":")[0][:40]))
+            self.strip_chip.setStyleSheet(chip_style(th, it.verdict_level))
+            self.strip_text.setText(html.escape(it.headline))
+            self.strip.setVisible(True)
+        else:
+            self.strip.setVisible(False)
+        self._update_cards()
         if self.result:
             self.txt_report.setPlainText(text_report(self.result))
         else:
@@ -743,24 +951,21 @@ class MainWindow(QMainWindow):
                 "<h2>Völva " + __version__ + "</h2>"
                 "<ol><li><b>Instrument profile</b>: calibrate from a LaB₆ (SRM 660c) pattern measured with the "
                 "same optics, or load a saved profile. " + ("<i>Loaded.</i>" if self.profile else "") + "</li>"
-                "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt or .xrdml).</li>"
+                "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt, .xrdml or powder CIF).</li>"
                 "<li>Press <b>Analyse</b>. Check the Pattern and Peak tabs, untick doubtful peaks, add hkl labels.</li>"
                 "<li>Read the <b>Result</b> tab: it compares the methods and says which assumptions hold.</li>"
                 "<li><b>File ▸ Export results</b> writes the report, CSV tables, figures and a session file "
                 "recording every setting and file checksum.</li></ol>")
             return
         it = res.interpretation
-        vtag, vcol = LEVEL_STYLE.get(it.verdict_level, ("", "#333"))
-        H = [f"<h2 style='margin-bottom:4px'>{html.escape(res.pattern.name)}</h2>",
-             f"<p style='font-size:17px;font-weight:bold;color:{vcol};margin:2px 0 6px 0'>"
-             f"{html.escape(it.verdict)}</p>" if it.verdict else "",
-             f"<div style='border:1px solid #0072B2;border-radius:6px;padding:10px;background:#f2f8fc;"
-             f"font-size:14px'><b>{html.escape(it.headline)}</b></div>"]
+        t = THEMES[self.theme]
+        lev = LEVEL_TEXT[self.theme]
+        H = [f"<p style='font-size:13px'><b>{html.escape(it.verdict)}</b><br>{html.escape(it.headline)}</p>"]
         st = getattr(res, "stacking", None)
         if st is not None and st.families:
             H.append(f"<h3>Reflection families ({html.escape(st.model)} stacking of {html.escape(st.phase)})</h3>"
                      "<table border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse;"
-                     "border-color:#ccc'><tr style='background:#eee'><th>Family</th><th>Lines</th>"
+                     f"border-color:{t['divider']}'><tr style='background:{t['band']}'><th>Family</th><th>Lines</th>"
                      f"<th>{html.escape(res.settings.size_label)} / nm</th><th>Strain e / %</th><th>Method</th></tr>")
             for f in st.families:
                 sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
@@ -771,33 +976,34 @@ class MainWindow(QMainWindow):
             H.append("</table>")
         if res.warnings:
             H.append("<h3>Setup warnings</h3><ul>")
-            H += [f"<li style='color:#8a5a00'><b>WARNING</b> {html.escape(w)}</li>" for w in res.warnings]
+            H += [f"<li style='color:{lev['warning']}'><b>WARNING</b> {html.escape(w)}</li>" for w in res.warnings]
             H.append("</ul>")
         H.append("<h3>What the methods say together</h3><table cellspacing='0' cellpadding='4'>")
         for f in it.findings:
-            tag, col = LEVEL_STYLE.get(f.level, ("NOTE", "#333"))
+            tag = LEVEL_STYLE.get(f.level, ("NOTE", ""))[0]
+            col = lev.get(f.level, t["text"])
             H.append(f"<tr><td valign='top' style='color:{col};font-weight:bold'>{tag}</td>"
                      f"<td valign='top'><b>{html.escape(f.topic)}</b></td><td>{html.escape(f.text)}</td></tr>")
         H.append("</table><h3>Methods</h3>"
-                 "<table border='1' cellspacing='0' cellpadding='5' style='border-collapse:collapse;border-color:#ccc'>"
-                 f"<tr style='background:#eee'><th>Method</th><th>{html.escape(res.settings.size_label)}</th>"
+                 f"<table border='1' cellspacing='0' cellpadding='5' style='border-collapse:collapse;border-color:{t['divider']}'>"
+                 f"<tr style='background:{t['band']}'><th>Method</th><th>{html.escape(res.settings.size_label)}</th>"
                  "<th>Strain e</th><th>R²</th><th>n</th><th>Comments</th></tr>")
         for r in res.methods.values():
             r2 = f"{r.r2:.3f}" if r.r2 is not None and np.isfinite(r.r2) else ""
             com = "; ".join(r.warnings) if r.success else r.message
-            grey = " style='color:#999'" if r.extra.get("shape_undetermined") else ""
+            grey = f" style='color:{t['label']}'" if r.extra.get("shape_undetermined") else ""
             H.append(f"<tr{grey}><td>{html.escape(r.name)}</td><td align='right'>{html.escape(r.size_text())}</td>"
                      f"<td align='right'>{html.escape(r.strain_text())}</td><td align='right'>{r2}</td>"
                      f"<td align='right'>{r.n}</td><td style='font-size:11px'>{html.escape(com)}</td></tr>")
-        H.append("</table><p style='color:#555;font-size:11px'>Per-reflection methods: mean ± SD between "
+        H.append(f"</table><p style='color:{t['label']};font-size:11px'>Per-reflection methods: mean ± SD between "
                  "reflections. Linear methods: ± standard error of the regression. Upper limits are 2σ. "
                  f"K = {res.settings.K:.4g}; breadths are integral breadths of the instrument-corrected Voigt profile. "
                  "Method assumptions are listed in the Report tab.</p>")
         mt = methods_text(res, with_citation=False)
         H.append("<h3>Methods text</h3>"
                  f"<p style='font-size:12px'>{html.escape(mt)}</p>"
-                 f"<p style='font-size:12px;color:#333'>{html.escape(citation(res.version))}</p>"
-                 "<p style='color:#555;font-size:11px'><b>Edit ▸ Copy methods text</b> (Ctrl+Shift+C) copies the "
+                 f"<p style='font-size:12px;color:{t['body']}'>{html.escape(citation(res.version))}</p>"
+                 f"<p style='color:{t['label']};font-size:11px'><b>Edit ▸ Copy methods text</b> (Ctrl+Shift+C) copies the "
                  "paragraph and the citation. It describes this analysis as run; edit it to suit your Methods "
                  "section, but keep the version and DOI.</p>")
         self.txt_result.setHtml("".join(H))

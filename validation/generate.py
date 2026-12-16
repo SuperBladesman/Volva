@@ -9,7 +9,7 @@ models). DIFFaX gives the sample's own pattern; this script then
      FWHMs the shipped profile (examples/SYNTHETIC_LaB6_profile.json) gives at each angle,
   2. adds Cu Kα2 at half the Kα1 intensity,
   3. scales the strongest point to PEAK counts over a background, resamples to the step of the
-     real Aeris scans (0.0217°, 10–100°) and adds Poisson noise with a fixed seed.
+     typical laboratory scans (0.0217°, 10–100°) and adds Poisson noise with a fixed seed.
 
 It writes one .xy file per case and draw, a JSON file of the true values, and the noise-free
 DIFFaX output (validation/sample/*.npz). The .xy files are not committed (the repository ignores
@@ -99,7 +99,7 @@ def write_patterns(name, sample_tt, sample_y, prof, draws, out):
         yy = counts(y, sample_tt, seed=1000 * k + zlib.crc32(name.encode()) % 997)
         fn = f"{name}_d{k + 1}.xy"
         np.savetxt(os.path.join(out, fn), np.column_stack([GRID, yy]), fmt="%.4f %.0f",
-                   header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; GSAS-II DIFFaX; see validation/")
+                   header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; see validation/")
         files.append(fn)
     return files
 

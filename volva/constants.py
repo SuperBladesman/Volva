@@ -156,6 +156,24 @@ INDEX_TOL_MAX_FWHM = 0.5
 # synthetic composites in the 4.2 validation.
 UNRESOLVED_FWHM = 1.0
 
+# UNSOURCED (judgement, from the SRM 1979 15 nm data, where 315 + 322 at 0.13° apart
+# was fitted as one line). A line of the same phase within 2 x the observed FWHM
+# that no fitted peak owns is inside the peak's tails and swells its fitted
+# breadth; when its calculated intensity is at least 10 % of the line's (or no
+# intensities are known) the peak is composite, and its breadth is not used.
+BLEND_FWHM = 2.0
+BLEND_MIN_INTENSITY = 0.10
+
+# UNSOURCED (judgement, from the SRM 1979 60 nm data, where 112 and 201, 0.26° apart
+# and 0.018° wide, each fell inside the other's 0.3° minimum window and both fits
+# failed). A group's fitting window stops 3 x a neighbouring candidate's estimated
+# FWHM short of it, where a Lorentzian tail is below 3 % of its height and the
+# window's linear background takes up the rest.
+WINDOW_CLEAR_FWHM = 3.0
+# Same origin: candidates are fitted together when one's core (its centre +- 1 x its
+# FWHM) lies inside the other's fitting window (UNSOURCED, judgement).
+WINDOW_MERGE_CORE_FWHM = 1.0
+
 # UNSOURCED. The specimen-displacement correction, delta(2theta) = p cos(theta),
 # is fitted only from at least this many single lines, so that it is not set
 # by one or two lines.
@@ -217,6 +235,9 @@ FAULT_MIN_L = 2
 # the family fit (each draw refits the model to one draw of every line's
 # Lorentzian and Gaussian breadths). Capped by the analysis's own draw count.
 FAMILY_MC_DRAWS = 400
+# Not a threshold: below this many draws the family fit's Monte Carlo uncertainties are meaningless,
+# so the stacking-fault analysis is not run (a warning says so).
+FAMILY_MC_MIN = 50
 
 # ---------------------------------------------------------------------------
 # Stacking faults (4.2): converting and testing the fault term
@@ -233,6 +254,15 @@ FAULT_COEFF_INVERSION = 1.5
 FAULT_COEFF_PERSISTENT_EVEN = 1.5
 FAULT_COEFF_PERSISTENT_ODD = 0.5
 FAULT_COEFF_ISOLATED = 1.5
+
+# PROVISIONAL, from the validation grid (#65, VALIDATION.md section 7). In ABC stacking a fault
+# term below this rod breadth per layer (d x B_rod; twin probability 2 d B_rod) is not reported as
+# faulting, however many sigma it is, unless control lines agree with the fault-free model: on 27 unfaulted explicit-stack patterns (disc crystallites,
+# lognormal thickness and diameter, log-SD 0.4) the 95th percentile of d B_rod was 0.0114. A spread
+# of crystallite shapes broadens the lines between 00l and hk0 beyond what any single-shape size
+# model predicts, and that excess projects into the fault term. Two-layer stacking has the parity
+# test, which this offset does not affect, and no floor.
+FAULT_DETECTION_DB_ABC = 0.012
 
 # PROVISIONAL (forward-model check, design note section 2). Up to this
 # probability the first-order conversion is used (bias <= 5 %); above it, the
@@ -270,6 +300,29 @@ SHIFT_TEST_SIGMA = 2.0
 # affected lines have different fault slopes when the slopes differ by more
 # than 2 sigma.
 PARITY_TEST_SIGMA = 2.0
+
+# Isotropic strain term in the family fit (4.2): kept when an F-test gives p below this
+# (UNSOURCED: a conventional 1 % level) and the lines span at least this factor in d*
+# (UNSOURCED: below it, S d* and the size term are nearly collinear).
+FAMILY_STRAIN_P = 0.01
+FAMILY_STRAIN_DSTAR_SPAN = 1.5
+
+# UNSOURCED (judgement). The joint fault and cross-strain fit (#59) is tried only when
+# the lines' in-plane d* (|hk|) spread by at least 30 % of its mean; with one |hk| the
+# fault and cross-strain terms are exactly proportional.
+JOINT_DXY_SPREAD = 0.3
+# Faults are separated from a cross strain when cross strain alone is rejected at this p (chi-square
+# difference on as many d.o.f. as fault terms): 0.0455 is the two-sided 2 sigma of FAULT_SIGNIFICANCE.
+JOINT_P = 0.0455
+# Crystallite shape: the cylinder replaces the default ellipsoid only when its Akaike criterion is lower
+# by more than this (Burnham & Anderson, 2002, Model Selection and Multimodel Inference, 2nd edn: models within 2
+# of the best have substantial support).
+SHAPE_DELTA_AIC = 2.0
+
+# UNSOURCED (judgement; the design note's "affected lines merge" condition, a caution). When at
+# least half the affected lines would be wider than the gap to their nearest line at
+# the fitted fault broadening, line-by-line breadths no longer measure the faults.
+MERGE_FRACTION = 0.5
 
 # UNSOURCED (set on synthetic P3 patterns built on the family model, 16 noise
 # draws; to be checked in the validation). The Monte Carlo spread of a line's
@@ -343,12 +396,15 @@ BG_HALF_WIDTH_WARN = 1.5
 # shifted by +-1 sigma (the calibration systematic).
 SYSTEMATIC_MC_SAMPLES = 200
 
-# UNSOURCED (statistical convention; added after the 4.2 review). A control line
-# can separate faulting from cross strain only if the test could see the cross
-# strain that would explain the affected lines: the excess that strain would
-# give the control line must exceed 2 x the line's own standard deviation.
-# Otherwise the control line is reported as too weak to test.
-CONTROL_POWER_SIGMA = 2.0
+# A control line can separate faulting from cross strain only if the test could
+# see the cross strain that would explain the affected lines. A line "agrees" when
+# |z| <= CONTROL_AGREEMENT (2); if cross strain were present the line's z would be
+# about N(P, 1), with P the excess that strain gives it in standard deviations, so
+# it would still "agree" with probability Phi(2 - P). P >= 3.65 holds that below
+# 5 % (a test of 95 % power; statistical convention, set after the SRM 1979
+# validation, where 2.0 let a weak 116 "agree" by chance). Otherwise the control
+# line is reported as too weak to test.
+CONTROL_POWER_SIGMA = 3.65
 
 # UNSOURCED (judgement; added after the 4.2 review). A guided line is not tried
 # when a fitted peak lies within 3 x the expected FWHM: fitted alone, it would
@@ -357,3 +413,9 @@ CONTROL_POWER_SIGMA = 2.0
 # neighbours by that much (0.7 is MIN_FWHM_FRACTION_OF_INSTRUMENT's value).
 GUIDED_CLEARANCE_FWHM = 3.0
 GUIDED_MIN_WIDTH = 0.7
+
+# CIF cells (4.2): a cell within these of the space group's symmetry is made exact (rounded or slightly
+# off values, e.g. gamma = 119.99); beyond them it is refused (UNSOURCED, judgement: 0.1 % in a length
+# and 0.1 degree in an angle are well beyond rounding but far below a wrong crystal system).
+CELL_LENGTH_TOL = 1e-3
+CELL_ANGLE_TOL = 0.1

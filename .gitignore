@@ -23,6 +23,14 @@ results/
 *_report.txt
 *_peaks.csv
 *_summary.csv
+/*.txt
+/*.dat
+/*.csv
+/*.asc
+/*.cif
+/*.json
+!/requirements.txt
+!/.zenodo.json
 
 # Editors and operating systems
 .vscode/
@@ -35,3 +43,5 @@ desktop.ini
 
 # The synthetic examples are kept
 !examples/*.xy
+validation/grid/patterns/
+validation/grid/sample/

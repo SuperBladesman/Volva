@@ -2,6 +2,9 @@
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# a Windows console or CI log may use cp1252, which has no Λ or ⟨⟩
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtCore import Qt
 from volva.gui.app import MainWindow, PlotTab
@@ -14,7 +17,7 @@ app = QApplication.instance() or QApplication([])
 QMessageBox.question = staticmethod(lambda *a, **k: QMessageBox.No)
 w = MainWindow(); w.show()
 w._load_profile_file(os.path.join(ex, "SYNTHETIC_LaB6_profile.json"))
-w.pattern = load_pattern(os.path.join(ex, "SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy"))
+w._load_pattern_file(os.path.join(ex, "SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy"))
 w._refresh_all()
 # run analysis through the worker thread, as the user would
 w.analyse()
@@ -51,5 +54,67 @@ for i in range(w.tabs.count()):
         w.grab().save(os.path.join(out, f"tab_{i:02d}_{w.tabs.tabText(i).replace(' ', '_')}.png"))
 w.cmb_size.setCurrentText("Sphere diameter (K = 4/3)"); w._rerun()
 print("sphere:", w.result.interpretation.headline)
+w.cmb_size.setCurrentIndex(0)
+
+# ---- 4.2: themes, the phases dialog and a stacking analysis through the results dashboard
+import tempfile
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import synth
+from volva.gui.panels import PhasesDialog, soft
+
+w.apply_theme("light"); app.processEvents()
+from volva.gui.theme import THEMES
+assert w.theme == "light" and THEMES["light"]["page"] in app.styleSheet() and THEMES["dark"]["band"] not in app.styleSheet()
+if out:
+    w.grab().save(os.path.join(out, "theme_light.png"))
+w.apply_theme("dark"); app.processEvents()
+assert w.theme == "dark"
+
+P3 = {"cell": [2.89, 2.89, 16.8, 90, 90, 120], "space_group": "R -3 m", "name": "P3"}
+d = PhasesDialog([P3], [[60.0, 62.0]], ["an impurity line"], "auto", "total")
+d._try_add({"cell": [3.25, 3.25, 5.2, 90, 90, 90], "space_group": "P 63 m c", "name": "bad"})
+assert d.alert_box.isVisibleTo(d) and "not added" in d.alert.text(), "a wrong cell was not refused visibly"
+phases, ranges, reasons, stacking, breadth = d.values()
+assert len(phases) == 1 and ranges == [[60.0, 62.0]] and reasons == ["an impurity line"] and stacking == "auto"
+if out:
+    d.resize(1100, 760); d.show(); app.processEvents(); d.grab().save(os.path.join(out, "phases_dialog.png"))
+d.close()
+
+t, y, _ = synth.layered_pattern(P3["cell"], "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, tt=np.arange(10, 125, 0.02))
+tmp = os.path.join(tempfile.mkdtemp(), "SYNTHETIC_P3_faulted.xy")
+np.savetxt(tmp, np.column_stack([t, y]), fmt="%.4f")
+w._load_pattern_file(tmp)
+w._load_profile_file(os.path.join(ex, "SYNTHETIC_LaB6_profile.json"))
+w.phases, w.ranges, w.range_reasons, w.stacking, w.stacking_breadth = [P3], [], [], "auto", "total"
+w._refresh_all()
+assert "Stacking analysis" in w.lbl_phases.text()
+w.analyse()
+t0 = time.time()
+while w._thread is not None and time.time() - t0 < 300:
+    app.processEvents(); time.sleep(0.02)
+st = w.result.stacking
+assert st is not None and st.faults is not None and st.faults.verdict_key, "no stacking verdict"
+print("stacking:", st.faults.verdict_key, "|", w.result.interpretation.headline[:160])
+rv = w.results_view
+assert rv.tiles.count() >= 4, "the results dashboard has no tiles"
+assert "Control lines" in rv.tests.text() or "control" in rv.tests.text().lower()
+assert any(w.table.item(r, 4) and w.table.item(r, 4).text() for r in range(w.table.rowCount())), "no families in table"
+# an edit re-runs the fault analysis off the GUI thread, and the table and dashboard follow
+n_used = sum(p.use for p in w.result.peaks)
+w.table.item(3, 0).setCheckState(Qt.Unchecked)       # starts the 250 ms re-run timer, as a click does
+t0 = time.time()
+while (w._rerun_timer.isActive() or w._thread is not None or getattr(w, "_rerun_pending", False)) \
+        and time.time() - t0 < 300:
+    app.processEvents(); time.sleep(0.02)
+assert sum(p.use for p in w.result.peaks) == n_used - 1 and w.result.stacking is not None, "rerun lost"
+# long names wrap or elide instead of widening the window
+long = "x" * 180 + ".xy"
+w.lbl_title.setText(long); w.lbl_sample.setText(soft(long)); app.processEvents()
+assert w.minimumSizeHint().width() < 2000, f"window minimum width {w.minimumSizeHint().width()}"
+if out:
+    for name in ("Results", "Faults", "Pattern"):
+        w.tabs.setCurrentIndex([w.tabs.tabText(i) for i in range(w.tabs.count())].index(name)); app.processEvents()
+        w.grab().save(os.path.join(out, f"stacking_{name}.png"))
 print("GUI smoke test passed")
 w.close()
