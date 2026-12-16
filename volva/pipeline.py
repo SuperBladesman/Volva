@@ -49,6 +49,7 @@ class AnalysisSettings:
     excluded_ranges: List[List[float]] = field(default_factory=list)   # [[lo, hi], ...] degrees 2θ
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
     stacking: str = "auto"             # "auto" (from the space group), "abc", "two-layer" or "none"
+    stacking_breadth: str = "lorentzian"   # family fit on "lorentzian" parts (default), "total" breadths, or "auto"
 
     @property
     def K(self) -> float:
@@ -217,15 +218,6 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
             if progress:
                 progress("Guided fitting")
             _guided(res, ysub, sig_local, min_fwhm)
-        if settings.phases:
-            from .stacking import analyse
-            res.stacking = analyse(res)
-            if res.stacking is not None:
-                st = res.stacking
-                log.append(f"Stacking model {st.model} for {st.phase} (layer spacing {10 * st.layer_nm:.3f} Å): "
-                           f"{len(st.lines)} single lines in {len(st.families)} families"
-                           + (f"; L_c {st.L_c:.1f} nm, L_ab {st.L_ab:.1f} nm" if st.fit_ok else
-                              f"; no family fit ({st.fit_note})"))
     if progress:
         progress("Size/strain methods")
     _run(res)
@@ -295,9 +287,18 @@ def _run(res: AnalysisResult):
     it = res.interpretation
     if res.indexing is not None:
         _indexing_findings(res)
-    if res.stacking is not None:
-        from .faults import apply_verdict
-        apply_verdict(res)
+    if res.indexing is not None and res.indexing.phases:
+        # after 4.1's interpretation, whose strain verdict decides which breadths the family fit uses
+        from .stacking import analyse
+        res.stacking = analyse(res)
+        if res.stacking is not None:
+            st = res.stacking
+            res.log.append(f"Stacking model {st.model} for {st.phase} (layer spacing {10 * st.layer_nm:.3f} Å): "
+                           f"{len(st.lines)} single lines in {len(st.families)} families, {st.breadth}"
+                           + (f"; L_c {st.L_c:.1f} nm, L_ab {st.L_ab:.1f} nm" if st.fit_ok else
+                              f"; no family fit ({st.fit_note})"))
+            from .faults import apply_verdict
+            apply_verdict(res)
     r = res.methods.get(it.headline_key) if it.headline_key else None
     if r is not None and "size_sys" in r.extra and np.isfinite(it.headline_size):
         it.headline_size_sys = r.extra["size_sys"]
@@ -404,8 +405,5 @@ def rerun_methods(res: AnalysisResult, use: Optional[List[bool]] = None,
             p.hkl = h
     if settings is not None:
         res.settings = settings
-    if res.indexing is not None and res.indexing.phases:
-        from .stacking import analyse
-        res.stacking = analyse(res)
     _run(res)
     return res

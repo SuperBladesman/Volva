@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
 from volva.forward import GSASIIDiffax  # noqa: E402
+sys.path.insert(0, HERE)
 from volva.instrument import InstrumentProfile  # noqa: E402
 from volva.profiles import compose  # noqa: E402
 
@@ -118,26 +119,41 @@ def main(argv=None):
     ap.add_argument("--full", action="store_true", help="the full grid of the 4.2 design note")
     ap.add_argument("--draws", type=int, default=3, help="noise draws per case")
     ap.add_argument("--out", default=os.path.join(HERE, "patterns"))
+    ap.add_argument("--generator", choices=["explicit", "diffax"], default="explicit",
+                    help="explicit stacks (validation/explicit.py, the default) or GSAS-II's DIFFaX")
+    ap.add_argument("--models", default="twin,inversion", help="fault models to run, comma-separated")
+    ap.add_argument("--p", default="", help="fault probabilities to run, comma-separated (default: the grid's)")
     a = ap.parse_args(argv)
-    grid = FULL if a.full else SMALL
+    grid = dict(FULL if a.full else SMALL)
+    if a.p:
+        grid["p"] = [float(v) for v in a.p.split(",")]
     prof = InstrumentProfile.load(os.path.join(os.path.dirname(HERE), "examples", "SYNTHETIC_LaB6_profile.json"))
     os.makedirs(a.out, exist_ok=True)
     os.makedirs(os.path.join(HERE, "sample"), exist_ok=True)
-    g = GSASIIDiffax()
+    g = GSASIIDiffax() if a.generator == "diffax" else None
+    if g is None:
+        import explicit
+    models = [m for m in grid["model"] if m[1] in a.models.split(",")]
     truth = {}
-    for (kind, fault), p, N, W in itertools.product(grid["model"], grid["p"], grid["N"], grid["W_nm"]):
-        if p == 0.0 and fault != "twin":
-            continue                                       # p = 0 is the same crystal for both models
+    for (kind, fault), p, N, W in itertools.product(models, grid["p"], grid["N"], grid["W_nm"]):
+        if p == 0.0 and fault != models[0][1]:
+            continue                                       # p = 0 is the same crystal for every model
         name = case_name(kind, fault, p, N, W)
-        lay = g.layers(kind, fault, p, A, D, M="Mn", O="O", A="Na", n_layers=N, width_um=W / 1000.0)
-        sample = g.powder(lay, FINE, LAM1)
+        if g is not None:
+            lay = g.layers(kind, fault, p, A, D, M="Mn", O="O", A="Na", n_layers=N, width_um=W / 1000.0)
+            sample = g.powder(lay, FINE, LAM1)
+        else:
+            sample, true_Lc, true_Lab = explicit.powder(kind, fault, p, N, W, a=A, d=D, tt=FINE, lam=LAM1,
+                                                        n_seq=400, n_pts=3_000_000, seed=zlib.crc32(name.encode()))
         np.savez_compressed(os.path.join(HERE, "sample", name + ".npz"), tt=FINE.astype(np.float32),
                             y=sample.astype(np.float32))
         # the committed noise-free output is float32 on FINE; rebuild() remakes the patterns from it
         for k, fn in enumerate(write_patterns(name, FINE.astype(np.float32).astype(float),
                                               sample.astype(np.float32).astype(float), prof, a.draws, a.out)):
-            truth[fn] = dict(kind=kind, fault=fault if p > 0 else "none", p=p, N=N, L_c_nm=N * D / 10.0,
-                             W_nm=W, a=A, c=3 * D, draw=k + 1)
+            truth[fn] = dict(kind=kind, fault=fault if p > 0 else "none", p=p, N=N,
+                             L_c_nm=true_Lc if g is None else N * D / 10.0, W_nm=W,
+                             L_ab_nm=true_Lab if g is None else 8 * W / (3 * np.pi), a=A, c=3 * D, draw=k + 1,
+                             generator=a.generator)
         print(name, flush=True)
     with open(os.path.join(HERE, "truth.json"), "w", encoding="utf-8") as f:
         json.dump(truth, f, indent=1)

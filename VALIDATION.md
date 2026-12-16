@@ -95,3 +95,33 @@ What is still to do before 4.2.0 is released:
 - Run the full set (`python validation/generate.py --full`; N = 20, 40, 100; W = 10, 20, 50 nm; p to 0.30; ten draws).
 - Add the negative controls (unfaulted platelets, cross strain, an O3 intergrowth, P2 indexed as P3) and the two-layer cases.
 - Set the working range and the provisional thresholds (`FAULT_FIRST_ORDER_MAX`, `FAULT_MAX`, `LINE_SIGMA_*`, `CONTROL_CLEARANCE`) from the results.
+
+### Explicit-stack generator (#58): first results, 15th December 2026
+DIFFaX driven through GSAS-II proved unreliable as a truth. For one 40-slab crystal its 00l lines disagreed in breadth by up to a factor of 7 (003 against 006), and its isolated-inversion runs were unusable.
+
+`validation/explicit.py` replaces it as the default generator (`generate.py --generator explicit`):
+- It draws explicit stacking sequences from each fault model and sums the scattering of every slab exactly.
+- Each crystal is a disc. Thickness and diameter follow independent lognormal distributions (log-SD 0.4), because a single size gives the Laue interference shape, which no real powder shows.
+- The true volume-weighted column lengths are computed from the drawn population.
+- The powder average is a Monte Carlo integral over reciprocal space.
+- It shares no code with the recursion it tests.
+
+Set: median N = 40 slabs, median W = 20 nm, two noise draws per case. Fault probability recovered under the true model:
+
+| Model, p | Lorentzian parts (default): p, L_c, L_ab | Total breadths: p, L_c, L_ab | True L_c, L_ab |
+|---|---|---|---|
+| none, 0 | 0.014, 48.7, 36.3 | 0.010, 27.0, 23.2 | 27.7, 24.2 |
+| twin, 0.02 | 0.037, 51.4, 39.4 | 0.029, 26.1, 25.1 | 26.9, 27.1 |
+| twin, 0.05 | 0.072, 48.8, 35.7 | 0.053, 25.2, 25.7 | 25.5, 27.3 |
+| twin, 0.10 | 0.094, 47.0, 34.0 | 0.099, 28.2, 25.6 | 29.3, 27.2 |
+| inversion, 0.02 | 0.036, 46.9, 41.4 | 0.025, 26.6, 23.9 | 27.3, 24.1 |
+| inversion, 0.05 | 0.061, 43.5, 35.7 | 0.049, 26.5, 22.4 | 28.2, 23.0 |
+| inversion, 0.10 | 0.122, 45.4, 42.5 | 0.104, 29.0, 26.0 | 30.8, 26.3 |
+
+Results are in `validation/results_explicit_probe_*.csv`. Sizes are in nm.
+
+What this shows:
+- **Lorentzian parts are biased.** With a realistic size distribution the profile lies between Gaussian and Lorentzian. Its Lorentzian part understates the size broadening, so the default fit overestimates sizes by 60–90 % and biases the probabilities.
+- **Total breadths work.** Sizes come back within about 5 %, and probabilities within 7 % at p = 0.05–0.10 for both fault models.
+- **A small offset remains.** At low p there is an offset of about 0.01 in probability, which turns unfaulted patterns into *not separated*. The ellipsoid size model is the likely cause, since the crystals are discs (#60).
+- **The trade-off.** With total breadths, a weak control line no longer separates a Lorentzian cross strain from faults: two negative-control tests fail. So the default stays on Lorentzian parts until the joint fault and cross-strain fit (#59) is in. `stacking_breadth="total"` is available meanwhile.
