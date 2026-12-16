@@ -45,3 +45,5 @@ desktop.ini
 !examples/*.xy
 validation/grid/patterns/
 validation/grid/sample/
+validation/grid_inplane/patterns/
+validation/grid_inplane/sample/

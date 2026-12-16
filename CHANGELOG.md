@@ -26,6 +26,7 @@
   - the report gives the control lines as "112 +0.4σ, …" rather than a Python list, and the family table's columns fit their contents; em dashes are gone from the window title, status messages and report header.
 
 ### Added
+- **In-plane size resting on one in-plane spacing** (#71). When the unaffected lines that set or test the family fit's in-plane size share one in-plane spacing (one value of h² + hk + k², as 110, 113, 116 and 119 do in a laboratory scan of a P3-type oxide), an in-plane strain cannot be told from in-plane size and is read as a smaller L_ab, which lowers the fault term. Völva now counts the spacings (no threshold) and, when there is one, adds a caution naming the lines, says in the headline that any broadening of them other than size lowers the fault probabilities and raises Λ_c, and gives the *not separated* bounds only as conditional on size broadening alone. The fault result records the lines (`inplane_untested`). `validation/explicit.py` can spread each crystal's in-plane lattice parameter or layer spacing (`e_ab`, `e_c`), and `validation/grid_inplane.py` adds in-plane-strained twins of grid cases: an in-plane Williamson–Hall strain of 0.25 % lowered the recovered twin probability by about 0.01 (VALIDATION.md §7). No in-plane strain term is fitted.
 - `validation/profiles/APS_11-BM_nominal_profile.json`: the nominal APS 11-BM instrument profile used for SRM 1979, so that the validation can be repeated in the app (VALIDATION.md section 8).
 
 ## 4.2.0: 16th December 2026

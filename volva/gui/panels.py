@@ -606,7 +606,7 @@ class ResultsView(QWidget):
         for h in fr.handover:
             rows.append(row(False, "Hand over to a full fault refinement", h))
         for c in getattr(fr, "cautions", []):
-            rows.append(row(False, "Caution", c))
+            rows.append(row(False, "Caution", c[0].upper() + c[1:] + "."))
         self.tests.setText("<table>" + "".join(rows) + "</table>")
 
         self.fam.setRowCount(0)
