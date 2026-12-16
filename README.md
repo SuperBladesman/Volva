@@ -353,7 +353,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 - **Command line:** calibration and analysis of the examples, with output encoded as UTF-8 and as cp1252 (what Windows gives a pipe or a file).
 - **Release:** every copy of the version string agrees.
 
-`tests/gui_smoke.py` drives the application without a display (`QT_QPA_PLATFORM=offscreen`): it loads the example profile and pattern, runs an analysis, deselects a peak and re-runs, switches theme, checks that the phases window refuses a wrong cell visibly, and runs a stacking-fault analysis through to the results dashboard. Continuous integration runs both on Linux, Windows and macOS.
+`tests/gui_smoke.py` drives the application without a display (`QT_QPA_PLATFORM=offscreen`): it loads the example profile and pattern, runs an analysis, deselects a peak and re-runs, switches theme, checks that the phases window refuses a wrong cell visibly, and runs a stacking-fault analysis through to the results dashboard. Continuous integration runs both on Linux and Windows for every pull request, and on macOS weekly.
 
 The synthetic sweep made for 4.1 gave these results (the tests themselves check looser tolerances):
 
