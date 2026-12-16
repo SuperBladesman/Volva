@@ -14,8 +14,9 @@ from . import __version__
 from . import constants as C
 from .background import auto_half_width, local_noise, noise_sigma, snip
 from .correction import CorrectedPeak, correct_peaks
+from .wording import count, verb
 from .diagnostics import Interpretation, interpret
-from .instrument import InstrumentProfile
+from .instrument import InstrumentProfile, monochromatic
 from .io import Pattern
 from .methods import MethodResult, run_methods
 from .peaks import Candidate, PeakFit, detect_peaks, fit_all
@@ -110,7 +111,7 @@ class AnalysisResult:
 
 
 def _effective_doublet(doublet: bool, wl: dict) -> bool:
-    return bool(doublet and wl.get("ratio", 0) > 0 and abs(wl.get("ka2", 0) - wl.get("ka1", 0)) > 1e-7)
+    return bool(doublet and not monochromatic(wl))
 
 
 def _compatibility(profile: Optional[InstrumentProfile], wl, settings, pattern, warnings, critical):
@@ -139,15 +140,18 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
     res = AnalysisResult(pattern=pattern, settings=settings, wavelength=wl, profile=profile,
                          timestamp=_dt.datetime.now().isoformat(timespec="seconds"))
     log = res.log
-    log.append(f"Völva {__version__} — {res.timestamp}")
+    log.append(f"Völva {__version__}, run {res.timestamp}")
     log.append(f"Sample: {pattern.name}  ({len(pattern.two_theta)} points, step {pattern.step:.4f}°)")
     for k, v in pattern.meta.items():
         if k.startswith("warning"):
             res.warnings.append(v)
         elif k.startswith("note"):
             log.append(v)
-    log.append(f"Wavelength: Kα1 {wl['ka1']:.6f} nm, Kα2 {wl['ka2']:.6f} nm, ratio {wl['ratio']:.2f}; "
-               f"doublet {'fitted' if settings.doublet else 'not fitted'}")
+    if monochromatic(wl):
+        log.append(f"Wavelength: {wl['ka1']:.6f} nm (monochromatic, no Kα2)")
+    else:
+        log.append(f"Wavelength: Kα1 {wl['ka1']:.6f} nm, Kα2 {wl['ka2']:.6f} nm, ratio {wl['ratio']:.2f}; "
+                   f"doublet {'fitted' if settings.doublet else 'not fitted'}")
     if settings.wavelength == "From file" and not pattern.wavelength:
         res.warnings.append("'From file' was selected but this file records no wavelength; Cu Kα was used.")
     _compatibility(profile, wl, settings, pattern, res.warnings, res.critical)
@@ -262,7 +266,8 @@ def _index(res: AnalysisResult):
                  for i, (a, b) in enumerate(excluded)]
         log.append(f"Excluded ranges {', '.join(parts)}: {n_ex} peak(s) left out")
     for n in ix.notes:
-        log.append(f"  {n}")
+        if f"  {n}" not in log:          # a re-index after guided fitting repeats the phases' own notes
+            log.append(f"  {n}")
 
 
 def _guided(res: AnalysisResult, ysub, noise, min_fwhm):
@@ -320,10 +325,17 @@ def _indexing_findings(res: AnalysisResult):
         c = ix.counts()
         n_prim = sum(1 for p in res.peaks if p.status == "single" and p.phase == ix.primary)
         used = sum(1 for p in res.peaks if p.use)
-        it.add("info", "Indexing",
-               f"{len(res.peaks)} fitted peaks against {len(ix.phases)} phase(s): "
-               + ", ".join(f"{n} {k}" for k, n in c.items())
-               + f". {n_prim} are single reflections of {ix.primary}; {used} are used.")
+        n = len(res.peaks)
+        if c == {"single": n} and n_prim == n and used == n:
+            txt = (f"All {n} fitted peaks are single reflections of {ix.primary}, and all are used." if n > 1 else
+                   f"The one fitted peak is a single reflection of {ix.primary}, and it is used.")
+        else:
+            single = ("None is a single reflection" if n_prim == 0 else
+                      count(n_prim, "is a single reflection", "are single reflections", start=True))
+            txt = (f"{count(n, 'fitted peak')} indexed against {count(len(ix.phases), 'phase')}: "
+                   + ", ".join(f"{v} {k}" for k, v in c.items())
+                   + f". {single} of {ix.primary}; {used} {verb(used, 'is', 'are')} used.")
+        it.add("info", "Indexing", txt)
     if ex:
         it.add("info", "Excluded ranges", "Not used, as asked: " + ", ".join(f"{p.two_theta:.2f}°" for p in ex) + ".")
     comp = [p for p in res.peaks if p.status in ("composite", "ambiguous")]
@@ -336,7 +348,9 @@ def _indexing_findings(res: AnalysisResult):
         got = [f"{a.hkl} ({a.area_sigma:.1f}σ)" for a in tried if a.accepted]
         miss = [a.hkl for a in tried if not a.accepted]
         it.add("info", "Guided fitting",
-               f"{len(tried)} {ix.primary} line(s) missed by detection were fitted at their calculated positions: "
+               f"{count(len(tried), ix.primary + ' line', ix.primary + ' lines', start=True)} missed by detection "
+               f"{verb(len(tried))} fitted at {'its' if len(tried) == 1 else 'their'} calculated "
+               f"position{'' if len(tried) == 1 else 's'}: "
                + (", ".join(got) + " accepted" if got else "none accepted")
                + (f"; not detected: {', '.join(miss)}." if miss else ".")
                + f" Guided lines are accepted at {C.GUIDED_AREA_SIGMA:g}σ on the area, because the cell fixes "

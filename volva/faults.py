@@ -502,6 +502,33 @@ def _probs_text(fr: FaultResult, bound: bool) -> str:
     return " or ".join(parts)
 
 
+CONTROL_TEXT = {"agree": "Control lines agree: faults, not cross strain",
+                "broadened": "Control lines are broadened too",
+                "narrower": "Control lines are narrower than the model",
+                "none": "No control line could decide"}
+
+
+def _comparison_only(it, family_sizes: bool = True) -> None:
+    """With a stacking verdict, say first where the sizes come from, and drop the six methods' advice on which
+    of them to quote."""
+    from .diagnostics import Finding, SCHERRER_ADVICE, SIZE_STRAIN_ADVICE
+    for f in it.findings:
+        if f.topic == "Strain":
+            f.text = f.text.replace(SCHERRER_ADVICE, "").replace(SIZE_STRAIN_ADVICE, "")
+    # what the stacking analysis found comes first, then the six methods' findings, for comparison
+    own = ("Indexing", "Excluded ranges", "Overlaps", "Guided fitting", "Unindexed peaks", "Stacking faults")
+    ours = [f for f in it.findings if f.topic in own]
+    rest = [f for f in it.findings if f.topic not in own]
+    crit = [f for f in rest if f.level == "critical"]
+    it.findings[:] = crit + ours + [f for f in rest if f.level != "critical"]
+    first = len(crit) + len(ours)
+    lead = "Sizes come from the family fit. " if family_sizes else ""
+    it.findings.insert(first, Finding(
+        "info", "Sizes", lead + "The six standard methods assume one size for every reflection, so here they mix "
+                                "hkl-dependent and size broadening: their sizes, and the findings on them below, "
+                                "are for comparison only."))
+
+
 def apply_verdict(res) -> None:
     """Set the verdict, headline and findings from the fault analysis, as the 4.2 design note's table says."""
     st = res.stacking
@@ -510,6 +537,7 @@ def apply_verdict(res) -> None:
         return
     fr = st.faults
     model = f"{st.model} stacking of {st.phase}"
+    faults_in = f"{st.model[0].upper() + st.model[1:]} stacking faults in {st.phase}"
     if fr is None or not fr.assessed:
         reason = fr.reason if fr is not None else st.fit_note
         fr_key = "not assessed"
@@ -518,19 +546,20 @@ def apply_verdict(res) -> None:
         if fr is not None:
             fr.verdict, fr.verdict_level, fr.verdict_key = "Faults not assessed: too few single lines", "info", fr_key
         return
-    tests = [f"projection test p = {fr.projection['p']:.2g}" if fr.projection.get("tested") else
-             "projection test not testable",
-             f"unaffected test p = {fr.unaffected['p']:.2g}" if fr.unaffected.get("tested") else
-             "unaffected test not testable",
-             f"control lines: {fr.control.get('status')}"
+    tests = [f"affected lines follow |l| / (c d*) (p = {fr.projection['p']:.2g})" if fr.projection.get("tested")
+             else "affected lines: not testable",
+             f"unaffected lines follow the size model (p = {fr.unaffected['p']:.2g})" if fr.unaffected.get("tested")
+             else "unaffected lines: not testable",
+             CONTROL_TEXT.get(fr.control.get("status"), str(fr.control.get("status"))).split(":")[0].lower()
              + (f" ({', '.join(f'{a} {b:+.1f}σ' for a, b in fr.control.get('lines', []))})" if fr.control.get('lines')
                 else "")]
     if st.model == ABC:
         tests.append(f"shift test: {fr.shift.get('status', 'not run')}")
     else:
         tests.append(f"parity test: {fr.parity.get('status', 'not run')}")
-    brod = f"B_rod {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
-    it.add("info", "Stacking faults", f"{model}: {brod}; " + "; ".join(tests) + ".")
+    brod = f"fault breadth B_rod = {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
+    checks = "; ".join(tests)
+    it.add("info", "Stacking faults", f"{model[0].upper() + model[1:]}: {brod}. {checks[0].upper() + checks[1:]}.")
     for n in fr.notes + [p.note for p in fr.probabilities if p.note]:
         it.add("info", "Stacking faults", n)
     for c in fr.cautions:
@@ -572,12 +601,12 @@ def apply_verdict(res) -> None:
                 "Refine the stacking with a full fault model (FAULTS or TOPAS).")
     elif fr.control.get("status") == "agree" or fr.joint.get("used"):
         key, level = "faulted", "info"
-        text = f"Faulted: sizes from the family fit; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
+        text = "Faulted: sizes from the family fit"
         favour = ""
         if st.model == ABC and fr.shift.get("status") == "isolated inversions favoured":
             pi = fr.prob("inversion")
             favour = f" The shift test favours isolated inversions: α = {_pv(pi.value, pi.err)}."
-        head = (f"Faulted ({model}): {sizes}; stacking coherence length Λ_c = "
+        head = (f"{faults_in}: {sizes}; stacking coherence length Λ_c = "
                 f"{_pv(fr.Lambda_c, fr.Lambda_c_err, 1)} nm; fault probability {_probs_text(fr, False)}.{favour}")
     else:
         key, level = "not separated", "warning"
@@ -594,6 +623,4 @@ def apply_verdict(res) -> None:
         it.headline = head
         it.headline_key, it.headline_method = "", "family fit"
         it.headline_size, it.headline_size_err = st.L_c, st.L_c_err
-        it.add("info", "Sizes", "With a stacking model the six methods' sizes, which assume one size for every "
-                                "reflection, mix fault and size broadening and are not quoted; the family fit "
-                                "gives the sizes.")
+        _comparison_only(it, family_sizes=key != "not explained")

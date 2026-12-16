@@ -22,6 +22,7 @@ from .. import constants as C
 
 from .. import plots
 from ..cif import CifError, phase_from_spec
+from ..faults import CONTROL_TEXT
 from ..stacking import stacking_kind
 from .theme import THEMES, chip_style
 
@@ -393,6 +394,36 @@ class PhasesDialog(QDialog):
 
 
 # ------------------------------------------------------------------ results dashboard
+def key_number_tiles(res) -> list:
+    """The size and strain the verdict quotes, and the spread across methods; the methods table has the rest."""
+    it, lab = res.interpretation, res.settings.size_label
+    tiles = []
+    if np.isfinite(getattr(it, "headline_size", np.nan)) and not getattr(it, "anisotropic", False):
+        err = f" ± {it.headline_size_err:.1f}" if np.isfinite(it.headline_size_err) else ""
+        tiles.append((lab, f"{it.headline_size:.1f}{err} nm", (it.headline_method or "recommended method")
+                      + (", lower bound" if res.profile is None else "")))
+        if np.isfinite(getattr(it, "headline_strain", np.nan)):
+            err = f" ± {100 * it.headline_strain_err:.3f}" if np.isfinite(it.headline_strain_err) else ""
+            tiles.append(("Strain e", f"{100 * it.headline_strain:.3f}{err} %", it.headline_method))
+        else:
+            ul = [r.strain_upper for k in ("hw", "voigt_wh") for r in [res.methods.get(k)]
+                  if r is not None and r.success and r.strain_upper is not None and np.isfinite(r.strain_upper)
+                  and r.strain_upper > 0]
+            state = {"not_resolved": "not resolved", "inconsistent": "evidence mixed",
+                     "resolved": "indicated, not quantified"}.get(it.strain_state, "not assessed")
+            tiles.append(("Strain e", state, f"< {100 * max(ul):.3f} % (2σ)" if ul and state == "not resolved"
+                          else "see the Strain finding"))
+        lo, hi = it.size_range
+        if np.isfinite(lo) and np.isfinite(hi) and hi > lo:
+            n = sum(1 for r in res.methods.values() if r.success and r.size_nm)
+            tiles.append(("Across methods", f"{lo:.1f}–{hi:.1f} nm", f"{n} methods, different assumptions"))
+        return tiles
+    for m in list(res.methods.values())[:6]:     # no single size: each method's own, as the table below
+        if m.success and m.size_nm:
+            tiles.append((m.name, m.size_text(), m.strain_text()))
+    return tiles
+
+
 class ResultsView(QWidget):
     """Verdict, key numbers, what decided it, the fault plot and families, then the full details."""
     open_details = Signal()
@@ -411,20 +442,6 @@ class ResultsView(QWidget):
         self.v = QVBoxLayout(body)
         self.v.setContentsMargins(12, 12, 12, 12)
         self.v.setSpacing(12)
-
-        self.verdict = QFrame()
-        self.verdict.setObjectName("verdict")
-        vv = QVBoxLayout(self.verdict)
-        top = QHBoxLayout()
-        self.chip = QLabel("")
-        top.addWidget(self.chip)
-        self.verdict_text = label("", "muted")
-        top.addWidget(self.verdict_text, 1)
-        vv.addLayout(top)
-        self.headline = label("Open a pattern and press Analyse.", "headline")
-        self.headline.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        vv.addWidget(self.headline)
-        self.v.addWidget(self.verdict)
 
         self.tiles = QGridLayout()
         self.tiles.setSpacing(10)
@@ -454,7 +471,8 @@ class ResultsView(QWidget):
         fl = QVBoxLayout(self.fam_card)
         fl.addWidget(label("Reflection families", "h2"))
         self.fam = QTableWidget(0, 5)
-        self.fam.setHorizontalHeaderLabels(["Family", "Lines", "n", "Result", "Use"])
+        self.fam.setHorizontalHeaderLabels(["Family", "Lines", "Family fit", "Williamson–Hall within the family",
+                                            "Role"])
         self.fam.verticalHeader().setVisible(False)
         self.fam.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.fam.horizontalHeader().setStretchLastSection(True)
@@ -465,7 +483,8 @@ class ResultsView(QWidget):
         dcard = QFrame()
         dcard.setObjectName("card")
         dl = QVBoxLayout(dcard)
-        dl.addWidget(label("Details: findings, the six methods and the Methods text", "h2"))
+        self.details_title = label("Getting started", "h2")
+        dl.addWidget(self.details_title)
         details.setMinimumHeight(640)
         dl.addWidget(details)
         self.v.addWidget(dcard)
@@ -496,20 +515,15 @@ class ResultsView(QWidget):
         t = THEMES[theme]
         self._clear_tiles()
         if res is None or res.interpretation is None:
-            self.chip.setText("")
-            self.verdict_text.setText("")
-            self.headline.setText("Open a pattern and press Analyse.")
+            self.details_title.setText("Getting started")
             for w in (self.plot_card, self.tests_card, self.fam_card):
                 w.setVisible(False)
             return
+        self.details_title.setText("Details: findings, the six methods and the Methods text")
+        # the verdict and headline sit in the strip above the tabs; this page starts with the numbers
         it = res.interpretation
         st = getattr(res, "stacking", None)
         fr = st.faults if st is not None else None
-        key = getattr(fr, "verdict_key", "") if fr is not None else ""
-        self.chip.setText(short_verdict(res))
-        self.chip.setStyleSheet(chip_style(t, it.verdict_level))
-        self.verdict_text.setText(html.escape(it.verdict) if it.verdict != self.chip.text() else "")
-        self.headline.setText(html.escape(it.headline))
 
         tiles = []
         if st is not None and st.fit_ok:
@@ -528,20 +542,10 @@ class ResultsView(QWidget):
                     tiles.append((names.get(p.model, p.model), f"{p.value:.4f} ± {p.err:.4f}",
                                   p.method + ("" if p.in_range else ", out of range")))
             if st.strain_in_fit:
-                tiles.append(("Strain e (isotropic)", f"{st.strain_S / 2:.2e} ± {st.strain_S_err / 2:.1e}",
+                tiles.append(("Strain e (isotropic)", f"{50 * st.strain_S:.3f} ± {50 * st.strain_S_err:.3f} %",
                               f"kept by F-test, p = {st.strain_p:.2g}"))
         else:
-            if np.isfinite(getattr(it, "headline_size", np.nan)):
-                tiles.append((res.settings.size_label, f"{it.headline_size:.1f} ± {it.headline_size_err:.1f} nm",
-                              it.headline_method or "recommended method"))
-            shown = 0
-            for m in res.methods.values():
-                if shown == 4:
-                    break
-                if it.headline_method and m.name.split(" (")[0] in it.headline_method:
-                    continue          # already the first tile
-                tiles.append((m.name, m.size_text(), m.strain_text()))
-                shown += 1
+            tiles = key_number_tiles(res)
         for i, (a, b, c) in enumerate(tiles):
             self._tile(a, b, c, i // 3, i % 3)
 
@@ -572,9 +576,7 @@ class ResultsView(QWidget):
             rows.append(row(un["passed"], "Unaffected lines follow the size model",
                             f"χ² {un['chi2']:.2f} for {un['dof']} d.o.f., p = {un['p']:.2g}"))
         cs = fr.control.get("status")
-        ctext = {"agree": "Control lines agree: faults, not cross strain",
-                 "broadened": "Control lines are broadened too", "narrower": "Control lines are narrower than the model",
-                 "none": "No control line could decide"}.get(cs, str(cs))
+        ctext = CONTROL_TEXT.get(cs, str(cs))
         detail = " · ".join(f"{a} {b:+.1f}σ" for a, b in fr.control.get("lines", [])) or fr.control.get("note", "")
         rows.append(row(cs == "agree", ctext, detail))
         if fr.joint.get("tested"):
@@ -606,11 +608,11 @@ class ResultsView(QWidget):
         for f in st.families:
             r = self.fam.rowCount()
             self.fam.insertRow(r)
-            res_txt = (f"{f.size_nm:.1f} ± {f.size_err:.1f} nm" if np.isfinite(f.size_nm) else
-                       (f"B {1000 * st.B_rod[f.family]:.1f} ± {1000 * st.B_rod_err[f.family]:.1f} × 10⁻³ nm⁻¹"
-                        if f.family in st.B_rod else "—"))
+            res_txt = (f"{res.settings.size_label} {f.size_nm:.1f} ± {f.size_err:.1f} nm" if np.isfinite(f.size_nm)
+                       else (f"B {1000 * st.B_rod[f.family]:.1f} ± {1000 * st.B_rod_err[f.family]:.1f} × 10⁻³ nm⁻¹"
+                             if f.family in st.B_rod else "—"))
             used = {r_.label: r_.in_fit for r_ in st.lines}
-            use = "in fit" if any(used.get(x) for x in f.lines) else (
+            use = "in the fit" if any(used.get(x) for x in f.lines) else (
                 "tests the fit" if f.family == "control" else "reported only")
-            for j, v in enumerate((f.family, ", ".join(f.lines), str(len(f.lines)), res_txt, use)):
+            for j, v in enumerate((f.family, ", ".join(f.lines), res_txt, f.wh_text, use)):
                 self.fam.setItem(r, j, QTableWidgetItem(v))

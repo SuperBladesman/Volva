@@ -13,6 +13,17 @@
   - the number boxes draw their arrows on Windows;
   - the table's columns fit their contents; β/βᵢ shows "—", not "inf", without an instrument profile, and the "no instrument correction" flag is no longer repeated on every row (the verdict says it);
   - the Results tiles no longer show the recommended method twice.
+- **Each thing said once, and plainly** (#70):
+  - the verdict and headline appear once, in the strip above the tabs (the full verdict is the chip's tooltip), instead of also in the *Results* tab, at the top of its details and in the status bar; *Open results* is hidden on the *Results* tab;
+  - without a stacking model the tiles give the size and strain quoted and the spread across methods, instead of repeating the method table below them;
+  - with a stacking model, one families table (family fit, Williamson–Hall within the family, role) replaces the two that differed, and the report's family table has the same columns; the per-family mean of the lines' Gaussian strains, which mixes size spread into strain when total breadths are fitted, stays in `_families.csv` only. The isotropic strain is given in %, as everywhere else;
+  - the stacking headline starts "Two-layer stacking faults in …" rather than repeating *Faulted*, and the verdict no longer gives Λ_c rounded differently from the headline;
+  - with a stacking model, the findings open with what the stacking analysis found, then say that the six methods' sizes and findings are for comparison only, and the *Strain* finding no longer advises Scherrer or a size-strain method; the *Stacking faults* finding names its tests as the checklist does;
+  - a mixed profile shape is no longer said to mean that size and strain both contribute: a spread of sizes alone gives one;
+  - counts read naturally ("All 23 fitted peaks are single reflections of …"; "One … line missed by detection was fitted"), and the CIF repair note lists only what it changed;
+  - a nominal instrument profile (such as the APS 11-BM one) is described as nominal parameters in the instrument card, the report, the profile summary and the Methods text, which no longer says it was measured with the same optics or fitted to a standard's reflections; its uncertainty is given as the 3 % floor it is;
+  - monochromatic radiation is shown as one wavelength, λ, in the settings, the pattern card, the log and the report; the profile name is not repeated on the instrument card, *Custom K* appears only when chosen, and the start page is titled *Getting started*;
+  - the report gives the control lines as "112 +0.4σ, …" rather than a Python list, and the family table's columns fit their contents; em dashes are gone from the window title, status messages and report header.
 
 ### Added
 - `validation/profiles/APS_11-BM_nominal_profile.json`: the nominal APS 11-BM instrument profile used for SRM 1979, so that the validation can be repeated in the app (VALIDATION.md section 8).

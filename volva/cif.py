@@ -95,10 +95,19 @@ def _to_ascii(text: str, notes: List[str]) -> str:
         base = unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode("ascii")
         out.append(base if base else "?")
         changed += 1
-    if n_space or n_dash or changed:
-        notes.append(f"Normalised the text to ASCII: {n_space} non-breaking or thin spaces became spaces, "
-                     f"{n_dash} dashes or minus signs became hyphens, and {changed} other non-ASCII "
-                     "characters were transliterated.")
+    parts = []
+    if n_space:
+        parts.append(f"{n_space} non-breaking or thin space{'s' if n_space > 1 else ''} became "
+                     f"space{'s' if n_space > 1 else ''}")
+    if n_dash:
+        parts.append(f"{n_dash} dash{'es' if n_dash > 1 else ''} or minus sign{'s' if n_dash > 1 else ''} became "
+                     f"hyphen{'s' if n_dash > 1 else ''}")
+    if changed:
+        other = " other" if parts else ""
+        parts.append(f"{changed}{other} non-ASCII character{'s were' if changed > 1 else ' was'} transliterated")
+    if parts:
+        notes.append("Normalised the text to ASCII: " + (", ".join(parts[:-1]) + " and " + parts[-1]
+                                                         if len(parts) > 1 else parts[0]) + ".")
     return "".join(out)
 
 

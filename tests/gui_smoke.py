@@ -37,7 +37,9 @@ w.copy_methods_text()
 assert QApplication.clipboard().text().startswith("Crystallite size and microstrain were determined"), "methods text not copied"
 assert "Methods text" in w.txt_result.toPlainText()
 # verdict above the headline, tooltips on every tab, keyboard and table stepping
-assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.txt_result.toPlainText()
+assert w.result.interpretation.verdict and w.strip_chip.toolTip() == w.result.interpretation.verdict
+assert w.result.interpretation.headline not in w.txt_result.toPlainText(), "the headline is repeated in the details"
+assert not w.btn_open_results.isVisible(), "'Open results' shown on the Results tab"
 assert all(w.tabs.tabToolTip(i) for i in range(w.tabs.count())), "a tab has no tooltip"
 assert "Assumes" in w.tabs.tabToolTip([w.tabs.tabText(i) for i in range(w.tabs.count())].index("Voigt W-H"))
 w.peak_index = 0
@@ -98,6 +100,8 @@ assert st is not None and st.faults is not None and st.faults.verdict_key, "no s
 print("stacking:", st.faults.verdict_key, "|", w.result.interpretation.headline[:160])
 rv = w.results_view
 assert rv.tiles.count() >= 4, "the results dashboard has no tiles"
+assert rv.fam.horizontalHeaderItem(3).text().startswith("Williamson"), "families table columns"
+assert "Reflection families" not in w.txt_result.toPlainText(), "the families table is shown twice"
 assert "Control lines" in rv.tests.text() or "control" in rv.tests.text().lower()
 assert any(w.table.item(r, 4) and w.table.item(r, 4).text() for r in range(w.table.rowCount())), "no families in table"
 # an edit re-runs the fault analysis off the GUI thread, and the table and dashboard follow

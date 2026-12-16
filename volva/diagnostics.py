@@ -57,6 +57,12 @@ def _t(val, err):
     return val / err
 
 
+# The six methods' advice on which size to quote; a stacking verdict, whose sizes come from the family fit,
+# takes these sentences out of the Strain finding (faults._comparison_only).
+SCHERRER_ADVICE = " Size-only analysis (Scherrer) is appropriate."
+SIZE_STRAIN_ADVICE = "; use a size-strain method"
+
+
 def interpret(methods: Dict[str, MethodResult], peaks: List[CorrectedPeak],
               has_profile: bool, size_label: str = "L_vol", setup_critical=None) -> Interpretation:
     out = Interpretation()
@@ -66,7 +72,7 @@ def interpret(methods: Dict[str, MethodResult], peaks: List[CorrectedPeak],
     for c in (setup_critical or []):
         out.findings.insert(0, Finding("critical", "Setup", c))
     if setup_critical:
-        out.headline = ("UNRELIABLE — setup mismatch (see findings). No size or strain is reported until the "
+        out.headline = ("UNRELIABLE: setup mismatch (see findings). No size or strain is reported until the "
                         "radiation / Kα2 setting matches the instrument profile.")
         out.headline_size = np.nan
         out.headline_key = ""
@@ -134,7 +140,8 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         elif m < C.LORENTZ_FRACTION_LOW:
             txt = f"Sample profiles are mostly Gaussian (mean fraction {m:.2f}): typical of strain / defect broadening."
         else:
-            txt = f"Sample profiles are mixed (mean Lorentzian fraction {m:.2f}): size and strain both contribute."
+            txt = (f"Sample profiles are mixed (mean Lorentzian fraction {m:.2f}): a spread of crystallite sizes "
+                   "alone can give this, as can size and strain together.")
         out.add("info", "Profile shape", txt)
 
     # ------------------------------------------------------------ is the profile SHAPE determined?
@@ -210,18 +217,18 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         names_yes = ", ".join(n for n, e in evidence if e) or "none"
         if n_yes == 0:
             out.strain_state = "not_resolved"
-            out.add("ok", "Strain", "No method finds material strain. Size-only analysis (Scherrer) is appropriate.")
+            out.add("ok", "Strain", "No method finds material strain." + SCHERRER_ADVICE)
         elif n_yes / len(evidence) <= C.STRAIN_EVIDENCE_NONE:
             out.strain_state = "not_resolved"
             out.add("ok", "Strain",
                     f"Only {names_yes} indicates strain; the other {len(evidence) - n_yes} tests do not. "
                     "Treated as not resolved (a lone small strain is typical of the approximations in that "
-                    "method). Size-only analysis (Scherrer) is appropriate.")
+                    "method)." + SCHERRER_ADVICE)
         elif n_yes > C.STRAIN_EVIDENCE_RESOLVED * len(evidence):
             out.strain_state = "resolved"
             out.add("info", "Strain",
-                    f"Strain broadening is detected ({names_yes}). Scherrer sizes are therefore lower bounds; "
-                    "use a size-strain method.")
+                    f"Strain broadening is detected ({names_yes}). Scherrer sizes are therefore lower bounds"
+                    + SIZE_STRAIN_ADVICE + ".")
         else:
             out.strain_state = "inconsistent"
             out.add("warning", "Strain",

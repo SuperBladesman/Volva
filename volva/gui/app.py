@@ -29,7 +29,7 @@ from matplotlib.figure import Figure  # noqa: E402
 from .. import __version__  # noqa: E402
 from .. import constants as C  # noqa: E402
 from .. import plots  # noqa: E402
-from ..instrument import InstrumentProfile, calibrate_from_standard  # noqa: E402
+from ..instrument import InstrumentProfile, calibrate_from_standard, monochromatic  # noqa: E402
 from ..io import LoadError, load_pattern  # noqa: E402
 from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_analysis  # noqa: E402
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
@@ -42,8 +42,8 @@ A = ASSUMPTIONS
 TAB_TIPS = {
     "Reflections": "Every fitted reflection: untick to exclude it, type an hkl label, double-click to see the fit. "
                    "Status and family come from indexing and the stacking model.",
-    "Results": "The verdict, the key numbers and what decided them; with a stacking model, the fault plot and the "
-               "families; then every finding, the six methods and the Methods text",
+    "Results": "The key numbers; with a stacking model, the fault plot, what decided the verdict and the "
+               "families; then every finding, the six methods and the Methods text. The verdict is in the strip above",
     "Pattern": "The whole pattern with the background, the fitted profile and the peaks used",
     "Peak": "One reflection at a time, with its fit and residuals. Alt+← and Alt+→ step through them; "
             "so does moving through the peak table",
@@ -55,7 +55,7 @@ TAB_TIPS = {
     "Voigt W-H": f"Voigt Williamson–Hall. Assumes {A['voigt_wh']}",
     "Halder-Wagner": f"Halder–Wagner. Assumes {A['hw']}",
     "Monshi": f"Monshi–Scherrer. Assumes {A['monshi']}",
-    "Faults": "With a stacking model (4.2): excess Lorentzian breadth against |l|/(c d*), which faulting makes a line "
+    "Faults": "With a stacking model: excess Lorentzian breadth against |l|/(c d*), which faulting makes a line "
               "through the origin, and breadths against the angle to c* with the size model",
     "Comparison": "Size and strain from every method side by side. Their assumptions differ, so agreement "
                   "between them is informative",
@@ -128,7 +128,7 @@ class PlotTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle(f"Völva {__version__} — crystallite size and strain")
+        self.setWindowTitle(f"Völva {__version__}: crystallite size and strain")
         self.resize(1500, 950)
         self.qs = QSettings("UniversityOfSheffield", "Volva")
         self.pattern = None
@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
         lv.addWidget(c)
 
         self.card_phases = c = StepCard(3, "Phases")
-        self.lbl_phases = label("None: peaks are not indexed (4.1 analysis)")
+        self.lbl_phases = label("None: every fitted peak is used, without hkl labels")
         c.add(self.lbl_phases)
         b = QPushButton("Edit phases and stacking…")
         b.setToolTip("Index against CIFs or cells, exclude 2θ ranges and turn on the stacking-fault analysis (Ctrl+P)")
@@ -275,7 +275,8 @@ class MainWindow(QMainWindow):
         self.sp_ka2 = QDoubleSpinBox(decimals=7, minimum=0.01, maximum=1.0, singleStep=1e-4, value=0.1544390)
         self.sp_ka1.setEnabled(False)
         self.sp_ka2.setEnabled(False)
-        f.addRow("Kα1 / Kα2 / nm:", self._hbox(self.sp_ka1, self.sp_ka2))
+        self.lbl_wl = QLabel("Kα1 / Kα2 / nm:")
+        f.addRow(self.lbl_wl, self._hbox(self.sp_ka1, self.sp_ka2))
         self.chk_doublet = QCheckBox("Fit Kα2 component")
         self.chk_doublet.setChecked(True)
         f.addRow(self.chk_doublet)
@@ -287,6 +288,8 @@ class MainWindow(QMainWindow):
         self.sp_k.setEnabled(False)
         self.sp_k.valueChanged.connect(self._k_changed)
         f.addRow("Custom K:", self.sp_k)
+        self._settings_form = f
+        f.setRowVisible(self.sp_k, False)            # shown only when 'Custom K' is chosen
         self.chk_bg_auto = QCheckBox("Automatic")
         self.chk_bg_auto.setChecked(True)
         self.sp_bg = QDoubleSpinBox(decimals=2, minimum=0.2, maximum=15, singleStep=0.1, value=2.0, suffix="°")
@@ -354,7 +357,7 @@ class MainWindow(QMainWindow):
         sh.addWidget(self.strip_chip)
         self.strip_text = label("", "headline")
         sh.addWidget(self.strip_text, 1)
-        b = QPushButton("Open results →")
+        self.btn_open_results = b = QPushButton("Open results →")
         b.clicked.connect(lambda: self.tabs.setCurrentWidget(self.results_view))
         sh.addWidget(b)
         tv.addWidget(self.strip)
@@ -414,6 +417,7 @@ class MainWindow(QMainWindow):
         for i in range(self.tabs.count()):
             self.tabs.setTabToolTip(i, TAB_TIPS.get(self.tabs.tabText(i), ""))
         self.tabs.currentChanged.connect(self._tab_changed)
+        self.btn_open_results.setVisible(self.tabs.currentWidget() is not self.results_view)
 
         gl = QVBoxLayout(self.refl_tab)
         gl.setContentsMargins(4, 8, 4, 4)
@@ -503,7 +507,7 @@ class MainWindow(QMainWindow):
             self.lbl_phases.setText(txt)
             self.card_phases.set_status(f"{len(self.phases)} phase(s)", ok=True, theme=th)
         else:
-            self.lbl_phases.setText("None: peaks are not indexed (4.1 analysis)"
+            self.lbl_phases.setText("None: every fitted peak is used, without hkl labels"
                                     + (f"<br>{len(self.ranges)} excluded range(s)" if self.ranges else ""))
             self.card_phases.set_status("optional", ok=None, theme=th)
         self.card_settings.set_status("", ok=None, theme=th)
@@ -636,13 +640,15 @@ class MainWindow(QMainWindow):
             wl = p.wavelength
             self.sp_ka1.setValue(wl["ka1"])
             self.sp_ka2.setValue(wl.get("ka2", wl["ka1"]))
-            mono = not (wl.get("ratio", 0) > 0 and abs(wl.get("ka2", 0) - wl["ka1"]) > 1e-7)
+            mono = monochromatic(wl)
         if mono:
             self.chk_doublet.setChecked(False)
             self.chk_doublet.setText("Fit Kα2 component (none: monochromatic radiation)")
         else:
             self.chk_doublet.setText("Fit Kα2 component")
         self.chk_doublet.setEnabled(not mono)
+        self.sp_ka2.setVisible(not mono)          # one wavelength, shown once
+        self.lbl_wl.setText("λ / nm:" if mono else "Kα1 / Kα2 / nm:")
 
     def _load_pattern_file(self, fp):
         try:
@@ -655,7 +661,9 @@ class MainWindow(QMainWindow):
         txt = f"{p.name}\n{len(p.two_theta)} points, {p.two_theta.min():.2f}–{p.two_theta.max():.2f}°, step {p.step:.4f}°"
         if p.wavelength:
             self.cmb_wl.setCurrentText("From file")
-            txt += f"\nWavelength from file: Kα1 {p.wavelength['ka1']:.6f} nm"
+            wl = p.wavelength
+            txt += (f"\nWavelength from file: {wl['ka1']:.6f} nm (monochromatic)" if monochromatic(wl) else
+                    f"\nWavelength from file: Kα1 {wl['ka1']:.6f} nm, Kα2 {wl['ka2']:.6f} nm")
         self._show_file_wavelength()
         if not self.chk_range.isChecked():
             # offer the pattern's own range, so that typing a limit starts from it
@@ -693,7 +701,7 @@ class MainWindow(QMainWindow):
         prof, log, fits, bg = out
         self.log("\n".join(log))
         if prof is None:
-            self.statusBar().showMessage("Calibration failed — see the Log tab.")
+            self.statusBar().showMessage("Calibration failed: see the Log tab.")
             QMessageBox.warning(self, "Calibration failed", "Too few usable standard peaks. See the Log tab.")
             return
         self.profile = prof
@@ -768,14 +776,16 @@ class MainWindow(QMainWindow):
     def _show_profile(self):
         p = self.profile
         if p is None:
-            self.lbl_profile.setText("None loaded — sizes will be lower bounds")
+            self.lbl_profile.setText("None loaded")       # the card's status says what that means
             return
-        t = f"{p.name}\n{p.standard}, {p.two_theta_range[0]:.0f}–{p.two_theta_range[1]:.0f}°, " \
-            f"{len(p.peaks)} peaks, created {p.created[:10]}"
+        rng = f"{p.two_theta_range[0]:.0f}–{p.two_theta_range[1]:.0f}°"
+        std = "" if p.standard in p.name else f"{p.standard}, "      # the name often carries it already
+        t = (f"{p.name}\nNominal parameters (no calibration pattern), {rng}, created {p.created[:10]}"
+             if p.is_nominal else f"{p.name}\n{std}{rng}, {len(p.peaks)} peaks, created {p.created[:10]}")
         if p.note:
             t += f"\n{p.note}"
         if p.warnings:
-            t += f"\n⚠ {len(p.warnings)} warning(s) — see Log"
+            t += f"\n⚠ {len(p.warnings)} warning(s): see the Log tab"
         self.lbl_profile.setText(soft(t))
 
     def analyse(self):
@@ -802,7 +812,7 @@ class MainWindow(QMainWindow):
         self._fill_table()
         self._refresh_all()
         self.tabs.setCurrentWidget(self.results_view)
-        self.statusBar().showMessage(res.interpretation.headline if res.interpretation else "Done")
+        self.statusBar().showMessage(f"Analysis finished: {short_verdict(res)}." if res.interpretation else "Done")
 
     def _rerun(self):
         if self.result is None:
@@ -829,7 +839,7 @@ class MainWindow(QMainWindow):
         self._fill_table(keep_state=True)
         self._refresh_all()
         if self.result.interpretation:
-            self.statusBar().showMessage(self.result.interpretation.headline)
+            self.statusBar().showMessage(f"Updated: {short_verdict(self.result)}.")
         if getattr(self, "_rerun_pending", False):
             self._rerun_pending = False
             QTimer.singleShot(0, self._rerun)
@@ -975,10 +985,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "chk_doublet"):
             self._show_file_wavelength()
         if self.result is not None:
-            self.statusBar().showMessage("Radiation changed — press Analyse to update.")
+            self.statusBar().showMessage("Radiation changed: press Analyse to update.")
 
     def _k_changed(self, *_):
-        self.sp_k.setEnabled(self.cmb_size.currentText() == "Custom K")
+        custom = self.cmb_size.currentText() == "Custom K"
+        self.sp_k.setEnabled(custom)
+        self._settings_form.setRowVisible(self.sp_k, custom)
         if self.result is not None:
             self._rerun_timer.start()
 
@@ -1003,6 +1015,7 @@ class MainWindow(QMainWindow):
                 self._redraw_current()
 
     def _tab_changed(self, _):
+        self.btn_open_results.setVisible(self.tabs.currentWidget() is not self.results_view)
         self._redraw_current()
 
     def _redraw_current(self):
@@ -1022,6 +1035,7 @@ class MainWindow(QMainWindow):
         if res is not None and res.interpretation is not None:
             it = res.interpretation
             self.strip_chip.setText(html.escape(short_verdict(self.result)))
+            self.strip_chip.setToolTip(it.verdict)
             self.strip_chip.setStyleSheet(chip_style(th, it.verdict_level))
             self.strip_text.setText(html.escape(it.headline))
             self.strip.setVisible(True)
@@ -1038,32 +1052,22 @@ class MainWindow(QMainWindow):
         res = self.result
         if res is None:
             self.txt_result.setHtml(
-                "<h2>Völva " + __version__ + "</h2>"
                 "<ol><li><b>Instrument profile</b>: calibrate from a LaB₆ (SRM 660c) pattern measured with the "
                 "same optics, or load a saved profile. " + ("<i>Loaded.</i>" if self.profile else "") + "</li>"
                 "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt, .xrdml or powder CIF).</li>"
-                "<li>Press <b>Analyse</b>. Check the Pattern and Peak tabs, untick doubtful peaks, add hkl labels.</li>"
-                "<li>Read the <b>Result</b> tab: it compares the methods and says which assumptions hold.</li>"
+                "<li>Optionally, add the phase's CIF under <b>Phases</b>, to label hkl and, for a layered structure, "
+                "analyse stacking faults.</li>"
+                "<li>Press <b>Analyse</b>. Check the Pattern and Peak tabs; untick doubtful peaks in the "
+                "Reflections tab.</li>"
+                "<li>Read the verdict above the tabs and the <b>Results</b> tab: it compares the methods and says "
+                "which assumptions hold.</li>"
                 "<li><b>File ▸ Export results</b> writes the report, CSV tables, figures and a session file "
                 "recording every setting and file checksum.</li></ol>")
             return
         it = res.interpretation
         t = THEMES[self.theme]
         lev = LEVEL_TEXT[self.theme]
-        H = [f"<p style='font-size:13px'><b>{html.escape(it.verdict)}</b><br>{html.escape(it.headline)}</p>"]
-        st = getattr(res, "stacking", None)
-        if st is not None and st.families:
-            H.append(f"<h3>Reflection families ({html.escape(st.model)} stacking of {html.escape(st.phase)})</h3>"
-                     "<table border='1' cellspacing='0' cellpadding='4' style='border-collapse:collapse;"
-                     f"border-color:{t['divider']}'><tr style='background:{t['band']}'><th>Family</th><th>Lines</th>"
-                     f"<th>{html.escape(res.settings.size_label)} / nm</th><th>Strain e / %</th><th>Method</th></tr>")
-            for f in st.families:
-                sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
-                e = f"{100 * f.strain:.3f} ± {100 * f.strain_err:.3f}" if np.isfinite(f.strain) else "—"
-                H.append(f"<tr><td>{html.escape(f.family)}</td><td>{html.escape(', '.join(f.lines))}</td>"
-                         f"<td align='right'>{sz}</td><td align='right'>{e}</td>"
-                         f"<td style='font-size:11px'>{html.escape(f.method)}</td></tr>")
-            H.append("</table>")
+        H = []        # the verdict and headline are in the strip, the families in their own card above
         if res.warnings:
             H.append("<h3>Setup warnings</h3><ul>")
             H += [f"<li style='color:{lev['warning']}'><b>WARNING</b> {html.escape(w)}</li>" for w in res.warnings]

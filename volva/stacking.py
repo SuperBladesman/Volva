@@ -94,6 +94,7 @@ class FamilySummary:
     strain: float = np.nan
     strain_err: float = np.nan
     method: str = ""
+    wh_text: str = ""        # the Williamson–Hall fit within the family, for the tables
 
 
 @dataclass
@@ -808,9 +809,16 @@ def _family_summaries(st: StackingResult, peaks_by_label, lam, K) -> None:
             wh = williamson_hall([peaks_by_label[r.label] for r in rows], lam, K)
             if wh.size_nm and np.isfinite(wh.size_nm):
                 s.method = f"Williamson–Hall within the family: {wh.size_text()}, strain {wh.strain_text()}"
+                s.wh_text = f"{wh.size_text()}; strain {wh.strain_text()}"
+            else:
+                msg = (wh.message or "no size from the intercept").rstrip(".")
+                msg = msg[0].lower() + msg[1:]
+                s.method = f"Williamson–Hall within the family: {msg}"
+                s.wh_text = f"— ({msg})"
         if not s.method:
             s.method = (f"per line ({len(rows)} line{'s' if len(rows) > 1 else ''}; a Williamson–Hall fit needs "
                         f"{C.MIN_PEAKS_LINEAR})")
+            s.wh_text = f"— (needs {C.MIN_PEAKS_LINEAR} lines)"
         st.families.append(s)
 
 
