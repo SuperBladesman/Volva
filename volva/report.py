@@ -157,6 +157,15 @@ _ALL_METHODS = ("the Scherrer, single-line Voigt (de Keijser et al., 1982), Mons
                 "and Halder–Wagner (1966) methods")
 
 
+def _range_reason(settings, tt) -> str:
+    """The reason the user gave for the excluded range that holds tt, if any."""
+    reasons = list(getattr(settings, "excluded_reasons", []) or [])
+    for i, r in enumerate(settings.excluded_ranges):
+        if min(r[0], r[1]) <= tt <= max(r[0], r[1]):
+            return reasons[i] if i < len(reasons) else ""
+    return ""
+
+
 def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
     """
     A Methods paragraph describing what this analysis did, ready to paste into a
@@ -305,7 +314,8 @@ def _indexing_sentences(res: AnalysisResult, used) -> list:
         elif p.status == "unindexed":
             why.append(f"{p.two_theta:.1f}°, unindexed")
         elif p.status == "excluded range":
-            why.append(f"{p.two_theta:.1f}°, in an excluded range")
+            reason = _range_reason(res.settings, p.two_theta)
+            why.append(f"{p.two_theta:.1f}°, in an excluded range" + (f" ({reason})" if reason else ""))
         else:
             why.append(f"{p.two_theta:.1f}°, deselected")
     if why:
@@ -510,6 +520,8 @@ def stacking_lines(res: AnalysisResult) -> list:
                             f"{1000 * fr.parity['difference_err']:.2f} × 10⁻³ nm⁻¹" if 'difference' in fr.parity else ""))
             for h in fr.handover:
                 L.append(f"    hand over: {h}")
+            for c in getattr(fr, "cautions", []):
+                L.append(f"    caution: {c}")
     L.append(f"  {'family':<18} {'lines':<28} {'size / nm':>14} {'strain / %':>16}  method")
     for f in st.families:
         sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"

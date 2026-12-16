@@ -1,8 +1,11 @@
 """
 Figures (matplotlib, no GUI dependency). Used by the GUI and the command line.
 
-Colours: Okabe-Ito subset (colour-blind safe), always paired with a second
-encoding (marker shape, line style or direct label).
+Colours (4.2): Crameri's Scientific colour maps. Lines and markers on white use the five
+white-safe batlowS colours, each at least 3:1 against white and always paired with a second
+encoding (marker shape, line style or direct label); text and axes use the oslo ink; a fitted
+profile uses vik's dark red. Crameri, F. (2018), Scientific colour maps, Zenodo,
+https://doi.org/10.5281/zenodo.1243862; Crameri, Shephard & Heron (2020), Nat. Commun. 11, 5444.
 """
 
 from __future__ import annotations
@@ -14,15 +17,16 @@ from matplotlib.lines import Line2D
 
 from .methods import MethodResult
 
-INK = "#1f1f1f"
-MUTED = "#6b6b6b"
-GRID = "#e6e6e6"
-BLUE = "#0072B2"
-VERM = "#D55E00"
-GREEN = "#009E73"
-ORANGE = "#E69F00"
-PINK = "#CC79A7"
-GREY = "#9a9a9a"
+INK = "#0D1925"       # oslo ink
+MUTED = "#3B6BAB"     # oslo muted
+GRID = "#D1D3D9"      # oslo grid
+BLUE = "#011959"      # batlowS 1 (white-safe)
+VERM = "#7C1B06"      # vik dark red: fitted profiles, failures
+GREEN = "#226061"     # batlowS 4
+ORANGE = "#828231"    # batlowS 3
+PINK = "#4D734D"      # batlowS 6
+NAVY = "#114360"      # batlowS 7
+GREY = "#6E7889"      # neutral, 4.4:1 on white
 
 
 def _style(ax, xlabel=None, ylabel=None, title=None):
@@ -30,7 +34,7 @@ def _style(ax, xlabel=None, ylabel=None, title=None):
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     for s in ("left", "bottom"):
-        ax.spines[s].set_color("#999999")
+        ax.spines[s].set_color("#8A93A3")
     ax.grid(True, color=GRID, linewidth=0.6)
     ax.set_axisbelow(True)
     if xlabel:
@@ -105,14 +109,35 @@ def plot_pattern(fig, res):
             ax.plot(f.center, ytop * 1.04, marker="|", color=GREY, ms=10, mew=1.5)
         else:
             ax.plot(f.center, ytop * 1.04, marker="|", color=BLUE, ms=10, mew=1.5)
+    st = getattr(res, "stacking", None)
+    if st is not None and st.all_lines:
+        # calculated reflections of the analysed phase, coloured and shaped by family (4.2)
+        for hkl, t, fam, F, phi, ds in st.all_lines:
+            col, mk = _FAMILY_STYLE.get(fam, (GREY, "|"))
+            ax.plot(t, ytop * 1.13, marker=mk, color=col, ms=5, ls="",
+                    mfc="white" if fam == "hk0, h − k ≠ 3n" else col)
+    elif getattr(res, "indexing", None) is not None and res.indexing.lines:
+        lo, hi = float(tt.min()), float(tt.max())
+        for L in res.indexing.lines:
+            if lo <= L.two_theta <= hi and L.phase == res.indexing.primary:
+                ax.plot(L.two_theta, ytop * 1.13, marker="|", color=MUTED, ms=7, mew=1)
     handles = [Line2D([], [], color=INK, lw=0.8, label="Data"),
                Line2D([], [], color=GREY, lw=1, ls="--", label="Background"),
                Line2D([], [], color=VERM, lw=1.2, label="Fitted profile"),
                Line2D([], [], color=BLUE, marker="|", ls="", ms=10, mew=1.5, label="Peak used"),
                Line2D([], [], color=ORANGE, marker="^", ls="", ms=6, label="Resolution-limited"),
                Line2D([], [], color=GREY, marker="x", ls="", ms=6, label="Rejected / unused")]
+    if st is not None and st.all_lines:
+        fams = []
+        for _, _, fam, _, _, _ in st.all_lines:
+            if fam not in fams:
+                fams.append(fam)
+        for fam in fams:
+            col, mk = _FAMILY_STYLE.get(fam, (GREY, "|"))
+            handles.append(Line2D([], [], color=col, marker=mk, ls="", ms=5, label=fam,
+                                  mfc="white" if fam == "hk0, h − k ≠ 3n" else col))
     ax.legend(handles=handles, frameon=False, fontsize=8, ncol=3, loc="upper right")
-    ax.set_ylim(top=ytop * 1.25)
+    ax.set_ylim(top=ytop * 1.35)
     _style(ax, None, "Intensity / counts", res.pattern.name)
     ax.tick_params(labelbottom=False)
     for f in res.fits:
@@ -440,28 +465,35 @@ def plot_comparison(fig, res):
     return fig
 
 
-_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (GREEN, "s"), "hk0, h − k ≠ 3n": (GREEN, "v"), "control": (PINK, "D"), "affected": (VERM, "^"),
-                 "affected, l even": (VERM, "^"), "affected, l odd": (ORANGE, "v"), "l = 1": (GREY, "x")}
+_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (ORANGE, "s"), "hk0, h − k ≠ 3n": (ORANGE, "s"), "control": (GREEN, "D"),
+                 "affected": (PINK, "^"), "affected, l even": (PINK, "^"), "affected, l odd": (NAVY, "v"),
+                 "l = 1": (GREY, "x")}
 
 
-def plot_faults(fig, res):
-    """The fault plot (excess Lorentzian breadth against F = |l|/(c d*)) and breadths against phi (4.2)."""
+def plot_faults(fig, res, single=False):
+    """The fault plot (excess Lorentzian breadth against F = |l|/(c d*)) and breadths against phi (4.2).
+    single: the fault plot alone (the results dashboard)."""
     st = getattr(res, "stacking", None) if res is not None else None
     if st is None or not st.lines:
         return _empty(fig, "No stacking model for this phase")
     fig.clear()
-    ax = fig.add_subplot(1, 2, 1)
-    ax2 = fig.add_subplot(1, 2, 2)
+    if single:
+        ax = fig.add_subplot(1, 1, 1)
+        ax2 = Figure().add_subplot(1, 1, 1)      # drawn on, never shown
+    else:
+        ax = fig.add_subplot(1, 2, 1)
+        ax2 = fig.add_subplot(1, 2, 2)
     seen = set()
     for r in st.lines:
         col, mk = _FAMILY_STYLE.get(r.family, (GREY, "o"))
         lab = r.family if r.family not in seen else None
         seen.add(r.family)
-        mfc = col if r.in_fit else "white"
-        if np.isfinite(r.excess):
-            ax.errorbar(r.F, 1000 * r.excess, yerr=1000 * r.excess_err, fmt=mk, color=col, mfc=mfc, ms=6,
+        mfc = col if r.in_fit and r.family != "hk0, h − k ≠ 3n" else "white"
+        ex = r.excess - getattr(r, "cross", 0.0)          # less the cross-strain term, when it is in the model
+        if np.isfinite(ex):
+            ax.errorbar(r.F, 1000 * ex, yerr=1000 * r.excess_err, fmt=mk, color=col, mfc=mfc, ms=6,
                         capsize=2, lw=1, label=lab)
-            ax.annotate(r.label, (r.F, 1000 * r.excess), xytext=(3, 3), textcoords="offset points", fontsize=7,
+            ax.annotate(r.label, (r.F, 1000 * ex), xytext=(3, 3), textcoords="offset points", fontsize=7,
                         color=MUTED)
         ax2.errorbar(r.phi_deg, 1000 * r.beta_L, yerr=1000 * r.beta_L_err, fmt=mk, color=col, mfc=mfc, ms=6,
                      capsize=2, lw=1, label=lab)
@@ -482,7 +514,8 @@ def plot_faults(fig, res):
     ax.axhline(0, color=INK, lw=0.5)
     ax.set_xlim(0, 1.02)
     _style(ax, "F = |l| / (c d*)", "Excess Lorentzian breadth / 10⁻³ nm⁻¹", "Fault plot")
-    _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit",
+    _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit"
+          + ("; the cross-strain\nterm s X is taken off each excess" if getattr(st, "cross_in_fit", False) else ""),
           loc="upper left")
     ax.legend(frameon=False, fontsize=7, loc="lower right")
     ax2.set_ylim(bottom=0)
