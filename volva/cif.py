@@ -275,21 +275,25 @@ def _op_set(g: gemmi.GroupOps) -> set:
     return {(tuple(tuple(r) for r in op.rot), tuple(int(t) % 24 for t in op.tran)) for op in g}
 
 
-def phase_from_cif(path: str, block: Optional[str] = None, name: Optional[str] = None) -> Phase:
-    """Read the phase from a CIF, after the repairs above. Raises CifError if it cannot."""
+def phase_from_cif(path: str, block: Optional[str] = None, name: Optional[str] = None,
+                   cell: Optional[Sequence[float]] = None) -> Phase:
+    """Read the phase from a CIF, after the repairs above. Raises CifError if it cannot.
+
+    cell replaces the file's cell, keeping its atoms and space group: for a file whose cell does not have the
+    symmetry of its space group, corrected by hand (#74)."""
     import hashlib
     with open(path, "rb") as f:
         raw = f.read()
     fname = os.path.basename(path)
     try:
-        return _phase_from_text(raw, fname, block, name, hashlib.sha256(raw).hexdigest())
+        return _phase_from_text(raw, fname, block, name, hashlib.sha256(raw).hexdigest(), cell)
     except CifError:
         raise
     except Exception as e:  # gemmi raises RuntimeError and others on malformed input
         raise CifError(f"{fname}: not readable ({type(e).__name__}: {e}).") from e
 
 
-def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
+def _phase_from_text(raw: bytes, fname: str, block, name, sha, cell_override=None) -> Phase:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -312,6 +316,15 @@ def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
     cell = (small.cell.a, small.cell.b, small.cell.c, small.cell.alpha, small.cell.beta, small.cell.gamma)
     if raw_cell[0] is None:
         raise CifError(f"{fname}: block '{b.name}' gives no _cell_length_a.")
+    if cell_override is not None:
+        new = tuple(float(x) for x in cell_override)
+        if len(new) != 6 or not all(x == x and x > 0 for x in new):
+            raise CifError(f"{fname}: the cell entered by hand is incomplete ({new}).")
+        notes.append(f"The file's cell (a {cell[0]:g}, b {cell[1]:g}, c {cell[2]:g} Å; α {cell[3]:g}, β {cell[4]:g}, "
+                     f"γ {cell[5]:g}°) was replaced by one entered by hand (a {new[0]:g}, b {new[1]:g}, "
+                     f"c {new[2]:g} Å; α {new[3]:g}, β {new[4]:g}, γ {new[5]:g}°); the atoms are the file's.")
+        cell, missing = new, []
+        small.cell = gemmi.UnitCell(*cell)
     if not missing and not all(x == x and x > 0 for x in cell):
         raise CifError(f"{fname}: the cell is incomplete ({cell}).")
     try:
@@ -533,10 +546,11 @@ def _from_number(b, fname, notes):
 
 
 def phase_from_spec(spec: dict) -> Phase:
-    """A phase from a settings entry: {"cif": path[, "block", "name"]} or {"cell": [...], "space_group": ...}."""
+    """A phase from a settings entry: {"cif": path[, "block", "name", "cell"]} or {"cell": [...], "space_group": ...}.
+    With a CIF, "cell" replaces the file's cell and keeps its atoms and space group."""
     try:
         if spec.get("cif"):
-            return phase_from_cif(spec["cif"], block=spec.get("block"), name=spec.get("name"))
+            return phase_from_cif(spec["cif"], block=spec.get("block"), name=spec.get("name"), cell=spec.get("cell"))
         return phase_from_cell(spec["cell"], spec["space_group"], name=spec.get("name"))
     except CifError:
         raise

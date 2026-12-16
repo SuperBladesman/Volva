@@ -47,7 +47,7 @@ TAB_TIPS = {
     "Results": "The key numbers; with a stacking model, the fault plot, what decided the verdict and the "
                "families; then every finding, the six methods and the Methods text. The verdict is in the strip above",
     "Pattern": "The whole pattern with the background, the fitted profile and the peaks used. Residuals are "
-               "(obs − calc) / σ: noise stays within the ±3σ lines, and a misfit stands out of them",
+               "(obs − calc) / σ: almost all noise lies within the ±3σ lines, and a misfit stands out of them",
     "Peak": "One reflection at a time, with its fit and its residuals in σ. Alt+← and Alt+→ step through them; "
             "so does moving through the peak table",
     "Gallery": "Every fitted reflection at a glance",
@@ -679,7 +679,8 @@ class MainWindow(QMainWindow):
             self.sp_tmin.setValue(float(np.floor(p.two_theta.min() * 100) / 100))
             self.sp_tmax.setValue(float(np.ceil(p.two_theta.max() * 100) / 100))
             self._setting_range = False
-        self.lbl_sample.setText(rich(soft(txt)).replace("\n", "<br>"))
+        first, _, rest = soft(txt).partition("\n")         # the file name as given; the rest typeset
+        self.lbl_sample.setText(html.escape(first) + "<br>" + rich(rest).replace("\n", "<br>"))
         for k, v in p.meta.items():
             if k.startswith("warning"):
                 self.log("⚠ " + v)
@@ -696,7 +697,8 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(d)
         lay.addWidget(label("Völva fits the peak widths and shapes of a line-profile standard measured with the same "
                             "optics as your samples, and uses them to remove the instrument's broadening. Do this "
-                            "once per instrument set-up, then save the profile and load it for each sample."))
+                            "once per instrument set-up, save the profile with File ▸ Save instrument profile, and "
+                            "load it for each sample."))
         self.lbl_cal_radiation = label("")
         lay.addWidget(self.lbl_cal_radiation)
         f = QFormLayout()
@@ -724,8 +726,13 @@ class MainWindow(QMainWindow):
 
     def _prepare_new_profile(self):
         wl = self.cmb_wl.currentText()
+        if wl not in C.WAVELENGTHS:              # From file or Custom: say which wavelength that is
+            wl_txt = f"{wl.lower()}, " + (f"λ {self.sp_ka1.value():.6f} nm" if not self.chk_doublet.isEnabled() else
+                                          f"Kα1 {self.sp_ka1.value():.6f} nm")
+        else:
+            wl_txt = wl
         dbl = "Kα₂ fitted" if self.chk_doublet.isChecked() and self.chk_doublet.isEnabled() else "no Kα₂"
-        self.lbl_cal_radiation.setText(f"Radiation: {radiation_text(wl)}, {rich(dbl)} (as set under Settings; the "
+        self.lbl_cal_radiation.setText(f"Radiation: {radiation_text(wl_txt)}, {rich(dbl)} (as set under Settings; the "
                                        "standard must have been measured with it).")
 
     def calibrate(self):
@@ -951,7 +958,11 @@ class MainWindow(QMainWindow):
             counts = {}
             for i, p in enumerate(res.peaks):
                 it = QTableWidgetItem()
-                it.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+                if p.status == "excluded range":       # the range decides; edit it under Phases
+                    it.setFlags(Qt.ItemIsEnabled)
+                    it.setToolTip("In an excluded range: change the ranges under Edit phases and stacking")
+                else:
+                    it.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
                 it.setCheckState(Qt.Checked if p.use else Qt.Unchecked)
                 self.table.setItem(i, 0, it)
                 status = p.status or ("" if not res.settings.phases else "")
@@ -1006,18 +1017,24 @@ class MainWindow(QMainWindow):
             self._rerun_timer.start()
 
     def _note_choice(self, row, col):
-        """Remember a tick or label changed by hand, so that a new analysis of this pattern keeps it (#75)."""
+        """Remember a tick or label changed by hand, so that a new analysis of this pattern keeps it (#75).
+        Only a departure from what the analysis itself decided is a choice: ticking a peak back is not."""
         if self.result is None or not 0 <= row < len(self.result.peaks):
             return
-        t = round(float(self.result.peaks[row].two_theta), 4)
+        p = self.result.peaks[row]
+        t = round(float(p.two_theta), 4)
         c = next((c for c in self.peak_choices if abs(c["two_theta"] - t) < 1e-6), None)
         if c is None:
             c = {"two_theta": t}
             self.peak_choices.append(c)
-        if col == 0:
-            c["use"] = self.table.item(row, 0).checkState() == Qt.Checked
+        key, val, auto = (("use", self.table.item(row, 0).checkState() == Qt.Checked, p.auto_use) if col == 0 else
+                          ("hkl", self.table.item(row, 2).text().strip(), p.auto_hkl))
+        if auto is not None and val == auto:
+            c.pop(key, None)
         else:
-            c["hkl"] = self.table.item(row, 2).text().strip()
+            c[key] = val
+        if set(c) == {"two_theta"}:
+            self.peak_choices.remove(c)
 
     def _table_dbl(self, row, col):
         if col != 2:
@@ -1028,6 +1045,8 @@ class MainWindow(QMainWindow):
     def _set_all(self, on):
         self._table_updating = True
         for i in range(self.table.rowCount()):
+            if not self.table.item(i, 0).flags() & Qt.ItemIsUserCheckable:
+                continue                       # in an excluded range
             self.table.item(i, 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
             self._note_choice(i, 0)
         self._table_updating = False
@@ -1038,6 +1057,8 @@ class MainWindow(QMainWindow):
             return
         self._table_updating = True
         for i, p in enumerate(self.result.peaks):
+            if p.status == "excluded range":
+                continue
             bad = p.resolution_limited or any(f in p.fit.flags for f in ("overlapped", "eta_at_bound", "no_uncertainty"))
             self.table.item(i, 0).setCheckState(Qt.Unchecked if bad else Qt.Checked)
             self._note_choice(i, 0)

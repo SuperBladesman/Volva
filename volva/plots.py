@@ -82,7 +82,7 @@ def plot_raw(fig, pattern, background=None, title=None):
     return fig
 
 
-RESID_LIMIT = 5.0      # the residual axis in σ: noise stays within ±3σ, misfit shows up to here (#74)
+RESID_LIMIT = 5.0      # the residual axis in σ: almost all noise is within ±3σ, misfit shows up to here (#74)
 
 
 def _normalised(f):
@@ -101,9 +101,10 @@ def _residual_panel(axr, pieces, fit_axis=False, hint=""):
         lim = 1.05 * zmax
     for x, z in pieces:
         axr.plot(x, np.clip(z, -lim, lim), color=MUTED, lw=0.5)
-        out = np.abs(z) > lim
-        if out.any():
-            axr.plot(x[out], np.sign(z[out]) * lim * 0.97, ls="", marker="^", ms=3, color=VERM)
+        for sign, mk in ((1, "^"), (-1, "v")):
+            out = sign * z > lim
+            if out.any():
+                axr.plot(x[out], np.full(int(out.sum()), sign * lim * 0.97), ls="", marker=mk, ms=3, color=VERM)
     for k in (-3, 3):
         axr.axhline(k, color=VERM, lw=0.5, ls="--")
     axr.axhline(0, color=INK, lw=0.5)
@@ -197,8 +198,12 @@ def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
     else:
         _style(ax, None, "Intensity / counts", res.pattern.name)
         ax.tick_params(labelbottom=False)
-        pieces = []
+        # accepted fits only, and each group's residuals once: the peaks of a group share one array
+        pieces, seen = [], set()
         for f in res.fits:
+            if not f.accepted or f.residual is None or id(f.residual) in seen:
+                continue
+            seen.add(id(f.residual))
             z = _normalised(f)
             if z is not None:
                 pieces.append((np.asarray(f.data_x, float), z))
@@ -581,7 +586,7 @@ def plot_faults(fig, res, single=False):
                      label="fault-free model at each line")
     ax.axhline(0, color=INK, lw=0.5)
     ax.set_xlim(0, 1.02)
-    _style(ax, mt("F = |l| / (c d*)"), mt("Excess Lorentzian breadth / 10⁻³ nm⁻¹"), "Fault plot")
+    _style(ax, r"$F = |l|\,/\,(c\,d^*)$", mt("Excess Lorentzian breadth / 10⁻³ nm⁻¹"), "Fault plot")
     _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit"
           + ("; the cross-strain\nterm s X is taken off each excess" if getattr(st, "cross_in_fit", False) else ""),
           loc="upper left")

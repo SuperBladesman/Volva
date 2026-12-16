@@ -296,14 +296,15 @@ class PhasesDialog(QDialog):
         dl.addWidget(b, 0, Qt.AlignHCenter)
         lv.addWidget(drop)
         self.alert = label("", "muted")
+        self._refused = None             # a CIF refused for its cell, offered in the form (#74)
         self.alert_box = QFrame()
         self.alert_box.setObjectName("alert")
         al = QVBoxLayout(self.alert_box)
         al.addWidget(self.alert)
         self.alert_box.setVisible(False)
         lv.addWidget(self.alert_box)
-        self.empty = label("No phase yet: peaks are not indexed, and every fitted peak is used. Add the phase's "
-                           "CIF above, or enter its cell and space group below.", "muted")
+        self.empty = label("No phase yet, so the peaks are not indexed. Add the phase's CIF above, or enter its "
+                           "cell and space group below.", "muted")
         lv.addWidget(self.empty)
         self.list = QListWidget()
         self.list.setMinimumHeight(72)
@@ -427,7 +428,8 @@ class PhasesDialog(QDialog):
         """One line of HTML for the list: name, space group typeset, cell and source."""
         ph = phase_from_spec(spec)
         a, b, c, al, be, ga = ph.cell
-        src = os.path.basename(spec["cif"]) if spec.get("cif") else "cell and space group"
+        src = (os.path.basename(spec["cif"]) + (", cell entered by hand" if spec.get("cell") else "")
+               if spec.get("cif") else "cell and space group")
         return (f"{html.escape(ph.name)}  ·  {hm(ph.space_group)}  ·  <i>a</i> {a:.4f}, <i>b</i> {b:.4f}, "
                 f"<i>c</i> {c:.4f} Å; α {al:g}, β {be:g}, γ {ga:g}°  ·  {html.escape(src)}"
                 + (f"  ·  {count(len(ph.notes), 'note')}" if ph.notes else ""))
@@ -441,24 +443,30 @@ class PhasesDialog(QDialog):
             self._describe(spec)
         except (CifError, Exception) as e:   # refused, with the reason
             name = os.path.basename(spec.get("cif", "")) or spec.get("name", "phase")
-            why = str(e)
-            if why.startswith(name + ": "):            # the reader names the file too
-                why = why[len(name) + 2:]
-            msg = f"<b>{html.escape(name)} was not added.</b> {rich(why[:1].upper() + why[1:])}"
-            if isinstance(e, CifError) and e.cell is not None:
+            if isinstance(e, CifError) and e.cell is not None and spec.get("cif") and not spec.get("cell"):
                 # the file's cell does not fit its space group: offer both, to correct by hand
+                a, b, c, al, be, ga = e.cell
                 for sp, v in zip(self.cell, e.cell):
                     sp.setValue(v)
                 self.ed_sg.setText(e.space_group or "")
                 self.ed_name.setText(e.name or "")
+                self._refused = {"cif": spec["cif"], "space_group": e.space_group}
                 self.btn_cell.setChecked(True)
-                msg += (" The form below holds the file's cell and space group: correct the one that is wrong, "
-                        "then press <b>Add phase</b>.")
+                msg = (f"<b>{html.escape(name)} was not added.</b> Its cell (<i>a</i> {a:g}, <i>b</i> {b:g}, "
+                       f"<i>c</i> {c:g} Å; α {al:g}, β {be:g}, γ {ga:g}°) does not have the symmetry of its space "
+                       f"group, {hm(e.space_group)}. The form below holds both: correct the one that is wrong, then "
+                       "press <b>Add phase</b>. With the space group unchanged, the file's atoms are kept.")
+            else:
+                why = str(e)
+                if why.startswith(name + ": "):            # the reader names the file too
+                    why = why[len(name) + 2:]
+                msg = f"<b>{html.escape(name)} was not added.</b> {rich(why[:1].upper() + why[1:])}"
             self.alert.setText(msg)
             self.alert_box.setVisible(True)
             return
         self.alert_box.setVisible(False)
         self.phases.append(spec)
+        self._refused = None
         self.btn_cell.setChecked(False)
         self._refresh()
 
@@ -478,8 +486,13 @@ class PhasesDialog(QDialog):
                 self._try_add({"cif": fp})
 
     def _add_cell(self):
-        spec = {"cell": [sp.value() for sp in self.cell], "space_group": self.ed_sg.text().strip(),
-                "name": self.ed_name.text().strip() or None}
+        cell, sg = [sp.value() for sp in self.cell], self.ed_sg.text().strip()
+        ref = getattr(self, "_refused", None)
+        if ref and " ".join(sg.split()).lower() == " ".join(str(ref["space_group"]).split()).lower():
+            # a refused CIF with its cell corrected: keep the file's atoms, so that intensities can be calculated
+            spec = {"cif": ref["cif"], "cell": cell, "name": self.ed_name.text().strip() or None}
+        else:
+            spec = {"cell": cell, "space_group": sg, "name": self.ed_name.text().strip() or None}
         if not spec["name"]:
             spec.pop("name")
         self._try_add(spec)

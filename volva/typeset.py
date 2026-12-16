@@ -73,13 +73,17 @@ _SCREW = re.compile(r"^([2346])([1-5])$")
 
 def hm(symbol: str) -> str:
     """A Hermann–Mauguin space-group symbol as HTML: lattice and glide letters in italic, screw axes with
-    subscripts and rotoinversions with a bar (P 63 m c → P6₃mc, R -3 m → R3̄m). A symbol not written with
+    subscripts and rotoinversions with a bar (P 63 m c → P6₃mc, R -3 m → R3̄m); a full monoclinic
+    symbol is shortened (P 1 21/c 1 → P2₁/c). A symbol not written with
     spaces between its parts (a number, or 'P63mc') is shown as given."""
     s = str(symbol).strip()
     s = re.sub(r"\s*:\s*[HhRr12]$", "", s)        # origin or axes choice
     parts = s.split()
     if len(parts) < 2:
         return html.escape(s)
+    if len(parts) == 4 and parts[1:].count("1") == 2:
+        # a full monoclinic symbol (P 1 21/c 1) in its usual short form (P21/c)
+        parts = [parts[0], next(x for x in parts[1:] if x != "1")]
     out = [f"<i>{html.escape(parts[0])}</i>"]
     for part in parts[1:]:
         pieces = []

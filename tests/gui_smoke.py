@@ -33,6 +33,11 @@ w.table.item(1, 2).setText("200")
 w._rerun()
 assert not w.result.peaks[0].use and w.result.peaks[1].hkl == "200"
 print("after untick:", w.result.interpretation.headline)
+assert len(w.peak_choices) == 2, w.peak_choices
+# ticking a peak back to what the analysis decided is not a choice
+w.table.item(2, 0).setCheckState(Qt.Unchecked); w.table.item(2, 0).setCheckState(Qt.Checked)
+assert len(w.peak_choices) == 2, w.peak_choices
+w._rerun_timer.stop(); w._rerun()
 # Analyse again (as a settings change asks for): the untick and the label are kept (#75)
 w.analyse()
 t0 = time.time()
@@ -124,7 +129,9 @@ assert d.ed_sg.text() == "P 63 m c" and abs(d.cell[5].value() - 90) < 1e-9 and d
 if out:
     d.grab().save(os.path.join(out, "phases_dialog_refused.png"))
 d.cell[5].setValue(120); d._add_cell()
-assert len(d.phases) == 1, "the corrected cell was not added"
+assert len(d.phases) == 1 and d.phases[0].get("cif") == bad_cif and d.phases[0]["cell"][5] == 120, d.phases
+from volva.cif import phase_from_spec
+assert phase_from_spec(d.phases[0]).small is not None, "the corrected CIF lost its atoms"
 if out:
     d.grab().save(os.path.join(out, "phases_dialog_added.png"))
 d.close()
