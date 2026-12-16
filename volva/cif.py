@@ -30,6 +30,7 @@ from typing import List, Optional, Sequence
 
 import gemmi
 
+from .wording import count
 from . import constants as C
 
 # Tags whose value is a space-group name that may contain spaces.
@@ -98,10 +99,10 @@ def _to_ascii(text: str, notes: List[str]) -> str:
     parts = []
     if n_space:
         parts.append(f"{n_space} non-breaking or thin space{'s' if n_space > 1 else ''} became "
-                     f"space{'s' if n_space > 1 else ''}")
+                     f"{'spaces' if n_space > 1 else 'a space'}")
     if n_dash:
         parts.append(f"{n_dash} dash{'es' if n_dash > 1 else ''} or minus sign{'s' if n_dash > 1 else ''} became "
-                     f"hyphen{'s' if n_dash > 1 else ''}")
+                     f"{'hyphens' if n_dash > 1 else 'a hyphen'}")
     if changed:
         other = " other" if parts else ""
         parts.append(f"{changed}{other} non-ASCII character{'s were' if changed > 1 else ' was'} transliterated")
@@ -130,9 +131,9 @@ def _fix_data_headers(text: str, notes: List[str]) -> str:
             seen[key] = 1
         lines[i] = f"{m.group(1)}data_{name}{m.group(4)}"
     if n_space:
-        notes.append(f"Removed the space after 'data_' in {n_space} block header(s).")
+        notes.append(f"Removed the space after 'data_' in {count(n_space, 'block header')}.")
     if n_dup:
-        notes.append(f"Renamed {n_dup} data block(s) that repeated an earlier block's name.")
+        notes.append(f"Renamed {count(n_dup, 'data block')} that repeated an earlier block's name.")
     return "\n".join(lines) + "\n"
 
 
@@ -147,7 +148,7 @@ def _quote_sg_names(text: str, notes: List[str]) -> str:
                 lines[i] = f"{parts[0]} '{val}'"
                 n += 1
     if n:
-        notes.append(f"Quoted {n} space-group name(s) written as several unquoted words.")
+        notes.append(f"Quoted {count(n, 'space-group name')} written as several unquoted words.")
     return "\n".join(lines) + "\n"
 
 
@@ -201,9 +202,10 @@ def _fix_loops(text: str, notes: List[str]) -> str:
         out.extend(rows)
         i = k
     if n_unquoted:
-        notes.append(f"Unquoted {n_unquoted} number(s) in the atom-site loop (gemmi would read them as NaN).")
+        notes.append(f"Unquoted {count(n_unquoted, 'number')} in the atom-site loop (gemmi would read "
+                     f"{'it' if n_unquoted == 1 else 'them'} as NaN).")
     if n_dropped:
-        notes.append(f"Dropped {n_dropped} loop(s) holding only '?' or '.'.")
+        notes.append(f"Dropped {count(n_dropped, 'loop')} holding only '?' or '.'.")
     return "\n".join(out) + "\n"
 
 

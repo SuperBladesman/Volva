@@ -15,6 +15,7 @@ from typing import Dict, List, Optional
 import numpy as np
 from scipy import stats
 
+from .wording import count
 from . import constants as C
 from .correction import CorrectedPeak
 
@@ -219,7 +220,7 @@ def scherrer(peaks: List[CorrectedPeak], lam, K) -> MethodResult:
         r.extra["p_sin"] = float(pp)
     n_rl = sum(p.resolution_limited for p in used)
     if n_rl:
-        r.warnings.append(f"{n_rl} resolution-limited reflection(s) excluded from the mean.")
+        r.warnings.append(f"{count(n_rl, 'resolution-limited reflection')} excluded from the mean.")
     r.plot = dict(x=[p.two_theta for p in valid], y=list(D),
                   yerr=[row["size_err"] for row in r.per_peak if row.get("size") is not None],
                   xb=[row["two_theta"] for row in r.per_peak if row.get("size") is None],
@@ -267,7 +268,7 @@ def single_line(peaks, lam, K) -> MethodResult:
         r.size_err = r.size_spread if len(Ds) > 1 else float(Derr[0])
         r.extra["cv_percent"] = float(100 * r.size_spread / r.size_nm) if len(Ds) > 1 else np.nan
         if len(Ds) < len(valid):
-            r.warnings.append(f"Lorentzian (size) broadening not resolved for {len(valid) - len(Ds)} reflection(s).")
+            r.warnings.append(f"Lorentzian (size) broadening not resolved for {count(len(valid) - len(Ds), 'reflection')}.")
     else:
         bounds = [row["size_bound"] for row in r.per_peak if row.get("size_bound")]
         r.size_bound_nm = float(np.min(bounds)) if bounds else None

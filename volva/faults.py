@@ -28,6 +28,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
+from .wording import count
 from . import constants as C
 from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FHK0T, FODD, TWO_LAYER, StackingResult
 
@@ -84,7 +85,7 @@ def _residual_test(st: StackingResult, rows, nparam) -> dict:
     dof = len(rows) - nparam
     if dof <= 0:
         return dict(tested=False, chi2=np.nan, dof=dof, p=np.nan, passed=True,
-                    note=f"not testable: {len(rows)} line(s) for {nparam} parameter(s)")
+                    note=f"not testable: {count(len(rows), 'line')} for {count(nparam, 'parameter')}")
     s = 0.0
     z = []
     for r in rows:
@@ -170,7 +171,7 @@ def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> 
     unaff = [r for r in st.lines if r.used and r.family in (F00L, FHK0, FCONTROL)]
     aff = [r for r in st.lines if r.used and r.family == FAFFECTED]
     if len(unaff) < C.SHIFT_MIN_UNAFFECTED:
-        fr.shift = dict(status="not possible", note=f"{len(unaff)} unaffected single line(s); the cell and "
+        fr.shift = dict(status="not possible", note=f"{count(len(unaff), 'unaffected single line')}; the cell and "
                         f"displacement need {C.SHIFT_MIN_UNAFFECTED}")
         return
     q, cov, calc = _refine_cell(st, peaks_by_label, lam_nm, unaff)
@@ -502,6 +503,15 @@ def _probs_text(fr: FaultResult, bound: bool) -> str:
     return " or ".join(parts)
 
 
+def projection_text(fr) -> str:
+    return "Affected lines follow |l| / (c d*)" if fr.projection.get("passed") else "Affected lines depart from |l| / (c d*)"
+
+
+def unaffected_text(fr) -> str:
+    return ("Unaffected lines follow the size model" if fr.unaffected.get("passed")
+            else "Unaffected lines depart from the size model")
+
+
 CONTROL_TEXT = {"agree": "Control lines agree: faults, not cross strain",
                 "broadened": "Control lines are broadened too",
                 "narrower": "Control lines are narrower than the model",
@@ -515,18 +525,21 @@ def _comparison_only(it, family_sizes: bool = True) -> None:
     for f in it.findings:
         if f.topic == "Strain":
             f.text = f.text.replace(SCHERRER_ADVICE, "").replace(SIZE_STRAIN_ADVICE, "")
-    # what the stacking analysis found comes first, then the six methods' findings, for comparison
-    own = ("Indexing", "Excluded ranges", "Overlaps", "Guided fitting", "Unindexed peaks", "Stacking faults")
-    ours = [f for f in it.findings if f.topic in own]
-    rest = [f for f in it.findings if f.topic not in own]
-    crit = [f for f in rest if f.level == "critical"]
-    it.findings[:] = crit + ours + [f for f in rest if f.level != "critical"]
-    first = len(crit) + len(ours)
-    lead = "Sizes come from the family fit. " if family_sizes else ""
-    it.findings.insert(first, Finding(
-        "info", "Sizes", lead + "The six standard methods assume one size for every reflection, so here they mix "
-                                "hkl-dependent and size broadening: their sizes, and the findings on them below, "
-                                "are for comparison only."))
+    # what the stacking analysis found, and what holds for every fit (the data), come first; then the six
+    # methods' findings, for comparison, at most at the info level (an OK there would read as a pass of the result)
+    own = ("Setup", "Instrument", "Resolution", "Angular range", "Overlap", "Indexing", "Excluded ranges", "Overlaps",
+           "Guided fitting", "Unindexed peaks", "Stacking faults")
+    ours = [f for f in it.findings if f.topic in own or f.level == "critical"]
+    rest = [f for f in it.findings if not (f.topic in own or f.level == "critical")]
+    for f in rest:
+        if f.level == "ok":
+            f.level = "info"
+    lead = ("Sizes come from the family fit. The six standard methods assume one size for every reflection, so "
+            "here they mix fault broadening, which depends on hkl, with size broadening: their sizes, and the "
+            "findings on them below, are for comparison only." if family_sizes else
+            "The six standard methods assume one size for every reflection; with this hkl-dependent broadening "
+            "their sizes, and the findings on them below, are not reliable.")
+    it.findings[:] = ours + [Finding("info", "Sizes", lead)] + rest
 
 
 def apply_verdict(res) -> None:
@@ -542,13 +555,13 @@ def apply_verdict(res) -> None:
         reason = fr.reason if fr is not None else st.fit_note
         fr_key = "not assessed"
         it.add("info", "Stacking faults", f"Faults not assessed for {model}: {reason}. The family table is in the "
-                                          "report; the verdict below is 4.1's.")
+                                          "report; the verdict is the six methods'.")
         if fr is not None:
             fr.verdict, fr.verdict_level, fr.verdict_key = "Faults not assessed: too few single lines", "info", fr_key
         return
-    tests = [f"affected lines follow |l| / (c d*) (p = {fr.projection['p']:.2g})" if fr.projection.get("tested")
+    tests = [f"{projection_text(fr).lower()} (p = {fr.projection['p']:.2g})" if fr.projection.get("tested")
              else "affected lines: not testable",
-             f"unaffected lines follow the size model (p = {fr.unaffected['p']:.2g})" if fr.unaffected.get("tested")
+             f"{unaffected_text(fr).lower()} (p = {fr.unaffected['p']:.2g})" if fr.unaffected.get("tested")
              else "unaffected lines: not testable",
              CONTROL_TEXT.get(fr.control.get("status"), str(fr.control.get("status"))).split(":")[0].lower()
              + (f" ({', '.join(f'{a} {b:+.1f}σ' for a, b in fr.control.get('lines', []))})" if fr.control.get('lines')
@@ -559,7 +572,7 @@ def apply_verdict(res) -> None:
         tests.append(f"parity test: {fr.parity.get('status', 'not run')}")
     brod = f"fault breadth B_rod = {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
     checks = "; ".join(tests)
-    it.add("info", "Stacking faults", f"{model[0].upper() + model[1:]}: {brod}. {checks[0].upper() + checks[1:]}.")
+    it.add("info", "Stacking faults", f"{brod[0].upper() + brod[1:]} for {model}. {checks[0].upper() + checks[1:]}.")
     for n in fr.notes + [p.note for p in fr.probabilities if p.note]:
         it.add("info", "Stacking faults", n)
     for c in fr.cautions:
@@ -601,7 +614,7 @@ def apply_verdict(res) -> None:
                 "Refine the stacking with a full fault model (FAULTS or TOPAS).")
     elif fr.control.get("status") == "agree" or fr.joint.get("used"):
         key, level = "faulted", "info"
-        text = "Faulted: sizes from the family fit"
+        text = "Faulted"
         favour = ""
         if st.model == ABC and fr.shift.get("status") == "isolated inversions favoured":
             pi = fr.prob("inversion")

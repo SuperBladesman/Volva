@@ -22,7 +22,8 @@ from .. import constants as C
 
 from .. import plots
 from ..cif import CifError, phase_from_spec
-from ..faults import CONTROL_TEXT
+from ..wording import count
+from ..faults import CONTROL_TEXT, projection_text, unaffected_text
 from ..stacking import stacking_kind
 from .theme import THEMES, chip_style
 
@@ -66,6 +67,15 @@ def short_verdict(res) -> str:
             break
         out = f"{out} {word}".strip()
     return out + "…"
+
+
+def verdict_tip(res) -> str:
+    """The verdict's full wording for the chip's tooltip; with no faulting resolved, both verdicts."""
+    it = res.interpretation
+    st = getattr(res, "stacking", None)
+    fr = st.faults if st is not None else None
+    fv = getattr(fr, "verdict", "") if fr is not None else ""
+    return f"{fv}. {it.verdict}" if fv and fv != it.verdict else it.verdict
 
 
 class ElidedLabel(QLabel):
@@ -277,7 +287,7 @@ class PhasesDialog(QDialog):
         a, b, c, al, be, ga = ph.cell
         src = os.path.basename(spec["cif"]) if spec.get("cif") else "cell and space group"
         return (f"{ph.name}  ·  {ph.space_group}  ·  a {a:.4f}, b {b:.4f}, c {c:.4f} Å; α {al:g}, β {be:g}, γ {ga:g}°"
-                f"  ·  {src}" + (f"  ·  {len(ph.notes)} note(s)" if ph.notes else ""))
+                f"  ·  {src}" + (f"  ·  {count(len(ph.notes), 'note')}" if ph.notes else ""))
 
     def _try_add(self, spec):
         try:
@@ -406,22 +416,18 @@ def key_number_tiles(res) -> list:
             err = f" ± {100 * it.headline_strain_err:.3f}" if np.isfinite(it.headline_strain_err) else ""
             tiles.append(("Strain e", f"{100 * it.headline_strain:.3f}{err} %", it.headline_method))
         else:
-            ul = [r.strain_upper for k in ("hw", "voigt_wh") for r in [res.methods.get(k)]
-                  if r is not None and r.success and r.strain_upper is not None and np.isfinite(r.strain_upper)
-                  and r.strain_upper > 0]
+            ul = getattr(it, "strain_upper", np.nan)
             state = {"not_resolved": "not resolved", "inconsistent": "evidence mixed",
                      "resolved": "indicated, not quantified"}.get(it.strain_state, "not assessed")
-            tiles.append(("Strain e", state, f"< {100 * max(ul):.3f} % (2σ)" if ul and state == "not resolved"
+            tiles.append(("Strain e", state, f"< {100 * ul:.3f} % (2σ)" if np.isfinite(ul) and state == "not resolved"
                           else "see the Strain finding"))
         lo, hi = it.size_range
         if np.isfinite(lo) and np.isfinite(hi) and hi > lo:
-            n = sum(1 for r in res.methods.values() if r.success and r.size_nm)
-            tiles.append(("Across methods", f"{lo:.1f}–{hi:.1f} nm", f"{n} methods, different assumptions"))
+            n = getattr(it, "size_range_n", 0)
+            tiles.append(("Across methods", f"{lo:.1f}–{hi:.1f} nm",
+                          f"{n} methods, different assumptions" if n else "different assumptions"))
         return tiles
-    for m in list(res.methods.values())[:6]:     # no single size: each method's own, as the table below
-        if m.success and m.size_nm:
-            tiles.append((m.name, m.size_text(), m.strain_text()))
-    return tiles
+    return tiles      # no single size quoted (not reported, anisotropic, beyond resolution): no tiles
 
 
 class ResultsView(QWidget):
@@ -476,7 +482,6 @@ class ResultsView(QWidget):
         self.fam.verticalHeader().setVisible(False)
         self.fam.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.fam.horizontalHeader().setStretchLastSection(True)
-        self.fam.setMinimumHeight(200)
         fl.addWidget(self.fam)
         self.v.addWidget(self.fam_card)
 
@@ -570,10 +575,10 @@ class ResultsView(QWidget):
         rows = []
         pj, un = fr.projection, fr.unaffected
         if pj.get("tested"):
-            rows.append(row(pj["passed"], "Affected lines follow |l| / (c d*)",
+            rows.append(row(pj["passed"], projection_text(fr),
                             f"χ² {pj['chi2']:.1f} for {pj['dof']} d.o.f., p = {pj['p']:.2g}"))
         if un.get("tested"):
-            rows.append(row(un["passed"], "Unaffected lines follow the size model",
+            rows.append(row(un["passed"], unaffected_text(fr),
                             f"χ² {un['chi2']:.2f} for {un['dof']} d.o.f., p = {un['p']:.2g}"))
         cs = fr.control.get("status")
         ctext = CONTROL_TEXT.get(cs, str(cs))
@@ -608,11 +613,12 @@ class ResultsView(QWidget):
         for f in st.families:
             r = self.fam.rowCount()
             self.fam.insertRow(r)
-            res_txt = (f"{res.settings.size_label} {f.size_nm:.1f} ± {f.size_err:.1f} nm" if np.isfinite(f.size_nm)
-                       else (f"B {1000 * st.B_rod[f.family]:.1f} ± {1000 * st.B_rod_err[f.family]:.1f} × 10⁻³ nm⁻¹"
-                             if f.family in st.B_rod else "—"))
-            used = {r_.label: r_.in_fit for r_ in st.lines}
-            use = "in the fit" if any(used.get(x) for x in f.lines) else (
-                "tests the fit" if f.family == "control" else "reported only")
-            for j, v in enumerate((f.family, ", ".join(f.lines), res_txt, f.wh_text, use)):
+            for j, v in enumerate((f.family, ", ".join(f.lines), st.family_fit_text(f), f.wh_text,
+                                   st.family_role(f))):
                 self.fam.setItem(r, j, QTableWidgetItem(v))
+        self.fam.resizeRowsToContents()
+        h = self.fam.horizontalHeader().height() + 2 * self.fam.frameWidth() + 2
+        h += sum(self.fam.rowHeight(i) for i in range(self.fam.rowCount()))
+        if self.fam.horizontalScrollBar().isVisible():
+            h += self.fam.horizontalScrollBar().height()
+        self.fam.setFixedHeight(h)        # every family visible, no scroll bar inside the page

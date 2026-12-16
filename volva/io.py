@@ -18,6 +18,8 @@ from typing import Optional
 
 import numpy as np
 
+from .wording import count
+
 
 @dataclass
 class Pattern:
@@ -331,7 +333,7 @@ def _load_pdcif(path: str) -> Pattern:
     others = [t[0] for t in blocks if t[0] != name]
     if others:
         meta["note_pdcif"] = (f"pdCIF: used block '{name}' ({ycol} against {xcol}); "
-                              f"{len(others)} other pattern block(s) not used: {', '.join(others)}.")
+                              f"{count(len(others), 'other pattern block')} not used: {', '.join(others)}.")
     phase_name = b.find_value("_pd_proc_info_phase_name") or b.find_value("_pd_meas_info_phase_name")
     if phase_name:
         meta["sample"] = phase_name.strip("'\"")

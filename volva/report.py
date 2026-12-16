@@ -23,6 +23,7 @@ from . import constants as C
 from .citation import citation, in_text
 from .methods import _bound
 from .pipeline import AnalysisResult, _effective_doublet, monochromatic
+from .faults import CONTROL_TEXT, projection_text, unaffected_text
 from .wording import count, verb
 
 LEVEL_MARK = {"critical": "✗✗", "warning": "⚠", "info": "·", "ok": "✓"}
@@ -226,7 +227,8 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
                  "and every size is a lower bound.")
     else:
         if prof.is_nominal:
-            S.append(f"The instrumental contribution was taken from nominal instrument parameters ({prof.name}), "
+            name = prof.name.replace(" (", ", ").replace(")", "")      # no brackets inside brackets
+            S.append(f"The instrumental contribution was taken from nominal instrument parameters ({name}), "
                      "not from a standard measured with the same optics.")
         else:
             std = (prof.standard if prof.standard and not prof.standard.startswith("Other")
@@ -262,14 +264,16 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
     if prof is None:
         src = "the peak fits"
     elif prof.is_nominal:
-        src = (f"the peak fits and the instrument parameters (taken as {100 * C.INST_REL_UNC_FLOOR:g} % of the "
-               "instrumental widths, because nominal parameters carry no fitted uncertainty)")
+        src = (f"the peak fits and the instrument parameters (an assumed {100 * C.INST_REL_UNC_FLOOR:g} % of the "
+               "instrumental Gaussian and Lorentzian widths, which does not cover any difference between the "
+               "nominal and the actual instrument)")
     else:
         src = "the peak fits and the instrument calibration"
     unc = f"Uncertainties from {src} were propagated by Monte Carlo ({s.mc_samples} draws, fixed seed)"
     if prof is not None:
-        what = "instrument parameters" if prof.is_nominal else "calibration"
-        unc += (f"; the {what} {'were' if prof.is_nominal else 'was'} also treated as a systematic uncertainty, by "
+        what = "this uncertainty was also treated as systematic" if prof.is_nominal else \
+            "the calibration was also treated as a systematic uncertainty"
+        unc += (f"; {what}, by "
                 "repeating every method with the instrument profile shifted by ±1σ, uniformly and as a tilt in tan θ")
     S.append(unc + ".")
 
@@ -312,14 +316,15 @@ def _indexing_sentences(res: AnalysisResult, used) -> list:
             miss = [a.hkl for a in tried if not a.accepted]
             one = len(tried) == 1
             t = (f"{count(len(tried), ix.primary + ' reflection', ix.primary + ' reflections', start=True)} missed "
-                 f"by detection {verb(len(tried))} fitted at {'its' if one else 'their'} calculated "
+                 f"by detection {verb(len(tried))} tried at {'its' if one else 'their'} calculated "
                  f"position{'' if one else 's'}, with the centre held within {C.GUIDED_CENTRE_FWHM:g} × the "
                  f"expected FWHM and accepted at an area significance of {C.GUIDED_AREA_SIGMA:g}σ")
-            t += f": {_join(got)} accepted" if got else ": none accepted"
-            t += f"; {_join(miss)} not detected." if miss else "."
+            t += f": {_join(got)} accepted" if got else ": none was detected"
+            t += f"; {_join(miss)} not detected." if miss and got else "."
             S.append(t)
         if used:
             which = (f"All {len(used)} fitted peaks were used" if len(used) == len(res.peaks) > 1 else
+                     "The one fitted peak was used" if len(used) == len(res.peaks) == 1 else
                      f"Of the {count(len(res.peaks), 'fitted peak')}, {len(used)} {verb(len(used))} used")
             S.append(f"{which}: the {ix.primary} reflection{'' if len(used) == 1 else 's'} "
                      + _join([p.hkl for p in used]) + ".")
@@ -540,13 +545,15 @@ def stacking_lines(res: AnalysisResult) -> list:
             for p in fr.probabilities:
                 L.append(f"    p ({p.model}) {p.value:.4f} ± {p.err:.4f}, {p.method}"
                          + ("" if p.in_range else ", OUT OF RANGE") + (f"; {p.note}" if p.note else ""))
-            for name, t in (("projection", fr.projection), ("unaffected", fr.unaffected)):
+            for name, t in (("affected lines (projection test)", fr.projection),
+                            ("unaffected lines", fr.unaffected)):
                 if t.get("tested"):
-                    L.append(f"    {name} test: χ² {t['chi2']:.1f} for {t['dof']} d.o.f., p = {t['p']:.3g}"
+                    say = (projection_text(fr) if t is fr.projection else unaffected_text(fr))
+                    L.append(f"    {say}: χ² {t['chi2']:.1f} for {t['dof']} d.o.f., p = {t['p']:.3g}"
                              f" ({'passed' if t['passed'] else 'FAILED'})")
                 else:
-                    L.append(f"    {name} test: {t.get('note', 'not run')}")
-            L.append(f"    control test: {fr.control.get('status')}"
+                    L.append(f"    {name[0].upper() + name[1:]}: {t.get('note', 'not run')}")
+            L.append(f"    {CONTROL_TEXT.get(fr.control.get('status'), 'Control lines: ' + str(fr.control.get('status')))}"
                      + (" (" + ", ".join(f"{a} {b:+.1f}σ" for a, b in fr.control["lines"]) + ")"
                         if fr.control.get('lines') else "")
                      + (f"; {fr.control['note']}" if fr.control.get('note') else ""))
@@ -568,10 +575,12 @@ def stacking_lines(res: AnalysisResult) -> list:
             for c in getattr(fr, "cautions", []):
                 L.append(f"    caution: {c}")
     wl = max([28] + [len(", ".join(f.lines)) for f in st.families])
-    L.append(f"  {'family':<18} {'lines':<{wl}} {'family fit':>14}  Williamson–Hall within the family")
+    wf = max([10] + [len(st.family_fit_text(f)) for f in st.families])
+    ww = max([33] + [len(f.wh_text) for f in st.families])
+    L.append(f"  {'family':<18} {'lines':<{wl}} {'family fit':<{wf}}  {'Williamson–Hall within the family':<{ww}}  role")
     for f in st.families:
-        sz = f"{f.size_nm:.1f} ± {f.size_err:.1f} nm" if np.isfinite(f.size_nm) else "—"
-        L.append(f"  {f.family:<18} {', '.join(f.lines):<{wl}} {sz:>14}  {f.wh_text}")
+        L.append(f"  {f.family:<18} {', '.join(f.lines):<{wl}} {st.family_fit_text(f):<{wf}}  {f.wh_text:<{ww}}  "
+                 f"{st.family_role(f)}")
     L.append(f"  {'2θ':>8} {'hkl':<9} {'family':<18} {'F':>6} {'φ/°':>6} {'β*L/nm⁻¹':>11} {'model':>8} "
              f"{'excess':>9} {'±':>7}  fit")
     for r in st.lines:

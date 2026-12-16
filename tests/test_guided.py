@@ -47,7 +47,7 @@ def test_an_absent_line_is_not_detected_and_never_given_a_breadth(weak_331):
 def test_guided_lines_are_reported(weak_331):
     res = run_analysis(weak_331, None, AnalysisSettings(phases=[CEO2], mc_samples=100))
     m = methods_text(res)
-    assert "fitted at their calculated positions" in m and "331 accepted" in m and "420 not detected" in m
+    assert "tried at their calculated positions" in m and "331 accepted" in m and "420 not detected" in m
     g = session_dict(res)["indexing"]["guided"]
     assert {d["hkl"] for d in g} == {"331", "420"}
     assert any(f.topic == "Guided fitting" for f in res.interpretation.findings)

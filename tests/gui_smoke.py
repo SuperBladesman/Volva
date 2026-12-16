@@ -37,7 +37,7 @@ w.copy_methods_text()
 assert QApplication.clipboard().text().startswith("Crystallite size and microstrain were determined"), "methods text not copied"
 assert "Methods text" in w.txt_result.toPlainText()
 # verdict above the headline, tooltips on every tab, keyboard and table stepping
-assert w.result.interpretation.verdict and w.strip_chip.toolTip() == w.result.interpretation.verdict
+assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.strip_chip.toolTip()
 assert w.result.interpretation.headline not in w.txt_result.toPlainText(), "the headline is repeated in the details"
 assert not w.btn_open_results.isVisible(), "'Open results' shown on the Results tab"
 assert all(w.tabs.tabToolTip(i) for i in range(w.tabs.count())), "a tab has no tooltip"

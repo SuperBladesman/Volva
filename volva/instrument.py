@@ -40,6 +40,7 @@ import numpy as np
 from . import __version__
 from . import constants as C
 from .background import auto_half_width, local_noise, noise_sigma, snip
+from .wording import count
 from .io import Pattern
 from .peaks import PeakFit, detect_peaks, fit_all
 from .profiles import decompose, voigt_integral_breadth
@@ -461,8 +462,8 @@ def calibrate_from_standard(pattern: Pattern, wl: dict, doublet: bool = True,
             "for the calibration scan.")
     if at_bound[keep].sum() >= 2 or eta_scatter > 0.08:
         prof.warnings.append(
-            f"Peak shape (η) of the standard is noisy (scatter {eta_scatter:.2f}; {int(at_bound[keep].sum())} "
-            f"peak(s) at η = 0 or 1). A constant or smoothed η is used, but a calibration scan with a finer "
+            f"Peak shape (η) of the standard is noisy (scatter {eta_scatter:.2f}; "
+            f"{count(int(at_bound[keep].sum()), 'peak')} at η = 0 or 1). A constant or smoothed η is used, but a calibration scan with a finer "
             f"step (≤ {np.median(F) / 5:.3f}°) and longer counting would define it better.")
     prof.position_check = _position_check(used, standard, wl)
     if prof.position_check.get("ok") is False:

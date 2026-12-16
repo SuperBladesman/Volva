@@ -215,7 +215,7 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
     if out and profile is not None:
         lo, hi = profile.two_theta_range
         res.warnings.append(
-            f"{len(out)} peak(s) lie outside the calibrated range {lo:.0f}–{hi:.0f}° "
+            f"{count(len(out), 'peak lies', 'peaks lie')} outside the calibrated range {lo:.0f}–{hi:.0f}° "
             f"({', '.join(f'{p.two_theta:.1f}°' for p in out)}); the instrument profile is extrapolated there.")
     if settings.phases or settings.excluded_ranges:
         if progress:
@@ -264,7 +264,7 @@ def _index(res: AnalysisResult):
         reasons = list(getattr(s, "excluded_reasons", []) or [])
         parts = [f"{min(a, b):g}–{max(a, b):g}°" + (f" ({reasons[i]})" if i < len(reasons) and reasons[i] else "")
                  for i, (a, b) in enumerate(excluded)]
-        log.append(f"Excluded ranges {', '.join(parts)}: {n_ex} peak(s) left out")
+        log.append(f"Excluded ranges {', '.join(parts)}: {count(n_ex, 'peak')} left out")
     for n in ix.notes:
         if f"  {n}" not in log:          # a re-index after guided fitting repeats the phases' own notes
             log.append(f"  {n}")
@@ -312,7 +312,8 @@ def _run(res: AnalysisResult):
     r = res.methods.get(it.headline_key) if it.headline_key else None
     if r is not None and "size_sys" in r.extra and np.isfinite(it.headline_size):
         it.headline_size_sys = r.extra["size_sys"]
-        extra = f" Instrument-calibration systematic: ± {r.extra['size_sys']:.1f} nm"
+        what = "Instrument-parameter" if res.profile is not None and res.profile.is_nominal else "Instrument-calibration"
+        extra = f" {what} systematic: ± {r.extra['size_sys']:.1f} nm"
         if it.strain_state == "resolved" and "strain_sys" in r.extra:
             extra += f", ± {100 * r.extra['strain_sys']:.2g} % strain"
         it.headline += extra + "."
@@ -326,15 +327,19 @@ def _indexing_findings(res: AnalysisResult):
         n_prim = sum(1 for p in res.peaks if p.status == "single" and p.phase == ix.primary)
         used = sum(1 for p in res.peaks if p.use)
         n = len(res.peaks)
-        if c == {"single": n} and n_prim == n and used == n:
-            txt = (f"All {n} fitted peaks are single reflections of {ix.primary}, and all are used." if n > 1 else
-                   f"The one fitted peak is a single reflection of {ix.primary}, and it is used.")
+        use_txt = ("and all are used" if used == n else "none is used" if used == 0 else
+                   f"{used} {verb(used, 'is', 'are')} used")
+        if c == {"single": n} and n_prim == n:
+            lead = (f"All {n} fitted peaks are single reflections of {ix.primary}" if n > 1 else
+                    f"The one fitted peak is a single reflection of {ix.primary}")
+            txt = lead + (", and it is used." if n == used == 1 else f"{',' if used == n else ';'} {use_txt}.")
         else:
-            single = ("None is a single reflection" if n_prim == 0 else
-                      count(n_prim, "is a single reflection", "are single reflections", start=True))
+            single = ("none is a single reflection" if n_prim == 0 else
+                      f"{n_prim} {'is a single reflection' if n_prim == 1 else 'are single reflections'}")
             txt = (f"{count(n, 'fitted peak')} indexed against {count(len(ix.phases), 'phase')}: "
                    + ", ".join(f"{v} {k}" for k, v in c.items())
-                   + f". {single} of {ix.primary}; {used} {verb(used, 'is', 'are')} used.")
+                   + f". Of these, {single} of {ix.primary}; "
+                   + ("all are used" if used == n else use_txt) + ".")
         it.add("info", "Indexing", txt)
     if ex:
         it.add("info", "Excluded ranges", "Not used, as asked: " + ", ".join(f"{p.two_theta:.2f}°" for p in ex) + ".")
@@ -347,18 +352,21 @@ def _indexing_findings(res: AnalysisResult):
     if tried:
         got = [f"{a.hkl} ({a.area_sigma:.1f}σ)" for a in tried if a.accepted]
         miss = [a.hkl for a in tried if not a.accepted]
+        one = len(tried) == 1
+        lines = count(len(tried), ix.primary + ' line', ix.primary + ' lines', start=True)
+        where = f"{'its' if one else 'their'} calculated position{'' if one else 's'}"
+        if got:
+            txt = (f"{lines} missed by detection {verb(len(tried))} fitted at {where}: {', '.join(got)} accepted"
+                   + (f"; {', '.join(miss)} not detected." if miss else "."))
+        else:
+            txt = f"{lines} missed by detection {verb(len(tried))} tried at {where} and not detected: {', '.join(miss)}."
         it.add("info", "Guided fitting",
-               f"{count(len(tried), ix.primary + ' line', ix.primary + ' lines', start=True)} missed by detection "
-               f"{verb(len(tried))} fitted at {'its' if len(tried) == 1 else 'their'} calculated "
-               f"position{'' if len(tried) == 1 else 's'}: "
-               + (", ".join(got) + " accepted" if got else "none accepted")
-               + (f"; not detected: {', '.join(miss)}." if miss else ".")
-               + f" Guided lines are accepted at {C.GUIDED_AREA_SIGMA:g}σ on the area, because the cell fixes "
-                 "their position.")
+               txt + f" Guided lines are accepted at {C.GUIDED_AREA_SIGMA:g}σ on the area, because the cell fixes "
+                     "their positions.")
     un = [p for p in res.peaks if p.status == "unindexed"]
     if un:
         it.add("warning", "Unindexed peaks",
-               f"{len(un)} peak(s) match no reflection of the phases given: "
+               f"{count(len(un), 'peak matches', 'peaks match')} no reflection of the phases given: "
                + ", ".join(f"{p.two_theta:.2f}°" for p in un)
                + ". Another phase may be present, or a cell may be wrong.")
 

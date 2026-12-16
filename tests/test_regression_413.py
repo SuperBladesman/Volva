@@ -97,7 +97,7 @@ def test_the_comparison_is_strict_where_it_should_be():
 REWORDED = [
     (re.compile(r"Völva VERSION — crystallite"), "Völva VERSION: crystallite"),
     (re.compile(r": size and strain both contribute\."),
-     ": a spread of crystallite sizes alone can give this, as can size and strain together."),
+     ": size broadening alone can give this, as can size and strain together, so the shape does not separate them."),
     (re.compile(r"tan²θ \+ -(\d)"), r"tan²θ − \1"),
     (re.compile(r"tanθ \+ -(\d)"), r"tanθ − \1"),
 ]

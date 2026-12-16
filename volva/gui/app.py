@@ -31,11 +31,12 @@ from .. import constants as C  # noqa: E402
 from .. import plots  # noqa: E402
 from ..instrument import InstrumentProfile, calibrate_from_standard, monochromatic  # noqa: E402
 from ..io import LoadError, load_pattern  # noqa: E402
+from ..wording import count  # noqa: E402
 from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_analysis  # noqa: E402
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
-from .panels import ElidedLabel, short_verdict, soft, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from .panels import ElidedLabel, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
 from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
@@ -503,12 +504,12 @@ class MainWindow(QMainWindow):
                 txt += (f" <span style='color:{THEMES[self.theme]['accent']}'>({html.escape(first_phase.space_group)} "
                         f"allows {first_kind} stacking: switch it on under Edit phases and stacking)</span>")
             if self.ranges:
-                txt += f"<br>{len(self.ranges)} excluded range(s)"
+                txt += f"<br>{count(len(self.ranges), 'excluded range')}"
             self.lbl_phases.setText(txt)
-            self.card_phases.set_status(f"{len(self.phases)} phase(s)", ok=True, theme=th)
+            self.card_phases.set_status(count(len(self.phases), "phase"), ok=True, theme=th)
         else:
             self.lbl_phases.setText("None: every fitted peak is used, without hkl labels"
-                                    + (f"<br>{len(self.ranges)} excluded range(s)" if self.ranges else ""))
+                                    + (f"<br>{count(len(self.ranges), 'excluded range')}" if self.ranges else ""))
             self.card_phases.set_status("optional", ok=None, theme=th)
         self.card_settings.set_status("", ok=None, theme=th)
 
@@ -785,7 +786,7 @@ class MainWindow(QMainWindow):
         if p.note:
             t += f"\n{p.note}"
         if p.warnings:
-            t += f"\n⚠ {len(p.warnings)} warning(s): see the Log tab"
+            t += f"\n⚠ {count(len(p.warnings), 'warning')}: see the Log tab"
         self.lbl_profile.setText(soft(t))
 
     def analyse(self):
@@ -812,7 +813,7 @@ class MainWindow(QMainWindow):
         self._fill_table()
         self._refresh_all()
         self.tabs.setCurrentWidget(self.results_view)
-        self.statusBar().showMessage(f"Analysis finished: {short_verdict(res)}." if res.interpretation else "Done")
+        self.statusBar().showMessage(f"Analysis finished. {verdict_tip(res)}." if res.interpretation else "Done")
 
     def _rerun(self):
         if self.result is None:
@@ -839,7 +840,7 @@ class MainWindow(QMainWindow):
         self._fill_table(keep_state=True)
         self._refresh_all()
         if self.result.interpretation:
-            self.statusBar().showMessage(f"Updated: {short_verdict(self.result)}.")
+            self.statusBar().showMessage(f"Updated. {verdict_tip(self.result)}.")
         if getattr(self, "_rerun_pending", False):
             self._rerun_pending = False
             QTimer.singleShot(0, self._rerun)
@@ -1035,7 +1036,7 @@ class MainWindow(QMainWindow):
         if res is not None and res.interpretation is not None:
             it = res.interpretation
             self.strip_chip.setText(html.escape(short_verdict(self.result)))
-            self.strip_chip.setToolTip(it.verdict)
+            self.strip_chip.setToolTip(verdict_tip(self.result))
             self.strip_chip.setStyleSheet(chip_style(th, it.verdict_level))
             self.strip_text.setText(html.escape(it.headline))
             self.strip.setVisible(True)

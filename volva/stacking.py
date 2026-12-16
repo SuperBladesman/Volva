@@ -144,6 +144,20 @@ class StackingResult:
     # filled in by the fault analysis (faults.py)
     faults: Optional[object] = None
 
+    def family_fit_text(self, f: "FamilySummary") -> str:
+        """What the family fit gives for a family: its size, or its fault breadth."""
+        if np.isfinite(f.size_nm):
+            return f"{self.size_label} {f.size_nm:.1f} ± {f.size_err:.1f} nm"
+        if f.family in self.B_rod:
+            return f"B_rod {1000 * self.B_rod[f.family]:.1f} ± {1000 * self.B_rod_err[f.family]:.1f} × 10⁻³ nm⁻¹"
+        return "—"
+
+    def family_role(self, f: "FamilySummary") -> str:
+        in_fit = {r.label: r.in_fit for r in self.lines}
+        if any(in_fit.get(x) for x in f.lines):
+            return "in the fit"
+        return "tests the fit" if f.family == FCONTROL else "reported only"
+
     def lines_in(self, fam) -> List[LineRecord]:
         return [r for r in self.lines if r.family == fam]
 
@@ -807,7 +821,7 @@ def _family_summaries(st: StackingResult, peaks_by_label, lam, K) -> None:
             s.strain_err = float(1.0 / np.sqrt(np.sum(w)))
         if len(rows) >= C.MIN_PEAKS_LINEAR:
             wh = williamson_hall([peaks_by_label[r.label] for r in rows], lam, K)
-            if wh.size_nm and np.isfinite(wh.size_nm):
+            if wh.success:
                 s.method = f"Williamson–Hall within the family: {wh.size_text()}, strain {wh.strain_text()}"
                 s.wh_text = f"{wh.size_text()}; strain {wh.strain_text()}"
             else:
