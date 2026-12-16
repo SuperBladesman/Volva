@@ -42,7 +42,6 @@ assert not w.result.peaks[0].use and w.result.peaks[1].hkl == "200", "Analyse un
 assert w.table.item(0, 0).checkState() == Qt.Unchecked and "made by hand" in w.statusBar().currentMessage()
 w.copy_methods_text()
 assert QApplication.clipboard().text().startswith("Crystallite size and microstrain were determined"), "methods text not copied"
-assert QApplication.clipboard().mimeData().hasHtml(), "methods text copied without its rich-text form"
 assert "Methods text" in w.txt_result.toPlainText()
 # verdict above the headline, tooltips on every tab, keyboard and table stepping
 assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.strip_chip.toolTip()

@@ -13,7 +13,7 @@ import traceback
 import warnings
 
 import numpy as np
-from PySide6.QtCore import QMimeData, QObject, QSettings, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
@@ -900,11 +900,8 @@ class MainWindow(QMainWindow):
         if self.result is None:
             QMessageBox.information(self, "Völva", "Analyse a pattern first: the text describes that analysis.")
             return
-        text = methods_text(self.result)
-        md = QMimeData()
-        md.setText(text)                       # plain, for editors that take only text
-        md.setHtml("".join(f"<p>{rich(par)}</p>" for par in text.split("\n") if par.strip()))   # Word keeps subscripts
-        QApplication.clipboard().setMimeData(md)
+        # plain text only: a QMimeData set from Python crashes PySide6 6.12 at exit unless cleared first (#74)
+        QApplication.clipboard().setText(methods_text(self.result))
         self.statusBar().showMessage("Methods text and citation copied to the clipboard.", 8000)
 
     def export_results(self):
