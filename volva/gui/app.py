@@ -35,11 +35,13 @@ from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
-from .panels import ElidedLabel, soft, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from .panels import ElidedLabel, short_verdict, soft, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
 from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
 TAB_TIPS = {
+    "Reflections": "Every fitted reflection: untick to exclude it, type an hkl label, double-click to see the fit. "
+                   "Status and family come from indexing and the stacking model.",
     "Results": "The verdict, the key numbers and what decided them; with a stacking model, the fault plot and the "
                "families; then every finding, the six methods and the Methods text",
     "Pattern": "The whole pattern with the background, the fitted profile and the peaks used",
@@ -151,6 +153,8 @@ class MainWindow(QMainWindow):
     def _build_menu(self):
         m = self.menuBar().addMenu("&File")
         for text, slot, key in [
+            ("&New analysis (keep the instrument profile)", self.new_analysis, QKeySequence.New),
+            (None, None, None),
             ("&Open sample pattern…", self.open_pattern, QKeySequence.Open),
             ("&Calibrate from standard…", self.calibrate, None),
             ("&Load instrument profile…", self.load_profile, None),
@@ -241,6 +245,9 @@ class MainWindow(QMainWindow):
         self.chk_range = QCheckBox("Limit 2θ to")
         self.sp_tmin = QDoubleSpinBox(decimals=2, minimum=1, maximum=179, value=15)
         self.sp_tmax = QDoubleSpinBox(decimals=2, minimum=1, maximum=179, value=140)
+        self._setting_range = False
+        for sp in (self.sp_tmin, self.sp_tmax):
+            sp.valueChanged.connect(self._range_edited)
         rr.addWidget(self.chk_range)
         rr.addWidget(self.sp_tmin)
         rr.addWidget(QLabel("–"))
@@ -330,11 +337,10 @@ class MainWindow(QMainWindow):
         bv.addWidget(self.btn_run)
         bv.addWidget(self.progress)
         rv.addWidget(bar)
-        rail.setMinimumWidth(420)
+        self.rail, self.rail_content = rail, left
         split.addWidget(rail)
 
-        # ---------------- main area: title, verdict strip, tabs; reflections below
-        right_split = QSplitter(Qt.Vertical)
+        # ---------------- main area: title, verdict strip and the tabs (the reflections table is the second tab)
         top = QWidget()
         top.setObjectName("page")
         tv = QVBoxLayout(top)
@@ -354,14 +360,17 @@ class MainWindow(QMainWindow):
         tv.addWidget(self.strip)
         self.tabs = QTabWidget()
         tv.addWidget(self.tabs, 1)
-        right_split.addWidget(top)
-        split.addWidget(right_split)
+        split.addWidget(top)
         split.setStretchFactor(1, 1)
-        split.setSizes([450, 1050])
+        self.main_split = split
+        split.setSizes([480, 1050])
 
         self.txt_result = QTextBrowser()
         self.results_view = ResultsView(self.txt_result)
         self.tabs.addTab(self.results_view, "Results")
+        self.refl_tab = QWidget()
+        self.refl_tab.setObjectName("page")
+        self.tabs.addTab(self.refl_tab, "Reflections")
         self.plot_tabs = {}
 
         def add(name, fn, extra=None):
@@ -406,11 +415,9 @@ class MainWindow(QMainWindow):
             self.tabs.setTabToolTip(i, TAB_TIPS.get(self.tabs.tabText(i), ""))
         self.tabs.currentChanged.connect(self._tab_changed)
 
-        bottom = QFrame()
-        bottom.setObjectName("card")
-        gl = QVBoxLayout(bottom)
+        gl = QVBoxLayout(self.refl_tab)
+        gl.setContentsMargins(4, 8, 4, 4)
         hdr = QHBoxLayout()
-        hdr.addWidget(label("Reflections", "h2", wrap=False))
         self.lbl_counts = label("", "muted")
         hdr.addWidget(self.lbl_counts, 1)
         for text, fn in [("All", lambda: self._set_all(True)), ("None", lambda: self._set_all(False)),
@@ -424,14 +431,12 @@ class MainWindow(QMainWindow):
                                               "β / βᵢ", "Size / nm", "Flags"])
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setToolTip("Untick to exclude a reflection; type an hkl label; double-click to see the peak")
         self.table.itemChanged.connect(self._table_changed)
         self.table.cellDoubleClicked.connect(self._table_dbl)
         gl.addWidget(self.table)
-        right_split.addWidget(bottom)
-        right_split.setSizes([640, 300])
 
         for key, d in (("Alt+Left", -1), ("Alt+Right", 1)):
             QShortcut(QKeySequence(key), self, activated=lambda d=d: self._step_peak(d, show=True))
@@ -445,6 +450,13 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(stylesheet(self.theme))
+        if hasattr(self, "rail"):
+            # the steps' width under this style sheet, plus the scroll bar and margins
+            w = self.rail_content.minimumSizeHint().width() + 40
+            self.rail.setMinimumWidth(w)
+            sizes = self.main_split.sizes()
+            if sizes and sizes[0] < w:
+                self.main_split.setSizes([w, max(sum(sizes) - w, 600)])
         if hasattr(self, "act_theme") and self.act_theme.isChecked() != (self.theme == "light"):
             self.act_theme.setChecked(self.theme == "light")
         if hasattr(self, "results_view"):
@@ -468,10 +480,14 @@ class MainWindow(QMainWindow):
         self.card_sample.set_status("loaded" if self.pattern else "", ok=True if self.pattern else None, theme=th)
         if self.phases:
             from ..cif import phase_from_spec
+            from ..stacking import stacking_kind
             parts = []
+            first_phase, first_kind = None, None
             for i, spec in enumerate(self.phases):
                 try:
                     ph = phase_from_spec(spec)
+                    if i == 0:
+                        first_phase, first_kind = ph, stacking_kind(ph)
                     parts.append(f"{'<b>' if i == 0 else ''}{html.escape(soft(ph.name))} · {html.escape(ph.space_group)}"
                                  f"{'</b>' if i == 0 else ''}")
                 except Exception as e:
@@ -479,6 +495,9 @@ class MainWindow(QMainWindow):
                                  f"{html.escape(soft(e))}")
             st = {"none": "off", "auto": "from the space group", "abc": "ABC", "two-layer": "two-layer"}[self.stacking]
             txt = "<br>".join(parts) + f"<br>Stacking analysis: <b>{st}</b>"
+            if self.stacking == "none" and first_kind:
+                txt += (f" <span style='color:{THEMES[self.theme]['accent']}'>({html.escape(first_phase.space_group)} "
+                        f"allows {first_kind} stacking: switch it on under Edit phases and stacking)</span>")
             if self.ranges:
                 txt += f"<br>{len(self.ranges)} excluded range(s)"
             self.lbl_phases.setText(txt)
@@ -574,6 +593,57 @@ class MainWindow(QMainWindow):
         self.qs.setValue("last_dir", os.path.dirname(fp))
         self._load_pattern_file(fp)
 
+    def new_analysis(self, confirm: bool = True):
+        """Start again: clear the pattern, phases, stacking, excluded ranges, 2θ limit and results. The instrument
+        profile and the settings stay, as a lab keeps them from one sample to the next."""
+        if self._thread is not None:
+            self.statusBar().showMessage("An analysis is running; wait for it to finish.")
+            return
+        if confirm and (self.result is not None or self.pattern is not None):
+            if QMessageBox.question(self, "New analysis",
+                                    "Clear the pattern, phases and results? The instrument profile and settings "
+                                    "are kept. Export first if you want to keep these results.") != QMessageBox.Yes:
+                return
+        self._rerun_timer.stop()
+        self._rerun_pending = False
+        self.pattern, self.result, self.peak_index = None, None, 0
+        self.phases, self.ranges, self.range_reasons = [], [], []
+        self.stacking, self.stacking_breadth = "none", "total"
+        self._setting_range = True
+        self.chk_range.setChecked(False)
+        self.sp_tmin.setValue(15.0)
+        self.sp_tmax.setValue(140.0)
+        self._setting_range = False
+        if self.cmb_wl.currentText() == "From file":
+            self.cmb_wl.setCurrentText("Cu Ka")
+        self._show_file_wavelength()
+        self.lbl_sample.setText("No pattern loaded")
+        self._fill_table()
+        self._refresh_all()
+        self.log("New analysis: pattern, phases and results cleared; instrument profile kept.")
+        self.statusBar().showMessage("Ready for a new pattern (Ctrl+O)")
+
+    def _range_edited(self, *_):
+        """Typing a 2θ limit applies it: the box is ticked (not when Völva sets the fields itself)."""
+        if not self._setting_range:
+            self.chk_range.setChecked(True)
+
+    def _show_file_wavelength(self):
+        """With radiation 'From file', show the file's wavelengths; monochromatic radiation has no Kα2 to fit."""
+        p = self.pattern
+        mono = False
+        if self.cmb_wl.currentText() == "From file" and p is not None and p.wavelength:
+            wl = p.wavelength
+            self.sp_ka1.setValue(wl["ka1"])
+            self.sp_ka2.setValue(wl.get("ka2", wl["ka1"]))
+            mono = not (wl.get("ratio", 0) > 0 and abs(wl.get("ka2", 0) - wl["ka1"]) > 1e-7)
+        if mono:
+            self.chk_doublet.setChecked(False)
+            self.chk_doublet.setText("Fit Kα2 component (none: monochromatic radiation)")
+        else:
+            self.chk_doublet.setText("Fit Kα2 component")
+        self.chk_doublet.setEnabled(not mono)
+
     def _load_pattern_file(self, fp):
         try:
             self.pattern = load_pattern(fp)
@@ -586,6 +656,13 @@ class MainWindow(QMainWindow):
         if p.wavelength:
             self.cmb_wl.setCurrentText("From file")
             txt += f"\nWavelength from file: Kα1 {p.wavelength['ka1']:.6f} nm"
+        self._show_file_wavelength()
+        if not self.chk_range.isChecked():
+            # offer the pattern's own range, so that typing a limit starts from it
+            self._setting_range = True
+            self.sp_tmin.setValue(float(np.floor(p.two_theta.min() * 100) / 100))
+            self.sp_tmax.setValue(float(np.ceil(p.two_theta.max() * 100) / 100))
+            self._setting_range = False
         self.lbl_sample.setText(soft(txt))
         for k, v in p.meta.items():
             if k.startswith("warning"):
@@ -822,9 +899,13 @@ class MainWindow(QMainWindow):
                     size = f"> {b:.0f}" if np.isfinite(b) else "RL"
                 else:
                     size = f"{K * lam / (p.beta_s * np.cos(p.theta)):.1f}" if p.beta_s > 0 else "—"
+                # without a profile every row would say so, and the verdict already does
+                flags = [x for x in p.flags + p.fit.flags
+                         if not (res.profile is None and x == "no_instrument_correction")]
+                ratio = f"{p.ratio:.2f}" if np.isfinite(p.ratio) else "—"
                 vals = [f"{p.two_theta:.3f}", p.hkl, status + (", guided" if "guided" in p.fit.flags else ""),
                         f + (" (in fit)" if infit else ""), f"{p.fit.fwhm:.4f}", f"{p.fit.eta:.2f}",
-                        f"{p.ratio:.2f}", size, ", ".join(x.replace("_", " ") for x in p.flags + p.fit.flags)]
+                        ratio, size, ", ".join(x.replace("_", " ") for x in flags)]
                 for j, v in enumerate(vals, start=1):
                     item = QTableWidgetItem(v)
                     if j == 2:
@@ -839,12 +920,19 @@ class MainWindow(QMainWindow):
                     if j == 3 and status in ("composite", "ambiguous") and p.index_note:
                         item.setToolTip(p.index_note)
                     self.table.setItem(i, j, item)
+            # widths from the contents plus room for the style sheet's cell padding, which Qt leaves out
+            hdr = self.table.horizontalHeader()
+            self.table.resizeColumnsToContents()
+            for c in range(self.table.columnCount() - 1):
+                hdr.resizeSection(c, hdr.sectionSize(c) + 18)
             if res.settings.phases or res.settings.excluded_ranges:
                 self.lbl_counts.setText(f"{len(res.peaks)} fitted · " + " · ".join(f"{n} {k}" for k, n in counts.items()))
             else:
                 self.lbl_counts.setText(f"{len(res.peaks)} fitted · not indexed (no phase given)")
         else:
             self.lbl_counts.setText("")
+        i = self.tabs.indexOf(self.refl_tab)
+        self.tabs.setTabText(i, f"Reflections ({len(res.peaks)})" if res else "Reflections")
         self._table_updating = False
 
     def _table_changed(self, item):
@@ -884,6 +972,8 @@ class MainWindow(QMainWindow):
         if text in C.WAVELENGTHS:
             self.sp_ka1.setValue(C.WAVELENGTHS[text]["ka1"])
             self.sp_ka2.setValue(C.WAVELENGTHS[text]["ka2"])
+        if hasattr(self, "chk_doublet"):
+            self._show_file_wavelength()
         if self.result is not None:
             self.statusBar().showMessage("Radiation changed — press Analyse to update.")
 
@@ -931,7 +1021,7 @@ class MainWindow(QMainWindow):
         self.lbl_title.setText(name if name else f"Völva {__version__}")
         if res is not None and res.interpretation is not None:
             it = res.interpretation
-            self.strip_chip.setText(html.escape(it.verdict.split(":")[0][:40]))
+            self.strip_chip.setText(html.escape(short_verdict(self.result)))
             self.strip_chip.setStyleSheet(chip_style(th, it.verdict_level))
             self.strip_text.setText(html.escape(it.headline))
             self.strip.setVisible(True)

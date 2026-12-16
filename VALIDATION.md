@@ -266,6 +266,13 @@ NIST's TOPAS fits (Table 2 of Cline *et al.*; Warren model, spherical log-normal
 - At 60 nm over the full range, no control line in three bottles was strong enough to detect the cross strain that would explain the faults. The joint fit (faults and cross strain refitted together over lines of more than one |hk|) rejects cross strain alone. Its growth-fault probability matches the certified range (0.0014); its deformation-fault probability is lower (0.00015, SD 0.00010, against 0.0003), at the edge of what these data resolve.
 - The numbers in this section rest on the nominal 11-BM instrument profile. The per-line ⟨L⟩vol at 60 nm depends on it (table above: 0/22 within U with the instrument widths doubled); the fault probabilities hardly do (60 nm growth 0.0014 with no instrument correction, 0.0016 with the widths doubled).
 
+### Repeating it in the desktop application
+1. In step 1, **Load…** `validation/profiles/APS_11-BM_nominal_profile.json`.
+2. Open one of NIST's SRM 1979 pattern files (release mds2-2269), for example `5858_15_nm_068.cif`.
+3. Tick *Limit 2θ to* and enter 2 and 27.8, the certified range.
+4. Under *Edit phases and stacking…*, add `validation/srm1979_ZnO_15nm.cif` (or the 60 nm file) and set the stacking analysis to *from the space group*.
+5. Press **Analyse**. For `5858_15_nm_068.cif` the verdict is *Faulted*, with growth faults 0.0088 ± 0.0014, deformation faults 0.0028 ± 0.0011, and L_vol 33.0 nm along c and 30.5 nm in-plane, as in `results_srm1979/srm1979_inst1_tt27.8_summary.json`.
+
 ### SRM 660c as a sample (negative control)
 Scan 100a calibrated the instrument; the other 19 scans were analysed as samples. **All 19 gave no size**: *lower bound only, beyond the instrument's reliable range* (L_vol > 152–206 nm), with 22–23 of 24 reflections at or below the resolution threshold (21–22 flagged as resolution-limited in the peak table) (`results_srm1979/srm660c_null_profile_100a.csv`). The two lowest-angle lines (100, 110) are 20–35 % broader than the Caglioti curve predicts. This is the low-angle mismatch of the instrument model that NIST also report for this diffractometer (§7 of the SRM 1979 paper). It does not change the verdict.
 

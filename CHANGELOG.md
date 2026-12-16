@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Desktop application, from first use on real data:**
+  - the reflections table is now the *Reflections* tab, second after *Results*, so the results and plots have the full height;
+  - *File ▸ New analysis* (Ctrl+N) clears the pattern, phases, stacking, excluded ranges, 2θ limit and results, and keeps the instrument profile and settings;
+  - typing a 2θ limit ticks *Limit 2θ to*, and opening a pattern sets the limit fields to its range;
+  - with radiation *From file*, the Kα₁ and Kα₂ fields show the file's wavelengths, and monochromatic radiation turns off and greys out the Kα₂ fit (the analysis already ignored it);
+  - the phases step says when its space group allows a stacking model that is switched off;
+  - the verdict chip above the tabs shows a short label, not the verdict's whole first sentence;
+  - the number boxes draw their arrows on Windows;
+  - the table's columns fit their contents; β/βᵢ shows "—", not "inf", without an instrument profile, and the "no instrument correction" flag is no longer repeated on every row (the verdict says it);
+  - the Results tiles no longer show the recommended method twice.
+
+### Added
+- `validation/profiles/APS_11-BM_nominal_profile.json`: the nominal APS 11-BM instrument profile used for SRM 1979, so that the validation can be repeated in the app (VALIDATION.md section 8).
+
 ## 4.2.0: 16th December 2026
 
 Völva 4.2 adds a stacking-fault analysis for layered structures (opt-in), indexing against a CIF or a cell, and a redesigned desktop application. It is checked against NIST's certified line-profile standard SRM 1979, against SRM 660c as a sample with no size broadening, and on a grid of synthetic explicit-stack patterns (VALIDATION.md, sections 7 and 8). Analyses without a phase still give exactly what 4.1.3 gave for the shipped examples, which a regression test checks; one fix to how overlapping peaks are grouped can change other patterns (under *Fixed*). This release also carries the changes prepared for 4.1.4, listed at the end of this section; there will be no separate 4.1.4.

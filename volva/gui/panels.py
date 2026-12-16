@@ -44,6 +44,29 @@ def soft(text: str) -> str:
     return re.sub(r"([^\s\u200b]{24})(?=[^\s\u200b])", "\\1\u200b", t)
 
 
+_FAULT_CHIP = {"faulted": "Faulted", "not separated": "Not separated", "not explained": "Not explained",
+               "beyond range": "Beyond range", "no faulting": "No faulting"}
+
+
+def short_verdict(res) -> str:
+    """A few words for the verdict chip: the stacking verdict's own label, else the verdict's opening words."""
+    st = getattr(res, "stacking", None)
+    fr = st.faults if st is not None else None
+    key = getattr(fr, "verdict_key", "") if fr is not None else ""
+    if key in _FAULT_CHIP:
+        return _FAULT_CHIP[key]
+    v = (res.interpretation.verdict if res is not None and res.interpretation else "") or ""
+    head = v.split(":")[0].split(";")[0].strip()
+    if len(head) <= 28:
+        return head
+    out = ""
+    for word in head.split():
+        if len(out) + len(word) + 1 > 26:
+            break
+        out = f"{out} {word}".strip()
+    return out + "…"
+
+
 class ElidedLabel(QLabel):
     """A one-line label that shortens its text in the middle to fit, with the whole text as its tooltip."""
 
@@ -483,9 +506,7 @@ class ResultsView(QWidget):
         st = getattr(res, "stacking", None)
         fr = st.faults if st is not None else None
         key = getattr(fr, "verdict_key", "") if fr is not None else ""
-        chip = {"faulted": "Faulted", "not separated": "Not separated", "not explained": "Not explained",
-                "beyond range": "Beyond range", "no faulting": "No faulting"}.get(key, None)
-        self.chip.setText(chip or it.verdict.split(":")[0][:40])
+        self.chip.setText(short_verdict(res))
         self.chip.setStyleSheet(chip_style(t, it.verdict_level))
         self.verdict_text.setText(html.escape(it.verdict) if it.verdict != self.chip.text() else "")
         self.headline.setText(html.escape(it.headline))
@@ -513,8 +534,14 @@ class ResultsView(QWidget):
             if np.isfinite(getattr(it, "headline_size", np.nan)):
                 tiles.append((res.settings.size_label, f"{it.headline_size:.1f} ± {it.headline_size_err:.1f} nm",
                               it.headline_method or "recommended method"))
-            for m in list(res.methods.values())[:4]:
+            shown = 0
+            for m in res.methods.values():
+                if shown == 4:
+                    break
+                if it.headline_method and m.name.split(" (")[0] in it.headline_method:
+                    continue          # already the first tile
                 tiles.append((m.name, m.size_text(), m.strain_text()))
+                shown += 1
         for i, (a, b, c) in enumerate(tiles):
             self._tile(a, b, c, i // 3, i % 3)
 
