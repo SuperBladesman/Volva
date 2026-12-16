@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.2.0: 16th December 2026
 
-For 4.2.0, which also carries the changes prepared for 4.1.4 (listed at the end of this section); there will be no separate 4.1.4.
+Völva 4.2 adds a stacking-fault analysis for layered structures (opt-in), indexing against a CIF or a cell, and a redesigned desktop application. It is checked against NIST's certified line-profile standard SRM 1979, against SRM 660c as a sample with no size broadening, and on a grid of synthetic explicit-stack patterns (VALIDATION.md, sections 7 and 8). Analyses without a phase still give exactly what 4.1.3 gave for the shipped examples, which a regression test checks; one fix to how overlapping peaks are grouped can change other patterns (under *Fixed*). This release also carries the changes prepared for 4.1.4, listed at the end of this section; there will be no separate 4.1.4.
 
 ### Added
 - **Indexing against a CIF or a cell** (#36). `AnalysisSettings(phases=[...], excluded_ranges=[...])`, or `volva-cli analyse --cif FILE ... --cell "a b c α β γ" --space-group SG --exclude LO-HI`; the first phase given, by `--cif` or `--cell`, is the one analysed. Völva lists each phase's allowed reflections in the scan range, with calculated powder intensities (|F|² over the whole cell × multiplicity × Lorentz–polarisation) when the CIF has atoms. It fits a specimen-displacement correction (Δ2θ = p cos θ) from peaks with only one line within reach, refitted without outliers, and gives each fitted peak a status: single, composite (two or more reflections of one phase within the observed FWHM), ambiguous (reflections of more than one phase), unindexed, or in an excluded range. Only single reflections of the first phase are used. The report gains an INDEXING section; the peaks CSV and the session file gain phase, status, calculated position and components; the session file records each CIF's SHA-256; the methods text names the phases, lists the reflections used by hkl and gives every exclusion with its reason (`volva/indexing.py`). A phase that cannot be read raises `CifError` (the command line exits with status 2) rather than leaving the analysis unindexed.
