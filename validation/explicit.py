@@ -127,10 +127,20 @@ def _airy_t_sampler(rng, n, tmax=80.0, m=40000):
 
 
 def powder(kind, fault, p, N, W_nm, a=2.89, d=5.6, tt=np.arange(8, 102, 0.005), lam=1.5405929, n_seq=400,
-           n_pts=3_000_000, seed=0, sigma=0.4):
+           n_pts=3_000_000, seed=0, sigma=0.4, e_ab=0.0, e_c=0.0):
     """Sample-only powder pattern (Kα1) on the 2θ grid, arbitrary units, for a lognormal population of discs
-    (median thickness N slabs, median diameter W_nm, log-SD sigma). Returns (pattern, true L_c, true L_ab)."""
+    (median thickness N slabs, median diameter W_nm, log-SD sigma). Returns (pattern, true L_c, true L_ab).
+
+    e_ab and e_c give each crystal its own in-plane lattice parameter a (1 + e_ab z) and layer spacing
+    d (1 + e_c z'), with z and z' standard normal: a microstrain between crystallites, in the plane or
+    along c. A Gaussian spread of relative SD e broadens a line along that direction by an integral breadth
+    sqrt(2 pi) e d*, which is a Williamson–Hall strain (beta* = 2 e_WH d*) of e_WH = sqrt(pi / 2) e. The
+    spreads are drawn from their own generator, so a strained pattern and its unstrained twin share every
+    other random draw and differ by the strain alone."""
     rng = np.random.default_rng(seed)
+    zr = np.random.default_rng([seed, 7])                                    # the strain's own stream
+    s_ab = 1.0 / (1.0 + e_ab * zr.standard_normal(n_seq))                   # q scales as 1 / a
+    s_c = 1.0 / (1.0 + e_c * zr.standard_normal(n_seq))
     Ns, Ws, L_c, L_ab = size_ensemble(N, W_nm, n_seq, rng, sigma, d)
     Nmax = int(Ns.max())
     sig = sequences(kind, fault, p, Nmax, n_seq, rng)
@@ -166,8 +176,8 @@ def powder(kind, fault, p, N, W_nm, a=2.89, d=5.6, tt=np.arange(8, 102, 0.005), 
         Ls = L[np.minimum(idx, len(L) - 1)] + (L[1] - L[0]) * (rng.random(n) - 0.5)
         t, phi = _airy_t_sampler(rng, n)
         r = t / (np.pi * Ws[j])
-        qx, qy = qxy[0] + r * np.cos(phi), qxy[1] + r * np.sin(phi)
-        q = np.sqrt(qx * qx + qy * qy + (Ls / d) ** 2)
+        qx, qy = qxy[0] * s_ab[j] + r * np.cos(phi), qxy[1] * s_ab[j] + r * np.sin(phi)
+        q = np.sqrt(qx * qx + qy * qy + (Ls * s_c[j] / d) ** 2)
         hist += np.histogram(q, bins=edges_q, weights=np.full(n, tot_j.sum() / n))[0]
     th = np.radians(tt / 2)
     lp = (1 + np.cos(2 * th) ** 2) / (np.sin(th) ** 2 * np.cos(th))

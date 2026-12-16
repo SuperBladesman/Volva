@@ -182,6 +182,36 @@ That is 88 cases and 264 patterns, plus 21 wrong-model analyses: 285 analyses, n
 - reported probabilities carry an offset of about +0.01 for powders with a spread of crystallite shapes, which Völva does not subtract, because it depends on that spread;
 - between 0.05 and 0.10 the value less that offset is within 5 % of the truth.
 
+### In-plane microstrain (#71): 16th December 2026
+**Question.** In a laboratory Cu Kα scan to 100° 2θ, a P3-like phase has one in-plane spacing among its unaffected lines: 110, with the control lines 113, 116 and 119, which share it (300 lies near 135° and overlaps 1 0 19). An in-plane strain broadens such lines almost as the in-plane size does (exactly so for 110; on 113, 116 and 119 the ellipsoid's c part leaves a few per cent of the strain breadth over). What does an in-plane strain do to the fault term?
+
+**Set.** `validation/grid_inplane.py`: the grid's ABC twin cases at p = 0.05 and 0.10, N = 40 slabs, W = 20 nm, with each crystal's in-plane lattice parameter spread by a relative SD e_ab = 0, 0.001 or 0.002 (`validation/explicit.py`). The 400 drawn crystals realise that spread to within 7 % (volume-weighted, in the table). Each strained pattern shares its unstrained twin's sample seed and noise draws, so the pair differs by the strain alone; the unstrained samples are identical to the main grid's (checked). Three noise draws each: 18 analyses, none dropped, total breadths, with the code of this change.
+
+| p | e_ab | realised | e_WH / % | n | L_ab / true | twin p recovered | Δp | B_rod / 10⁻³ nm⁻¹ | ΔB_rod | strain in fit | in-plane caution | verdicts |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.05 | 0 | 0.00000 | 0.000 | 3 | 0.941 ± 0.009 | 0.0639 ± 0.0005 | +0.0000 | 61.18 ± 0.48 | +0.00 | 0 of 3 | 3 of 3 | faulted 2, not separated 1 |
+| 0.05 | 0.001 | 0.00101 | 0.126 | 3 | 0.830 ± 0.013 | 0.0621 ± 0.0009 | -0.0019 | 59.29 ± 0.88 | -1.88 | 0 of 3 | 3 of 3 | faulted 2, not separated 1 |
+| 0.05 | 0.002 | 0.00201 | 0.252 | 3 | 0.682 ± 0.016 | 0.0561 ± 0.0022 | -0.0079 | 53.20 ± 2.21 | -7.97 | 0 of 3 | 3 of 3 | not explained 2, not separated 1 |
+| 0.10 | 0 | 0.00000 | 0.000 | 3 | 0.938 ± 0.008 | 0.1115 ± 0.0018 | +0.0000 | 113.27 ± 2.14 | +0.00 | 0 of 3 | 3 of 3 | faulted 2, not separated 1 |
+| 0.10 | 0.001 | 0.00107 | 0.134 | 3 | 0.803 ± 0.009 | 0.1062 ± 0.0029 | -0.0054 | 107.00 ± 3.42 | -6.28 | 0 of 3 | 3 of 3 | not separated 2, faulted 1 |
+| 0.10 | 0.002 | 0.00215 | 0.269 | 3 | 0.651 ± 0.020 | 0.0965 ± 0.0016 | -0.0150 | 95.95 ± 1.69 | -17.32 | 0 of 3 | 3 of 3 | faulted 2, not separated 1 |
+
+**Result.**
+- An in-plane strain is read largely as a smaller in-plane size: L_ab falls from 0.94 of the truth to 0.80–0.83 at e_ab = 0.001 and to 0.65–0.68 at e_ab = 0.002.
+- The twin probability fell by 0.002 and 0.005 at e_ab = 0.001 (p = 0.05 and 0.10), and by 0.008 and 0.015 at e_ab = 0.002 (a Williamson–Hall strain of about 0.25 %).
+- The isotropic strain term was not kept in any of the 18.
+- Of the 12 strained patterns, the control lines (which share 110's in-plane spacing) were usable in 4. They agreed with the model in 2 and were narrower than it in 2 (verdict *not explained*), so they test the in-plane size only weakly.
+- The strain partly or wholly cancels the grid's positive offset of about +0.01 (above): at p = 0.05 the strained values still lie above the truth, and at p = 0.10 with e_ab = 0.002 below it.
+
+The sign is not established beyond this line set. An in-plane strain also broadens the affected lines, by an amount that depends on their in-plane spacing (10l, 20l), and the smaller L_ab absorbs that differently in each family. So the shift it gives the fault term depends on which affected lines are fitted.
+
+**What Völva does about it.** When the unaffected lines that set or test the in-plane size share one in-plane spacing, Völva:
+- adds a caution naming them;
+- says in the headline that the fault values hold only if those lines are broadened by size alone;
+- for *not separated*, gives its bounds only on that condition.
+
+This is a count of in-plane spacings, not a threshold, and every pattern here gets the caution. An in-plane strain term would need a second in-plane spacing in the fit (300 beside 110), which these data do not have, so it is not fitted.
+
 ## 8. Certified data: NIST SRM 1979 and SRM 660c (15th December 2026)
 
 **Status: per-line ⟨L⟩vol passed for both powders; ⟨L⟩area passed for the 15 nm powder and is 15 % low for the 60 nm powder, for the reason given below.** Development version on branch `srm1979-validation` (after 4.1.3).

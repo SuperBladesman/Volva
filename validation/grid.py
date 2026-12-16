@@ -22,8 +22,8 @@ Grid:
 - Two-layer stacking (P2-like, P6_3/mmc): persistent and isolated faults, p = 0, 0.02, 0.05, 0.10;
   N = 40, W = 20 nm.
 - Negative control: the two-layer patterns analysed with an ABC (R-3m) cell, the wrong model.
-Not covered here: strain, a-c cross strain and an O3 intergrowth, which the explicit generator does
-not model.
+Not covered here: a-c cross strain and an O3 intergrowth, which the explicit generator does not model.
+In-plane microstrain is covered by validation/grid_inplane.py (#71).
 """
 
 from __future__ import annotations
@@ -137,7 +137,8 @@ def _analyse(item):
     if fr is not None and fr.assessed:
         row.update(B_rod=fr.B_rod, B_rod_err=fr.B_rod_err, control=fr.control.get("status"),
                    joint_used=bool(fr.joint.get("used")), projection_p=fr.projection.get("p"),
-                   unaffected_p=fr.unaffected.get("p"), handover="; ".join(fr.handover))
+                   unaffected_p=fr.unaffected.get("p"), handover="; ".join(fr.handover),
+                   inplane_untested=" ".join(getattr(fr, "inplane_untested", [])))
         for p in fr.probabilities:
             row[f"p_{p.model}"], row[f"p_{p.model}_err"] = p.value, p.err
     return row

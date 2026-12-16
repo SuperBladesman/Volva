@@ -30,7 +30,8 @@ import numpy as np
 
 from .wording import count
 from . import constants as C
-from .stacking import line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FHK0T, FODD, TWO_LAYER, StackingResult
+from .stacking import (line_sigma, ABC, F00L, FAFFECTED, FCONTROL, FEVEN, FHK0, FHK0T, FL1, FODD, TWO_LAYER,
+                       StackingResult, affected_families)
 
 
 @dataclass
@@ -65,6 +66,8 @@ class FaultResult:
     joint: dict = field(default_factory=dict)       # faults and a-c cross strain fitted together (#59)
     handover: List[str] = field(default_factory=list)
     cautions: List[str] = field(default_factory=list)   # shown as warnings; they do not change the verdict
+    inplane_untested: List[str] = field(default_factory=list)   # in-plane lines of one spacing the size rests on (#71)
+    inplane_controls: List[str] = field(default_factory=list)   # held-out control lines of that same spacing
     notes: List[str] = field(default_factory=list)
     verdict: str = ""
     verdict_level: str = ""
@@ -542,6 +545,46 @@ def _comparison_only(it, family_sizes: bool = True) -> None:
     it.findings[:] = ours + [Finding("info", "Sizes", lead)] + rest
 
 
+def inplane_untested(st: StackingResult, fr: FaultResult) -> List[str]:
+    """The lines that set the in-plane size, when nothing here can tell it from an in-plane strain (#71), else [].
+
+    An in-plane strain broadens a line by about 2 e d*(xy)^2 / d*, and the in-plane size term goes as
+    d*(xy) / d* (exactly so for hk0 lines; the ellipsoid adds its c part in quadrature, so 113, 116 and 119
+    differ from it by a few per cent of the strain breadth). Across lines that share one in-plane spacing
+    (one value of h^2 + hk + k^2) the two therefore scale almost alike, and the fit reads an in-plane strain
+    largely as a smaller L_ab. A second in-plane spacing among the unaffected lines that set or test the size
+    model (300 beside 110) tells them apart. This is a count of in-plane spacings, not a threshold: the lines
+    counted are the unaffected lines other than 00l that are in the fit or are usable control lines, and the
+    lines returned are those in the fit."""
+    aff = set(affected_families(st.model)) | {FL1}
+    usable = {a for a, _ in fr.control.get("lines", [])}
+    rows = [r for r in st.lines if r.family not in aff and r.family != F00L and (r.in_fit or r.label in usable)]
+    spacings = {r.hkl[0] ** 2 + r.hkl[0] * r.hkl[1] + r.hkl[1] ** 2 for r in rows}
+    if len(spacings) != 1:
+        return []
+    fr.inplane_controls = [r.label for r in rows if not r.in_fit]
+    return [r.label for r in rows if r.in_fit]
+
+
+def _lines_text(labels) -> str:
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + " and " + labels[-1]
+
+
+def _inplane_caution(labels, controls) -> str:
+    one = len(labels) == 1
+    held = (f" The control line{'' if len(controls) == 1 else 's'} {_lines_text(controls)} "
+            f"{'shares' if len(controls) == 1 else 'share'} that spacing and so test{'s' if len(controls) == 1 else ''} "
+            "this only weakly." if controls else "")
+    return (f"the in-plane size rests on {_lines_text(labels)}"
+            + ("" if one else ", which share one in-plane spacing")
+            + ". An in-plane strain broadens lines of one in-plane spacing almost as the in-plane size does, so "
+              "without a second spacing (300 beside 110, for example) the fit reads it largely as a smaller L_ab."
+            + held
+            + " An in-plane strain also broadens the affected lines, so it would shift the fault term by an amount, "
+              "and in a direction, that these lines cannot fix; on explicit-stack P3 patterns (Cu Kα to 100°, "
+              "total breadths) it lowered the fault probabilities")
+
+
 def apply_verdict(res) -> None:
     """Set the verdict, headline and findings from the fault analysis, as the 4.2 design note's table says."""
     st = res.stacking
@@ -570,6 +613,9 @@ def apply_verdict(res) -> None:
         tests.append(f"shift test: {fr.shift.get('status', 'not run')}")
     else:
         tests.append(f"parity test: {fr.parity.get('status', 'not run')}")
+    fr.inplane_untested = inplane_untested(st, fr)
+    if fr.inplane_untested and _inplane_caution(fr.inplane_untested, fr.inplane_controls) not in fr.cautions:
+        fr.cautions.append(_inplane_caution(fr.inplane_untested, fr.inplane_controls))
     brod = f"fault breadth B_rod = {1000 * fr.B_rod:.2f} ± {1000 * fr.B_rod_err:.2f} × 10⁻³ nm⁻¹"
     checks = "; ".join(tests)
     it.add("info", "Stacking faults", f"{brod[0].upper() + brod[1:]} for {model}. {checks[0].upper() + checks[1:]}.")
@@ -583,6 +629,11 @@ def apply_verdict(res) -> None:
                      or fr.control.get("status") == "narrower")
     beyond = fr.resolved and any(not p.in_range for p in fr.probabilities)
     sizes = _sizes_text(st)
+    lab = _lines_text(fr.inplane_untested) if fr.inplane_untested else ""
+    one = len(fr.inplane_untested) == 1
+    if_size = (f"if {lab} {'is' if one else 'are'} broadened by size alone, which these data cannot establish (see the "
+               "cautions)" if lab else "")
+    cond = (f" These hold {if_size}." if lab else "")
     replace = True
     if not_explained:
         key, level = "not explained", "warning"
@@ -601,10 +652,12 @@ def apply_verdict(res) -> None:
                    + (f", twin probability {tw.value:.3f}" if tw is not None else "")
                    + f") is below the detection limit, d B_rod = {C.FAULT_DETECTION_DB_ABC:g} (twin probability "
                    f"{2 * C.FAULT_DETECTION_DB_ABC:.3f}). Unfaulted powders with a spread of crystallite shapes give "
-                   f"a fault term this large (VALIDATION.md §7). Family fit: {sizes}.")
+                   f"a fault term this large (VALIDATION.md §7). Family fit: {sizes}."
+                   + (f" This holds {if_size}." if lab else ""))
         else:
             it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
-                                            f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
+                                            f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}."
+                   + (f" The bound on Λ_c holds {if_size}." if lab else ""))
         text, head = "No faulting resolved", ""
     elif beyond:
         key, level = "beyond range", "warning"
@@ -620,16 +673,22 @@ def apply_verdict(res) -> None:
             pi = fr.prob("inversion")
             favour = f" The shift test favours isolated inversions: α = {_pv(pi.value, pi.err)}."
         head = (f"{faults_in}: {sizes}; stacking coherence length Λ_c = "
-                f"{_pv(fr.Lambda_c, fr.Lambda_c_err, 1)} nm; fault probability {_probs_text(fr, False)}.{favour}")
+                f"{_pv(fr.Lambda_c, fr.Lambda_c_err, 1)} nm; fault probability {_probs_text(fr, False)}.{favour}{cond}")
     else:
         key, level = "not separated", "warning"
         why = {"none": "no usable control line", "broadened": "the control lines are broadened too",
                "narrower": "the control lines are narrower than the size model"}.get(fr.control.get("status"),
                                                                                   "no usable control line")
         lo = 1.0 / (fr.B_rod + 2 * fr.B_rod_err) if fr.B_rod > 0 else np.inf
-        text = f"Faulting likely, not separated from strain: fault probability {_probs_text(fr, True)}"
-        head = (f"Faulting likely, but not separated from cross strain ({why}): {sizes}; stacking coherence length "
-                f"Λ_c ≥ {lo:.0f} nm; fault probability {_probs_text(fr, True)}.")
+        if lab:
+            # the bounds assume the in-plane lines are broadened by size alone, which nothing here tests
+            text = "Faulting likely, not separated from strain; bounds conditional"
+            head = (f"Faulting likely, but not separated from cross strain ({why}): {sizes}. Λ_c ≥ {lo:.0f} nm and "
+                    f"fault probability {_probs_text(fr, True)}, {if_size}.")
+        else:
+            text = f"Faulting likely, not separated from strain: fault probability {_probs_text(fr, True)}"
+            head = (f"Faulting likely, but not separated from cross strain ({why}): {sizes}; stacking coherence "
+                    f"length Λ_c ≥ {lo:.0f} nm; fault probability {_probs_text(fr, True)}.")
     fr.verdict, fr.verdict_level, fr.verdict_key = text, level, key
     if replace:
         it.set_verdict(text, level)

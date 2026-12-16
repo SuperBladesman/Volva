@@ -91,12 +91,13 @@ def case_name(kind, fault, p, N, W):
     return f"P3_{fault}_p{p:.2f}_N{N}_W{W:g}nm"
 
 
-def write_patterns(name, sample_tt, sample_y, prof, draws, out):
-    """Instrument, Kα2, resampling and noise for one case: the same whatever made the sample pattern."""
+def write_patterns(name, sample_tt, sample_y, prof, draws, out, seed_name=None):
+    """Instrument, Kα2, resampling and noise for one case: the same whatever made the sample pattern.
+    The noise is seeded by seed_name (default: name), so that a variant of a case can share its noise."""
     y = add_ka2(instrument(sample_y, sample_tt, prof), sample_tt)
     files = []
     for k in range(draws):
-        yy = counts(y, sample_tt, seed=1000 * k + zlib.crc32(name.encode()) % 997)
+        yy = counts(y, sample_tt, seed=1000 * k + zlib.crc32((seed_name or name).encode()) % 997)
         fn = f"{name}_d{k + 1}.xy"
         np.savetxt(os.path.join(out, fn), np.column_stack([GRID, yy]), fmt="%.4f %.0f",
                    header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; see validation/")
