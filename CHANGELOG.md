@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+- **A guide to the theory, inside the app** (#77). `docs/guide` explains, for final-year undergraduate and MSc students, where peak breadth comes from, peak shapes and integral breadths, counting noise, background and fitting, the instrument correction, crystallite size and the constant *K*, microstrain and its conventions, the six methods, uncertainties and verdicts, indexing, and stacking faults in layered structures, with the equations, derivations in optional boxes, worked examples on the bundled data and a table of symbols. *Help ▸ Explain this tab* (F1), or the **?** beside the tabs, opens the section about the tab you are on in a pane beside the results; *Help ▸ Völva guide* opens the contents. GitHub shows the same pages with their equations.
+  - The pages are built by `tools/build_guide.py` from `docs/guide/src`; every number in the worked examples is computed from the bundled patterns by `tools/guide_values.py`, never typed, and a test checks that the committed guide matches its sources and that its numbers match a fresh analysis.
+  - A new example, `examples/SYNTHETIC_P3_faulted.xy`, a synthetic P3-type layered oxide with stacking faults, for the guide's fourth worked example.
+- The fault plot's legend sits beside the plot, clear of the 00l lines at *F* = 1.
+
 ### Changed
 - **Desktop application: residuals, symbols, and the instrument and phases steps** (#74):
   - the *Pattern* and *Peak* tabs plot residuals as (obs − calc)/σ, with σ the counting noise that each fit's χ²ν uses, on a fixed ±5σ axis with dashed lines at ±3σ, so that noise looks the same at any intensity and a misfit stands out; points of accepted fits beyond ±5σ are marked at the edge and counted, each group's once, and *View ▸ Fit the residual axis to the data* (remembered) widens the axis to show them. Exported pattern figures keep the conventional difference curve, obs − calc on the counts scale, offset below the pattern;

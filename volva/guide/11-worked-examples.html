@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Worked examples</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='10-stacking-faults.html'>← Stacking faults in layered structures</a> · <a href='00-index.html'>Contents</a> · <a href='12-symbols.html'>Symbols →</a></p>
+<h1>Worked examples</h1>
+<p><a id='examples' name='examples'></a></p>
+<p>These examples use the synthetic patterns in Völva's <code>examples</code> folder. They were made with known sizes and strains, so you can check every answer against the truth. They are for learning and for checking an installation, never reference data. The numbers below were computed by Völva itself when this guide was built, so if your copy gives different numbers, something has changed: tell us.</p>
+<p><a id='example-instrument' name='example-instrument'></a></p>
+<h2>1. An instrument profile from a standard</h2>
+<ol>
+<li>On the instrument card, press <strong>New from standard…</strong>, choose <em>LaB6 (NIST SRM 660c)</em> and, optionally, note the optics.</li>
+<li>Press <strong>Choose the standard's pattern…</strong> and open <code>SYNTHETIC_LaB6_standard.xy</code>.</li>
+<li>Open the <em>Instrument</em> tab. Völva has fitted 20 peaks between 21° and 121° 2<em>θ</em>. The Caglioti curve is <em>H</em><sup>2</sup> = <em>U</em> tan<sup>2</sup><em>θ</em> + <em>V</em> tan <em>θ</em> + <em>W</em>, with <em>U</em> = 4.366 × 10<sup>−3</sup>, <em>V</em> = −1.288 × 10<sup>−3</sup> and <em>W</em> = 3.921 × 10<sup>−3</sup> square degrees, and <em>η</em> = 0.49.</li>
+<li>Check that the standard's points lie on the curves and that the position check passed (it is in the log). Then save the profile with <em>File ▸ Save instrument profile</em>.</li>
+</ol>
+<p>The same profile is supplied ready-made as <code>SYNTHETIC_LaB6_profile.json</code>; load it with <strong>Load…</strong> for the next three examples.</p>
+<p><a id='example-size' name='example-size'></a></p>
+<h2>2. Size only</h2>
+<ol>
+<li>Load the profile, then <strong>Open pattern…</strong> and choose <code>SYNTHETIC_CeO2_Lvol34nm.xy</code>.</li>
+<li>Press <strong>Analyse</strong>.</li>
+</ol>
+<p>The verdict is "Size resolved; no strain resolved", and the headline reads: <em>L_vol = 33.9 ± 0.2 nm (Scherrer, mean ± SD over 13 reflections); strain not resolved (&lt; 0.028 %). Across methods: 33.9–34.3 nm. Instrument-calibration systematic: ± 0.3 nm.</em></p>
+<p>Three things show that the broadening is all size:</p>
+<ul>
+<li>the Monshi slope is 1.00 ± 0.01, consistent with 1;</li>
+<li>the Williamson–Hall strain is &lt; 0.003 % (not resolved) (the headline's looser limit is Halder–Wagner's, whose intercept is less tightly fixed);</li>
+<li>the per-reflection Scherrer sizes scatter about one value instead of falling with angle.</li>
+</ul>
+<p>The pattern was made with <em>L</em><sub>vol</sub> ≈ 34 nm, and the sizes from all six methods lie in the narrow range the headline gives.</p>
+<p align='center'><img src="fig/ex_size_only_wh.png" width="530" height="402"></p>
+<p><em>A flat Williamson–Hall plot: breadth does not grow with angle, so there is no strain.</em></p>
+<p><a id='example-strain' name='example-strain'></a></p>
+<h2>3. Size and strain</h2>
+<ol>
+<li>Open <code>SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy</code> and press <strong>Analyse</strong>.</li>
+</ol>
+<p>This time the verdict is "Size and strain resolved", and the headline reads: <em>L_vol = 33.1 ± 1.3 nm, strain e = 0.110 ± 0.003 % (Voigt Williamson-Hall, 13 reflections). Halder-Wagner: 34.0 nm, 0.123 %. Across methods: 26.1–39.0 nm. Instrument-calibration systematic: ± 0.3 nm, ± 0.00033 % strain.</em></p>
+<p align='center'><img src="fig/ex_pattern.png" width="507" height="408"></p>
+<p><em>The</em> Pattern <em>tab: data, background, the fitted profile, the peaks used, and the residuals in units of the counting noise.</em></p>
+<p>Work through the evidence for strain:</p>
+<ul>
+<li><strong>The Scherrer sizes fall with angle,</strong> from 31.9 nm at 28.5° to 22.9 nm at 117.3°: open <em>Size by reflection</em>.</li>
+<li><strong>The Monshi slope is 1.52 ± 0.07,</strong> well above 1.</li>
+<li><strong>The Williamson–Hall plot rises</strong> with a slope of 8.65 × 10<sup>−4</sup>.</li>
+</ul>
+<p>So the Scherrer sizes are lower bounds, and the headline moves to Voigt Williamson–Hall: 33.1 ± 1.3 nm and 0.110 ± 0.003 %, against the <em>L</em><sub>vol</sub> ≈ 34 nm and <em>e</em> ≈ 0.106 % the pattern was made with. Halder–Wagner agrees on the size (34.0 ± 0.3 nm) and gives a somewhat higher strain (0.123 ± 0.003 %); plain Williamson–Hall, which adds the breadths, gives a larger size and a smaller strain (39.0 ± 1.2 nm, 0.086 ± 0.005 %), as <a href="07-methods.html">chapter 7</a> explains.</p>
+<p>Now look at one peak. Open the <em>Peak</em> tab and step to the 311 reflection at 56.34°.</p>
+<p align='center'><img src="fig/ex_peak.png" width="502" height="408"></p>
+<p><em>One reflection with its Kα<sub>1</sub> and Kα<sub>2</sub> components and residuals in σ. The numbers in the box are those of the table in <a href="04-instrument.html">chapter 4</a>.</em></p>
+<p><a href="04-instrument.html#worked-311">Chapter 4</a> takes this peak through the instrument correction step by step.</p>
+<p><a id='example-faults' name='example-faults'></a></p>
+<h2>4. A faulted layered oxide</h2>
+<p><code>SYNTHETIC_P3_faulted.xy</code> is a synthetic layered oxide with ABC stacking (<em>a</em> = 2.89 Å, <em>c</em> = 16.8 Å), described here in <em>R</em>3̄<em>m</em>, the O3 setting; real P3-type oxides are <em>R</em>3<em>m</em>, and Völva treats both as ABC stacking. It was made with <em>L</em><sub>c</sub> = 20 nm, <em>L</em><sub>ab</sub> = 40 nm and ABC stacking faults giving a rod breadth <em>B</em><sub>rod</sub> = 0.02 nm<sup>−1</sup>.</p>
+<ol>
+<li>Load the profile and open <code>SYNTHETIC_P3_faulted.xy</code>.</li>
+<li>Open <em>Edit phases and stacking…</em>, choose <em>Or enter a cell and space group</em>, and enter <em>a</em> = <em>b</em> = 2.89, <em>c</em> = 16.8, <em>α</em> = <em>β</em> = 90, <em>γ</em> = 120 and the space group <code>R -3 m</code>. Press <strong>Add phase</strong>.</li>
+<li>Under <em>Stacking faults</em>, choose <em>From the space group</em>, then <strong>Apply</strong> and <strong>Analyse</strong>.</li>
+</ol>
+<p>The verdict is "Faulted", and the headline reads: <em>ABC stacking faults in P3: L_vol along c 20.2 ± 0.6 nm, in-plane 40.5 ± 1.6 nm (fitted to 3 00l, 1 hk0 and 13 affected lines); stacking coherence length Λ_c = 50.2 ± 6.2 nm; fault probability 0.0223 ± 0.0026 if twins or 0.0149 ± 0.0018 if isolated inversions. These hold if 110 is broadened by size alone, which these data cannot establish (see the cautions).</em></p>
+<p align='center'><img src="fig/ex_p3_pattern.png" width="502" height="408"></p>
+<p><em>The</em> Pattern <em>tab for the layered example.</em></p>
+<p>The <em>Faults</em> tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero. This example sits just below the detection floor for ABC stacking (<a href="10-stacking-faults.html">chapter 10</a>), so its verdict also rests on the control line 116 agreeing with the size model.</p>
+<p>Compare the results with what the pattern was made from:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Made with</th>
+<th>Völva</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>L</em><sub>c</sub> / nm</td>
+<td>20</td>
+<td>20.2 ± 0.6</td>
+</tr>
+<tr>
+<td><em>L</em><sub>ab</sub> / nm</td>
+<td>40</td>
+<td>40.5 ± 1.6</td>
+</tr>
+<tr>
+<td><em>B</em><sub>rod</sub> / nm<sup>−1</sup></td>
+<td>0.02</td>
+<td>0.0199 ± 0.0024</td>
+</tr>
+<tr>
+<td>Λ<sub>c</sub> / nm</td>
+<td>50</td>
+<td>50.2 ± 6.2</td>
+</tr>
+<tr>
+<td>twin probability</td>
+<td>2 × 0.560 × 0.02</td>
+<td>0.0223 ± 0.0026</td>
+</tr>
+</tbody>
+</table>
+<p>The headline's caution is the one described in <a href="10-stacking-faults.html#in-plane">chapter 10</a>: the only hk0 line in this scan is 110, so an in-plane strain could not be told from the in-plane size.</p>
+<h2>On the command line</h2>
+<p>The same analyses run without the window, for example:</p>
+<pre><code>volva-cli analyse examples/SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy --profile examples/SYNTHETIC_LaB6_profile.json -o results
+</code></pre>
+<p><code>volva-cli analyse --help</code> lists the options, including phases and stacking.</p>
+<p class='nav'><a href='10-stacking-faults.html'>← Stacking faults in layered structures</a> · <a href='00-index.html'>Contents</a> · <a href='12-symbols.html'>Symbols →</a></p>
+</body></html>

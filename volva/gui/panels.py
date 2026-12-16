@@ -5,13 +5,14 @@ Panels of the 4.2 desktop app: step cards, the phases dialog and the results das
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 from typing import List, Optional
 
 import numpy as np
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QPalette, QTextDocument
+from PySide6.QtCore import QSize, Qt, QUrl, Signal
+from PySide6.QtGui import QImage, QPalette, QTextDocument
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                                QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea, QSizePolicy,
@@ -114,6 +115,90 @@ class RichDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         doc = self._doc(option, index)
         return QSize(int(doc.idealWidth()) + 8, int(doc.size().height()) + 2)
+
+
+GUIDE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "guide")
+
+
+class GuideBrowser(QTextBrowser):
+    """A QTextBrowser that scales the guide's images itself, smoothly and for the screen's pixel density.
+    The images are drawn at twice the size they are shown (figures no wider than FIG_MAX_W), so on a
+    high-density screen they are sharp, and on an ordinary one they are reduced without aliasing."""
+
+    FIG_MAX_W = 540
+
+    def loadResource(self, kind, url):
+        if kind == QTextDocument.ImageResource:
+            path = url.toLocalFile() or os.path.join(GUIDE_DIR, url.path())
+            img = QImage(path)
+            if not img.isNull():
+                shown = img.width() / 2
+                if "/fig/" in path.replace("\\", "/"):
+                    shown = min(self.FIG_MAX_W, shown)
+                dpr = self.devicePixelRatioF() or 1.0
+                w = max(1, round(shown * dpr))
+                out = img.scaledToWidth(w, Qt.SmoothTransformation)
+                out.setDevicePixelRatio(dpr)
+                return out
+        return super().loadResource(kind, url)
+
+
+class GuidePane(QWidget):
+    """The Völva guide (#77): the pages of docs/guide, built into volva/guide, shown beside the results.
+    The page is white, like the plots, so that the equations (drawn dark) read in either theme."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 6, 6, 6)
+        bar = QHBoxLayout()
+        self.btn_back = QPushButton("◀")
+        self.btn_back.setToolTip("Back")
+        self.btn_back.setAccessibleName("Back")
+        self.btn_fwd = QPushButton("▶")
+        self.btn_fwd.setToolTip("Forward")
+        self.btn_fwd.setAccessibleName("Forward")
+        btn_home = QPushButton("Contents")
+        for b in (self.btn_back, self.btn_fwd, btn_home):
+            bar.addWidget(b)
+        bar.addStretch()
+        lay.addLayout(bar)
+        self.view = GuideBrowser()
+        self.view.setObjectName("guide")
+        self.view.setOpenExternalLinks(True)
+        self.view.setStyleSheet("QTextBrowser#guide { background: #FFFFFF; color: #0D1925; border: none; }")
+        self.view.setSearchPaths([GUIDE_DIR])
+        lay.addWidget(self.view, 1)
+        self.btn_back.clicked.connect(self.view.backward)
+        self.btn_fwd.clicked.connect(self.view.forward)
+        btn_home.clicked.connect(lambda: self.open("contents"))
+        self.view.backwardAvailable.connect(self.btn_back.setEnabled)
+        self.view.forwardAvailable.connect(self.btn_fwd.setEnabled)
+        self.btn_back.setEnabled(False)
+        self.btn_fwd.setEnabled(False)
+        try:
+            with open(os.path.join(GUIDE_DIR, "anchors.json"), encoding="utf-8") as f:
+                self.anchors = json.load(f)
+        except OSError:
+            self.anchors = {}
+
+    def available(self) -> bool:
+        return bool(self.anchors)
+
+    def open(self, anchor: str = "contents"):
+        """Show the page that holds anchor, scrolled to it; the contents page if the anchor is unknown."""
+        page = self.anchors.get(anchor) or self.anchors.get("contents")
+        if page is None:
+            self.view.setHtml("<p>The guide is not installed with this copy of Völva. It is in docs/guide on "
+                              "<a href='https://github.com/SuperBladesman/Volva/tree/main/docs/guide'>GitHub</a>.</p>")
+            return
+        url = QUrl.fromLocalFile(os.path.join(GUIDE_DIR, page))
+        if anchor in self.anchors:
+            url.setFragment(anchor)
+        self.view.setSource(url)
+
+    def source_anchor(self) -> str:
+        return self.view.source().fragment()
 
 
 class RichCombo(QComboBox):

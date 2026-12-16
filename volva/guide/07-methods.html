@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>The six methods</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='06-strain.html'>← Microstrain</a> · <a href='00-index.html'>Contents</a> · <a href='08-uncertainty.html'>Uncertainties and verdicts →</a></p>
+<h1>The six methods</h1>
+<p><a id='methods' name='methods'></a></p>
+<p>Once each reflection has a sample breadth, there are several ways to turn the set of breadths into a size and a strain. They differ in what they assume, and those assumptions are exactly where they disagree. Völva runs six, side by side, so that you can see the disagreements instead of trusting one method blindly.</p>
+<p>The examples in this chapter are the bundled synthetic pattern <code>SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy</code>, made with <em>L</em><sub>vol</sub> ≈ 34 nm and <em>e</em> ≈ 0.106 %, as its name says, and analysed with the bundled instrument profile. 13 reflections were used.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Size from</th>
+<th>Strain from</th>
+<th>Assumes</th>
+<th>Example: size / nm</th>
+<th>Example: strain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scherrer</td>
+<td>each reflection's total breadth</td>
+<td>none</td>
+<td>all broadening is size</td>
+<td>26.1 ± 3.2 (mean ± SD)</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Single-line Voigt</td>
+<td>each reflection's Lorentzian part</td>
+<td>each reflection's Gaussian part</td>
+<td>Lorentzian = size, Gaussian = strain</td>
+<td>34.5 ± 1.7</td>
+<td>0.108 ± 0.012 %</td>
+</tr>
+<tr>
+<td>Monshi–Scherrer</td>
+<td>intercept of ln <em>β</em> against ln(1/cos <em>θ</em>)</td>
+<td>none (a slope above 1 signals it)</td>
+<td>all broadening is size</td>
+<td>30.0 ± 0.8</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Williamson–Hall</td>
+<td>intercept</td>
+<td>slope</td>
+<td>size and strain breadths add</td>
+<td>39.0 ± 1.2</td>
+<td>0.086 ± 0.005 %</td>
+</tr>
+<tr>
+<td>Voigt Williamson–Hall</td>
+<td>Lorentzian intercept</td>
+<td>Gaussian slope</td>
+<td>Lorentzian = size, Gaussian = strain</td>
+<td>33.1 ± 1.3</td>
+<td>0.110 ± 0.003 %</td>
+</tr>
+<tr>
+<td>Halder–Wagner</td>
+<td>slope</td>
+<td>intercept</td>
+<td>a parabolic Voigt approximation</td>
+<td>34.0 ± 0.3</td>
+<td>0.123 ± 0.003 %</td>
+</tr>
+</tbody>
+</table>
+<p>Throughout, <em>K</em> = 1 and <em>β</em> is the sample's integral breadth in radians.</p>
+<p><a id='scherrer' name='scherrer'></a></p>
+<h2>1. Scherrer, reflection by reflection</h2>
+<p>Each reflection gives a size from <a href="05-size.html">chapter 5</a>:</p>
+<p align='center'><img src='eq/d3853bb1b814f.png' width='183' height='68'></p>
+<p>Völva reports the mean and the standard deviation between reflections. This is the right answer when there is no strain: on the size-only example the Scherrer size is 33.9 ± 0.2 nm. With strain, every value is too small and they fall with angle (from 31.9 nm at 28.5° to 22.9 nm at 117.3° here), so Völva then reports them as lower bounds.</p>
+<p><a id='single-line' name='single-line'></a></p>
+<h2>2. Single-line Voigt</h2>
+<p>De Keijser, Langford, Mittemeijer and Vogels (1982) proposed using one reflection's profile shape to separate size and strain: the Lorentzian part of its breadth is taken as size and the Gaussian part as strain,</p>
+<p align='center'><img src='eq/d804b61972885.png' width='346' height='69'></p>
+<p>Its strength is that each reflection gives both numbers, so anisotropy shows up directly. Its weakness is the split itself: it needs good counting statistics, it is fragile when the sample's breadth is small beside the instrument's, and it rests on the Lorentzian-is-size assumption of <a href="02-peak-shapes.html">chapter 2</a>.</p>
+<p><a id='tab-monshi' name='tab-monshi'></a>
+<a id='monshi' name='monshi'></a></p>
+<h2>3. Monshi–Scherrer</h2>
+<p>Monshi, Foroughi and Monshi (2012) take logarithms of the Scherrer equation,</p>
+<p align='center'><img src='eq/d394a7a0ec1f3.png' width='220' height='64'></p>
+<p>and fit a straight line through all the reflections, so that every one contributes to a single size, from the intercept. If the broadening really is all size, the slope is 1. On the size-only example it is 1.00 ± 0.01; on the strained one it is 1.52 ± 0.07, and the size from the intercept then means little. Völva uses the slope as a test for strain rather than as a source of size.</p>
+<p align='center'><img src="fig/ex_monshi.png" width="530" height="402"></p>
+<p><em>The Monshi plot for the strained example: the slope is well above 1.</em></p>
+<p><a id='tab-wh' name='tab-wh'></a>
+<a id='williamson-hall' name='williamson-hall'></a></p>
+<h2>4. Williamson–Hall</h2>
+<p>Williamson and Hall (1953) added the size and strain breadths:</p>
+<p align='center'><img src='eq/d2b400f6c2089.png' width='228' height='64'></p>
+<p>A plot of <em>β</em> cos <em>θ</em> against 4 sin <em>θ</em> is a straight line with intercept <em>Kλ</em>/<em>L</em> and slope <em>e</em>. It is the classic picture of size and strain: a flat line means size only, and a rising line means strain.</p>
+<p align='center'><img src="fig/ex_wh.png" width="530" height="402"></p>
+<p><em>Williamson–Hall plot for the strained example: slope 8.65 × 10<sup>−4</sup>, intercept 3.95 × 10<sup>−3</sup> rad.</em></p>
+<p>The catch is the addition. Breadths add linearly only when both profiles are Lorentzian. When size broadening is Lorentzian and strain broadening Gaussian, the breadth of their convolution is <em>less</em> than the sum. A straight line through such breadths usually has both its slope and its intercept too small, so the strain comes out too small and the size too large: here a size of 39.0 ± 1.2 nm and a strain of 0.086 ± 0.005 %, against the 34 nm and 0.106 % the pattern was made with. Völva shows the plot because everyone knows it, and compares it with the two methods below, which do not make this assumption.</p>
+<p><a id='tab-vwh' name='tab-vwh'></a>
+<a id='voigt-wh' name='voigt-wh'></a></p>
+<h2>5. Voigt Williamson–Hall</h2>
+<p>Langford (1992) split the Williamson–Hall plot in two, using the Voigt parts of each breadth:</p>
+<p align='center'><img src='eq/d2db788260262.png' width='485' height='64'></p>
+<p>The Lorentzian line gives the size from its intercept; its slope, <em>m</em><sub>L</sub>, is left free to take up any Lorentzian broadening that grows with angle, and is not reported. The Gaussian line, through the origin, gives the strain from its slope. (Here the subscript L means Lorentzian; <em>L</em> on its own is the size.) Because each breadth goes with the profile it belongs to, nothing has to be assumed about how the two combine. On the example it gives 33.1 ± 1.3 nm and 0.110 ± 0.003 %, close to the values the pattern was made with. When strain is resolved and the profile shape is determined, this is the method Völva quotes in its headline.</p>
+<p align='center'><img src="fig/ex_voigt_wh.png" width="530" height="402"></p>
+<p><em>Voigt Williamson–Hall for the strained example: the Lorentzian line (size) and the Gaussian line through the origin (strain).</em></p>
+<p><a id='tab-hw' name='tab-hw'></a>
+<a id='halder-wagner' name='halder-wagner'></a></p>
+<h2>6. Halder–Wagner</h2>
+<p>Halder and Wagner (1966) approximated the breadth of a Voigt by a parabola in its two parts, in reciprocal units:</p>
+<p align='center'><img src='eq/d988438c0c255.png' width='184' height='46'></p>
+<p>With β<sup>*</sup><sub><i>L</i></sub> = <i>K</i>/<i>L</i> for size and β<sup>*</sup><sub><i>G</i></sub> = 2<i>e</i> <i>d</i><sup>*</sup> for strain, dividing by <em>d</em>*<sup>2</sup> gives a straight line:</p>
+<p align='center'><img src='eq/d061892633dd8.png' width='232' height='76'></p>
+<p>The slope gives the size, <i>L</i> = <i>K</i>/slope, and the intercept the strain, <img src='eq/i96b64fffb6e5.png' width='147' height='41' align='middle'>. The method uses only the total breadth, so it does not depend on the Lorentzian–Gaussian split, and it gives less weight to the high-angle reflections, which are usually the least reliable. Its parabola is an approximation, which tends to inflate small strains: here 34.0 ± 0.3 nm and 0.123 ± 0.003 %.</p>
+<p>The <em>size–strain plot</em> (SSP) is sometimes presented as a separate method. Written in the dimensionally consistent form that Pal (2025) gives, it is algebraically identical to Halder–Wagner, which a test in Völva checks, so Völva does not report it separately.</p>
+<p align='center'><img src="fig/ex_hw.png" width="530" height="402"></p>
+<p><em>Halder–Wagner for the strained example: slope 0.0294 nm, intercept 6.06 × 10<sup>−6</sup>.</em></p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>Derivation.</strong> Start from β<sup>*2</sup> = β<sup>*</sup>β<sup>*</sup><sub><i>L</i></sub> + β<sup>*2</sup><sub><i>G</i></sub> and substitute β<sup>*</sup><sub><i>L</i></sub> = <i>K</i>/<i>L</i> and β<sup>*</sup><sub><i>G</i></sub> = 2<i>e</i> <i>d</i><sup>*</sup>: β<sup>*2</sup> = β<sup>*</sup><i>K</i>/<i>L</i> + 4<i>e</i><sup>2</sup><i>d</i><sup>*2</sup>. Divide every term by <i>d</i><sup>*2</sup>: (β<sup>*</sup>/<i>d</i><sup>*</sup>)<sup>2</sup> = (<i>K</i>/<i>L</i>)(β<sup>*</sup>/<i>d</i><sup>*2</sup>) + 4<i>e</i><sup>2</sup>, a straight line in the variables <i>x</i> = β<sup>*</sup>/<i>d</i><sup>*2</sup> and <i>y</i> = (β<sup>*</sup>/<i>d</i><sup>*</sup>)<sup>2</sup>.</p>
+</td></tr></table>
+<p><a id='tab-comparison' name='tab-comparison'></a>
+<a id='contrasts' name='contrasts'></a></p>
+<h2>What the contrasts tell you</h2>
+<p>The methods are not six attempts at one answer: each tests something. Völva's <em>Results</em> tab turns their disagreements into statements.</p>
+<ul>
+<li><strong>Is there strain?</strong> Völva asks whether the size–strain methods find a strain that is significant and material (<a href="06-strain.html">chapter 6</a>), and whether the Scherrer sizes fall with angle. If they do, the Scherrer sizes are lower bounds and the headline moves to a size–strain method.</li>
+<li><strong>Is the size the same in every direction?</strong> If the per-reflection sizes scatter by more than their uncertainties (a χ² test at <em>p</em> &lt; 0.01, with a coefficient of variation above 20 %), one size does not describe the sample, and Völva reports the range instead. If a single reflection causes the spread, Völva names it.</li>
+<li><strong>Is the profile shape determined?</strong> If <em>η</em> sits at 0 or 1 for most reflections, the Lorentzian–Gaussian split is not determined, and the two methods that depend on it are left out of the decision.</li>
+<li><strong>Do the methods agree?</strong> The <em>Comparison</em> tab plots every method's size and strain with their uncertainties.</li>
+</ul>
+<p align='center'><img src="fig/ex_comparison.png" width="540" height="408"></p>
+<p><em>The</em> Comparison <em>tab for the strained example: each method's size and strain with its uncertainty.</em></p>
+<p>On the strained example the verdict is "Size and strain resolved", and the headline reads: <em>L_vol = 33.1 ± 1.3 nm, strain e = 0.110 ± 0.003 % (Voigt Williamson-Hall, 13 reflections). Halder-Wagner: 34.0 nm, 0.123 %. Across methods: 26.1–39.0 nm. Instrument-calibration systematic: ± 0.3 nm, ± 0.00033 % strain.</em></p>
+<h2>Which number should you report?</h2>
+<p>Report the headline value, with its uncertainty and the method that gave it, and say which breadth and <em>K</em> you used. The Methods text that Völva writes says all of this. If the methods disagree badly, don't pick the one you like: the disagreement is a finding, and usually means one of the assumptions in the table above fails for your sample.</p>
+<p class='nav'><a href='06-strain.html'>← Microstrain</a> · <a href='00-index.html'>Contents</a> · <a href='08-uncertainty.html'>Uncertainties and verdicts →</a></p>
+</body></html>

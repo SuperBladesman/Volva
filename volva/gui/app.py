@@ -15,7 +15,7 @@ import warnings
 import numpy as np
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
@@ -37,10 +37,17 @@ from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
 from ..typeset import hm, rich  # noqa: E402
-from .panels import ElidedLabel, RichCombo, RichHeader, radiation_text, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from .panels import ElidedLabel, GuidePane, RichCombo, RichHeader, radiation_text, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
 from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
+# which part of the guide explains each tab (#77); docs/guide/src holds the anchors
+TAB_HELP = {"Results": "tab-results", "Reflections": "tab-reflections", "Pattern": "tab-pattern", "Peak": "tab-peak",
+            "Gallery": "tab-gallery", "Faults": "tab-faults", "Instrument": "tab-instrument",
+            "Size by reflection": "tab-sizes", "Williamson-Hall": "tab-wh", "Voigt W-H": "tab-vwh",
+            "Halder-Wagner": "tab-hw", "Monshi": "tab-monshi", "Comparison": "tab-comparison", "Report": "tab-report",
+            "Log": "tab-log"}
+
 TAB_TIPS = {
     "Reflections": "Every fitted reflection: untick to exclude it, type an hkl label, double-click to see the fit. "
                    "Status and family come from indexing and the stacking model.",
@@ -199,6 +206,15 @@ class MainWindow(QMainWindow):
         self.act_resid.toggled.connect(self._resid_axis_changed)
         v.addAction(self.act_resid)
         h = self.menuBar().addMenu("&Help")
+        a = QAction("Explain this tab", self)
+        a.setShortcut(QKeySequence("F1"))
+        a.setToolTip("Open the part of the Völva guide that explains the tab you are on")
+        a.triggered.connect(self.explain_tab)
+        h.addAction(a)
+        a = QAction("Völva &guide", self)
+        a.triggered.connect(lambda: self.show_guide("contents"))
+        h.addAction(a)
+        h.addSeparator()
         a = QAction("About Völva", self)
         a.triggered.connect(self.about)
         h.addAction(a)
@@ -367,6 +383,12 @@ class MainWindow(QMainWindow):
         sh.addWidget(b)
         tv.addWidget(self.strip)
         self.tabs = QTabWidget()
+        self.btn_help = QPushButton("?")
+        self.btn_help.setToolTip("Explain this tab (F1): open the Völva guide at the section about it")
+        self.btn_help.setAccessibleName("Explain this tab")
+        self.btn_help.setFixedWidth(30)
+        self.btn_help.clicked.connect(self.explain_tab)
+        self.tabs.setCornerWidget(self.btn_help, Qt.TopRightCorner)
         tv.addWidget(self.tabs, 1)
         split.addWidget(top)
         split.setStretchFactor(1, 1)
@@ -935,6 +957,28 @@ class MainWindow(QMainWindow):
             w.fig.savefig(fp, dpi=600, facecolor="white",
                           metadata={"Software": f"Völva {__version__}"} if fp.lower().endswith((".png", ".pdf", ".svg")) else None)
             self.log(f"Saved figure: {fp}")
+
+    # ------------------------------------------------------------------ guide (#77)
+    def _build_guide(self):
+        self.guide = GuidePane()
+        self.dock_guide = QDockWidget("Völva guide", self)
+        self.dock_guide.setObjectName("guide_dock")
+        self.dock_guide.setWidget(self.guide)
+        self.dock_guide.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.addDockWidget(Qt.RightDockWidgetArea, self.dock_guide)
+        self.dock_guide.hide()
+
+    def show_guide(self, anchor="contents"):
+        if not hasattr(self, "dock_guide"):
+            self._build_guide()
+        self.guide.open(anchor)
+        if not self.dock_guide.isVisible():
+            self.dock_guide.show()
+            self.resizeDocks([self.dock_guide], [max(560, self.width() // 3)], Qt.Horizontal)
+        self.dock_guide.raise_()
+
+    def explain_tab(self):
+        self.show_guide(TAB_HELP.get(self.tabs.tabText(self.tabs.currentIndex()).split(" (")[0], "contents"))
 
     def about(self):
         QMessageBox.about(self, "About Völva",

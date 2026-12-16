@@ -151,6 +151,10 @@ To put it on another PC, run the installer there, or copy the whole `dist\Volva`
 
 To update, rebuild, then reinstall or replace the folder. Instrument profiles (`.json`) are stored wherever users save them, not inside the app, so they survive updates.
 
+## Learning the theory
+
+[The Völva guide](docs/guide/00-index.md) explains the physics and the mathematics behind every step, from why diffraction peaks have width to stacking faults in layered oxides, with worked examples on the bundled patterns. It is written for final-year undergraduates and MSc students. In the application, F1 opens the part of it that explains the tab you are on.
+
 ## Workflow
 
 The window has the four steps of an analysis down its left side, numbered, with **Analyse** (Ctrl+R) below them; the verdict and the headline sit above the result tabs, the first two of which are *Results* and *Reflections*. *File ▸ New analysis* (Ctrl+N) clears the pattern, phases and results and keeps the instrument profile and settings. *View ▸ Light theme* switches from the dark theme. Plots are drawn on white, in Crameri's colour-blind-safe batlow colours, so that they print and export as they look.

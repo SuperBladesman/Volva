@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'><title>Crystallite size</title><style>body { font-family: sans-serif; font-size: 10.5pt; color: #0D1925; background: #FFFFFF; }h1 { font-size: 17pt; } h2 { font-size: 14pt; margin-top: 18px; } h3 { font-size: 12pt; }table.box { background: #EEF2F7; border: 1px solid #B8C3D6; margin: 8px 0; }table { border-collapse: collapse; } th { background: #E3E8EF; } th, td { padding: 3px 6px; }code { font-family: monospace; background: #EEF2F7; } a { color: #1A446D; }p.nav { color: #5A6578; font-size: 9pt; }</style></head><body>
+<p class='nav'><a href='04-instrument.html'>← The instrument and its correction</a> · <a href='00-index.html'>Contents</a> · <a href='06-strain.html'>Microstrain →</a></p>
+<h1>Crystallite size</h1>
+<p><a id='size' name='size'></a></p>
+<h2>The Scherrer equation</h2>
+<p>Paul Scherrer showed in 1918 that the breadth of a diffraction line measures the size of the crystals that make it. In the form Völva uses,</p>
+<p align='center'><img src='eq/d3787d012467f.png' width='120' height='68'></p>
+<p>with <em>β</em> the sample's integral breadth in radians of 2<em>θ</em>, <em>λ</em> the wavelength, <em>θ</em> half the diffraction angle, and <em>K</em> a constant. In reciprocal units it is simpler still: β<sup>*</sup> = <i>K</i>/<i>L</i>.</p>
+<p>It looks simple, and it is, but two questions hide in it: what exactly is <em>L</em>, and what is <em>K</em>?</p>
+<p><a id='column-length' name='column-length'></a></p>
+<h2>What the size means: column lengths</h2>
+<p>Imagine cutting each crystallite into thin columns of unit cells, all running perpendicular to the reflecting planes. A column of length <em>t</em> diffracts like a little one-dimensional crystal: its peak has an area proportional to <em>t</em>, the number of cells, and a height proportional to <em>t</em><sup>2</sup>, because the waves from all its cells add in phase at the peak. A powder sums many columns, so the observed peak has an area proportional to <img src='eq/i65b8e1563dc8.png' width='41' height='40' align='middle'> and a height proportional to <img src='eq/ib4eac3caf6e1.png' width='49' height='40' align='middle'>, and its integral breadth in reciprocal units is</p>
+<p align='center'><img src='eq/dd4921541fe3d.png' width='183' height='79'></p>
+<p>where <img src='eq/i86b24efca028.png' width='130' height='40' align='middle'> is the <strong>volume-weighted mean column length</strong>: the mean of <em>t</em>, with each column counted in proportion to its own volume. This is Stokes and Wilson's (1942) result, and it holds for crystallites of any shape and any size distribution, provided the breadth is the integral breadth and <em>K</em> = 1.</p>
+<p>So, with integral breadths and <em>K</em> = 1, the Scherrer equation gives a quantity with an exact meaning and no assumption about shape. It is the quantity Völva reports by default, <em>L</em><sub>vol</sub>, and the quantity NIST certified for its crystallite-size standard, SRM 1979 (Cline <em>et al.</em>, 2020).</p>
+<p>Two things follow from the definition.</p>
+<ul>
+<li><strong>It is a length along one direction:</strong> the normal to the reflecting planes. Each reflection measures its own direction, so plate-like crystallites give small sizes on reflections normal to the plates and large sizes on the others.</li>
+<li><strong>It is weighted towards large crystallites,</strong> twice over: a large crystallite has more columns, and longer ones. A sample with a broad size distribution gives an <em>L</em><sub>vol</sub> well above its number-average size. This is not an error; it is a different average.</li>
+</ul>
+<p><a id='k' name='k'></a></p>
+<h2>The constant K</h2>
+<p><em>K</em> is the stuff of long arguments, because its value depends on three choices: which breadth you measure, which size you want, and the crystallite shape you assume. With the integral breadth and the volume-weighted column length, <em>K</em> is exactly 1. If you want something else, <em>K</em> changes:</p>
+<ul>
+<li>For spheres of diameter <em>D</em>, ⟨<i>L</i>⟩<sub>vol</sub> = 3<i>D</i>/4 (Langford and Wilson, 1978), so the diameter is <i>D</i> = (4/3)⟨<i>L</i>⟩<sub>vol</sub>, which is the integral-breadth Scherrer equation with <em>K</em> = 4/3. Völva offers this as <em>Sphere diameter</em>.</li>
+<li>The familiar values 0.89, 0.9 and 0.94 belong to the FWHM, not the integral breadth, and to particular shapes. Mixing the conventions moves the size with no warning: <em>K</em> = 0.9 against 1 is 10 %, and an integral breadth is 1.06 to 1.57 times the FWHM of the same peak, depending on its shape.</li>
+</ul>
+<p>The safe habit is to report which breadth and which <em>K</em> you used, and what the number means. Völva's Methods text does this for you.</p>
+<table class='box' width='100%' cellpadding='8'><tr><td>
+<p><strong>Derivation.</strong> Langford and Wilson's sphere result follows from the column picture. A sphere of diameter <em>D</em> cut into columns along any direction has columns of length <i>t</i> = <i>D</i> cos α at a fraction 2 sin α cos α dα of the projected area, for α from 0 to π/2. Then <img src='eq/ibbc9d4e2c05b.png' width='74' height='40' align='middle'> becomes <img src='eq/ic9a7df94caf2.png' width='443' height='41' align='middle'>.</p>
+</td></tr></table>
+<h2>Size from one reflection</h2>
+<p>The Scherrer equation applied to each reflection on its own gives a size per reflection: the <em>Size by reflection</em> tab plots them against 2<em>θ</em>. If all the broadening is from size, these sizes scatter about one value (or several, by direction, if the crystallites are not equiaxed). If there is also strain, they fall steadily with angle, because strain broadening grows with tan <em>θ</em> while size broadening does not. Each per-reflection Scherrer size is then a <em>lower bound</em> on the column length, and a size–strain method is needed (<a href="07-methods.html">chapter 7</a>).</p>
+<p><a id='tab-sizes' name='tab-sizes'></a></p>
+<p align='center'><img src="fig/ex_sizes.png" width="498" height="471"></p>
+<p><em>The</em> Size by reflection <em>tab for the bundled strained CeO<sub>2</sub> example. The Scherrer sizes fall from 31.9 nm at 28.5° to 22.9 nm at 117.3°: the signature of strain. The single-line sizes, which take only the Lorentzian part of each breadth, stay level.</em></p>
+<h2>How well does it work?</h2>
+<p>On NIST's own certification data for SRM 1979 (ZnO, measured at the APS 11-BM beamline), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder. That check uses the nominal 11-BM instrument profile, because the profile for NIST's own run is not published. The synchrotron's instrument breadth is small beside these crystallites' breadths, so the check tests the column-length analysis more than the instrument correction; VALIDATION.md shows what changing the instrument profile does. <a href="https://github.com/SuperBladesman/Volva/blob/main/VALIDATION.md">VALIDATION.md</a> gives the details, and the protocol to repeat the check on your own instrument.</p>
+<h2>In Völva</h2>
+<p>The <em>Size reported as</em> setting, in step 4, chooses <em>L</em><sub>vol</sub> (<em>K</em> = 1), the sphere diameter (<em>K</em> = 4/3) or a custom <em>K</em>. Changing it rescales every size at once without refitting. Hover over the <em>Size by reflection</em> tab for what it assumes.</p>
+<p class='nav'><a href='04-instrument.html'>← The instrument and its correction</a> · <a href='00-index.html'>Contents</a> · <a href='06-strain.html'>Microstrain →</a></p>
+</body></html>

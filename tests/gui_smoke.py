@@ -183,6 +183,24 @@ if out:
         w.grab().save(os.path.join(out, f"stacking_{name}.png"))
     w.tabs.setCurrentWidget(w.refl_tab); app.processEvents()
     w.grab().save(os.path.join(out, "stacking_Reflections.png"))
+# the guide: every tab has a section, F1 opens it beside the results (#77)
+from volva.gui.app import TAB_HELP
+w.show_guide("contents")
+assert w.dock_guide.isVisible() and w.guide.available(), "the guide did not open"
+missing = [t for t in TAB_HELP.values() if t not in w.guide.anchors]
+assert not missing, f"tabs with no section in the guide: {missing}"
+assert all(w.tabs.tabText(i).split(" (")[0] in TAB_HELP for i in range(w.tabs.count())), "a tab has no guide entry"
+w.tabs.setCurrentWidget(w.plot_tabs["Williamson-Hall"]); app.processEvents()
+w.explain_tab(); app.processEvents()
+assert w.guide.source_anchor() == "tab-wh" and w.guide.view.source().fileName() == w.guide.anchors["tab-wh"]
+assert "Williamson" in w.guide.view.toPlainText()
+if out:
+    w.resize(1700, 950); app.processEvents()
+    w.grab().save(os.path.join(out, "guide_wh.png"))
+    for anchor in ("tab-instrument", "worked-311", "family-fit"):
+        w.show_guide(anchor); app.processEvents()
+        w.dock_guide.grab().save(os.path.join(out, f"guide_{anchor}.png"))
+w.dock_guide.hide()
 # a new analysis clears everything but the instrument profile
 prof = w.profile
 w.new_analysis(confirm=False)

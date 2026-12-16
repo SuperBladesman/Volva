@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7"]
+test = ["pytest>=7", "markdown>=3.4"]
 build = ["pyinstaller>=6"]
 
 [project.scripts]
@@ -32,7 +32,7 @@ volva = "volva.gui.app:main"
 packages = ["volva", "volva.gui"]
 
 [tool.setuptools.package-data]
-"volva" = ["cylinder_table.npy"]
+"volva" = ["cylinder_table.npy", "guide/*.html", "guide/anchors.json", "guide/eq/*.png", "guide/fig/*.png"]
 "volva.gui" = ["volva.ico"]
 
 [tool.pytest.ini_options]
