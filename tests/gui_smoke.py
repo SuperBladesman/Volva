@@ -58,10 +58,11 @@ import tempfile
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import synth
-from volva.gui.panels import PhasesDialog
+from volva.gui.panels import PhasesDialog, soft
 
 w.apply_theme("light"); app.processEvents()
-assert w.theme == "light" and "#0D1925" not in app.styleSheet().split("QMainWindow")[0][:0] + w.styleSheet()[:200]
+from volva.gui.theme import THEMES
+assert w.theme == "light" and THEMES["light"]["page"] in app.styleSheet() and THEMES["dark"]["band"] not in app.styleSheet()
 if out:
     w.grab().save(os.path.join(out, "theme_light.png"))
 w.apply_theme("dark"); app.processEvents()
@@ -96,6 +97,18 @@ rv = w.results_view
 assert rv.tiles.count() >= 4, "the results dashboard has no tiles"
 assert "Control lines" in rv.tests.text() or "control" in rv.tests.text().lower()
 assert any(w.table.item(r, 4) and w.table.item(r, 4).text() for r in range(w.table.rowCount())), "no families in table"
+# an edit re-runs the fault analysis off the GUI thread, and the table and dashboard follow
+n_used = sum(p.use for p in w.result.peaks)
+w.table.item(3, 0).setCheckState(Qt.Unchecked)
+w._rerun()
+t0 = time.time()
+while (w._thread is not None or getattr(w, "_rerun_pending", False)) and time.time() - t0 < 300:
+    app.processEvents(); time.sleep(0.02)
+assert sum(p.use for p in w.result.peaks) == n_used - 1 and w.result.stacking is not None, "rerun lost"
+# long names wrap or elide instead of widening the window
+long = "x" * 180 + ".xy"
+w.lbl_title.setText(long); w.lbl_sample.setText(soft(long)); app.processEvents()
+assert w.minimumSizeHint().width() < 2000, f"window minimum width {w.minimumSizeHint().width()}"
 if out:
     for name in ("Results", "Faults", "Pattern"):
         w.tabs.setCurrentIndex([w.tabs.tabText(i) for i in range(w.tabs.count())].index(name)); app.processEvents()

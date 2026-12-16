@@ -36,6 +36,42 @@ def label(text: str, obj: str = "", wrap: bool = True) -> QLabel:
     return lb
 
 
+def soft(text: str) -> str:
+    """Text with zero-width spaces after path and name separators and inside long unbroken runs, so that
+    a label can wrap a long file or phase name instead of widening the window."""
+    import re
+    t = re.sub(r"([_\-./\\])", "\\1\u200b", str(text))
+    return re.sub(r"([^\s\u200b]{24})(?=[^\s\u200b])", "\\1\u200b", t)
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that shortens its text in the middle to fit, with the whole text as its tooltip."""
+
+    def __init__(self, text: str = "", obj: str = "", parent=None):
+        super().__init__(parent)
+        if obj:
+            self.setObjectName(obj)
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._full = ""
+        self.setText(text)
+
+    def setText(self, text):
+        self._full = str(text)
+        self.setToolTip(self._full)
+        self._elide()
+
+    def text(self):
+        return self._full
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def _elide(self):
+        QLabel.setText(self, self.fontMetrics().elidedText(self._full, Qt.ElideMiddle, max(self.width(), 60)))
+
+
 class StepCard(QFrame):
     """A numbered step of the workflow rail: title, status dot and content."""
 
@@ -300,16 +336,35 @@ class PhasesDialog(QDialog):
             self.ranges.removeRow(r)
 
     # ---- result
-    def values(self):
-        ranges, reasons = [], []
+    def _parse_ranges(self):
+        """(ranges, reasons, rows that could not be read). A decimal comma is accepted; an empty row is skipped."""
+        ranges, reasons, bad = [], [], []
         for r in range(self.ranges.rowCount()):
+            cells = [self.ranges.item(r, j).text().strip() if self.ranges.item(r, j) is not None else ""
+                     for j in range(3)]
+            if not cells[0] and not cells[1]:
+                continue
             try:
-                lo, hi = float(self.ranges.item(r, 0).text()), float(self.ranges.item(r, 1).text())
-            except (AttributeError, ValueError):
+                lo, hi = (float(c.replace(",", ".")) for c in cells[:2])
+            except ValueError:
+                bad.append(r + 1)
                 continue
             ranges.append([min(lo, hi), max(lo, hi)])
-            it = self.ranges.item(r, 2)
-            reasons.append(it.text().strip() if it is not None else "")
+            reasons.append(cells[2])
+        return ranges, reasons, bad
+
+    def accept(self):
+        _, _, bad = self._parse_ranges()
+        if bad:
+            self.alert.setText(f"<b>Excluded range{'s' if len(bad) > 1 else ''} in row{'s' if len(bad) > 1 else ''} "
+                               f"{', '.join(map(str, bad))} could not be read.</b> Give both limits as numbers in "
+                               "degrees 2θ, or remove the row.")
+            self.alert_box.setVisible(True)
+            return
+        super().accept()
+
+    def values(self):
+        ranges, reasons, _ = self._parse_ranges()
         stacking = next(k for k, rb in self.radios.items() if rb.isChecked())
         return self.phases, ranges, reasons, stacking, self.cmb_breadth.currentText()
 
@@ -501,7 +556,7 @@ class ResultsView(QWidget):
                             else "Joint fit cannot separate faults from cross strain",
                             f"Δχ² = {fr.joint.get('delta_chi2', float('nan')):.1f}, p = {fr.joint.get('p', float('nan')):.2g}; s = "
                             f"{1000 * fr.joint['cross_strain_per_nm']:.1f} ± {1000 * fr.joint['cross_strain_err']:.1f}"
-                            " × 10⁻³"))
+                            " × 10⁻³" + (f"; {fr.joint['note']}" if fr.joint.get("note") else "")))
         if fr.parity:
             rows.append(row(fr.parity.get("status") != "reversed", f"Parity test: {fr.parity.get('status')}",
                             f"slopes {1000 * fr.parity.get('b_even', np.nan):.1f} and "

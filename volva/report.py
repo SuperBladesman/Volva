@@ -484,10 +484,15 @@ def stacking_lines(res: AnalysisResult) -> list:
          f"  {st.phase}: {st.model} stacking, a = {10 * st.a_nm:.4f} Å, c = {10 * st.c_nm:.4f} Å, "
          f"layer spacing d = {10 * st.layer_nm:.4f} Å"]
     if st.fit_ok:
-        L.append(f"  Family fit (ellipsoid about c{', isotropic' if st.isotropic else ''}): "
+        what = "isotropic" if st.isotropic else (f"{st.shape}" + (" about c" if st.shape != "cylinder" else ""))
+        extra = (", with strain" if st.strain_in_fit else "") + (", with a–c cross strain" if st.cross_in_fit else "")
+        L.append(f"  Family fit ({what}{extra}): "
                  f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm; "
                  + "; ".join(f"B_rod ({k}) {1000 * v:.2f} ± {1000 * st.B_rod_err[k]:.2f} × 10⁻³ nm⁻¹"
                              for k, v in st.B_rod.items())
+                 + (f"; strain e {st.strain_S / 2:.2e} ± {st.strain_S_err / 2:.1e}" if st.strain_in_fit else "")
+                 + (f"; cross strain s {1000 * st.cross_s:.2f} ± {1000 * st.cross_s_err:.2f} × 10⁻³" if st.cross_in_fit
+                    else "")
                  + f"; χ² {st.chi2:.1f} for {st.dof} degrees of freedom")
     else:
         L.append(f"  No family fit: {st.fit_note}.")
@@ -512,6 +517,13 @@ def stacking_lines(res: AnalysisResult) -> list:
             L.append(f"    control test: {fr.control.get('status')}"
                      + (f" {fr.control.get('lines')}" if fr.control.get('lines') else "")
                      + (f"; {fr.control['note']}" if fr.control.get('note') else ""))
+            j = fr.joint
+            if j.get("tested"):
+                L.append(f"    joint fit (faults and a–c cross strain): Δχ² {j['delta_chi2']:.1f}, p = {j['p']:.2g}; "
+                         f"{'separates' if j.get('separates') else 'does not separate'}"
+                         + ("; adopted" if j.get("used") else "") + (f"; {j['note']}" if j.get("note") else ""))
+            elif j.get("note"):
+                L.append(f"    joint fit: {j['note']}")
             if fr.shift:
                 L.append(f"    shift test: {fr.shift.get('status')}; {fr.shift.get('note', '')}")
             if fr.parity:
@@ -566,17 +578,35 @@ def _stacking_sentences(res: AnalysisResult) -> list:
     st = res.stacking
     fams = ", ".join(f"{f.family} ({', '.join(f.lines)})" for f in st.families)
     model = ("ABC stacking (R-3m type)" if st.model == "ABC" else "two-layer stacking (P6₃/mmc type)")
-    size = ("an isotropic size (no reflection constrained the in-plane size separately)" if st.isotropic else
-            "an ellipsoid of revolution about c (the uniaxial size model)")
-    ctrl = ("; the reflections with h − k = 3n and l ≠ 0 had to be included in the fit, as no hk0 reflection was "
-            "available, so none served as a control" if st.controls_in_fit else
-            "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls")
-    S = [f"The {st.phase} reflections were sorted for {model} into families: {fams}.",
-         f"The Lorentzian breadths of the single reflections were fitted together with {size} plus a stacking-fault "
-         "term proportional to |l|/(c d*) on the reflections with h − k ≠ 3n"
-         + (", one per parity of l" if st.model != "ABC" else "") + ctrl
-         + (" (the l = 1 reflections were reported but not fitted)" if st.model == "ABC" else "") + "."]
+    if st.isotropic:
+        size = "an isotropic size (no reflection constrained the in-plane size separately)"
+    elif st.shape == "cylinder":
+        size = ("a cylindrical crystallite (height along c, volume-weighted column lengths from chord lengths; "
+                "Langford & Louër, 1982), chosen over an ellipsoid of revolution about c by the Akaike criterion")
+    else:
+        size = "an ellipsoid of revolution about c (the uniaxial size model)"
+    if st.strain_in_fit:
+        size += ", an isotropic strain term proportional to d* (kept by an F-test)"
     fr = st.faults
+    joint = fr is not None and fr.joint.get("used")
+    if joint:
+        ctrl = ("; as the control reflections (h − k = 3n, l ≠ 0) could not separate faulting from an a–c cross "
+                "strain, the model was refitted with a cross-strain term proportional to d* sin φ cos φ on every "
+                "reflection, the control reflections included, and adopted because cross strain alone was rejected "
+                f"(χ² difference, p < {C.JOINT_P:g})")
+    elif st.controls_in_fit:
+        ctrl = ("; the reflections with h − k = 3n and l ≠ 0 had to be included in the fit, as no hk0 reflection was "
+                "available, so none served as a control")
+    else:
+        ctrl = "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls"
+    breadths = "total integral breadths" if st.breadth.startswith("total") else "Lorentzian integral breadths"
+    S = [f"The {st.phase} reflections were sorted for {model} into families: {fams}.",
+         f"The {breadths} of the single reflections were fitted together with {size}, plus a stacking-fault "
+         "term proportional to |l|/(c d*) on the reflections with h − k ≠ 3n"
+         + (", one per parity of l" if st.model != "ABC" else "")
+         + (", added to the Lorentzian part of a Voigt fault-free profile" if st.breadth.startswith("total") else "")
+         + ctrl
+         + (" (the l = 1 reflections were reported but not fitted)" if st.model == "ABC" else "") + "."]
     if fr is not None and fr.assessed:
         if st.model == "ABC":
             S.append("The fault term was converted into twin and isolated-inversion probabilities with Warren's "

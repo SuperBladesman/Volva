@@ -63,7 +63,7 @@ class LineRecord:
     beta_G: float = np.nan               # 1/nm, Gaussian part
     beta_G_err: float = np.nan
     model_size: float = np.nan           # 1/nm, the size term of the fitted model at phi
-    excess: float = np.nan               # beta_L - model_size
+    excess: float = np.nan               # Lorentzian breadth added to the fault-free profile (lorentzian_increment)
     excess_err: float = np.nan
     model_size_err: float = np.nan       # 1/nm, spread of the size term over the Monte Carlo refits
     beta_s_err: float = np.nan           # 1/nm
@@ -336,7 +336,7 @@ def _cyl_lvol(phi, h, ny=201, nu=601):
     return float((L ** 2).sum() / L.sum())
 
 
-CYL_H_MIN, CYL_H_MAX = 1e-3, 1e3      # H / D range of the table; beyond it the slab and rod limits
+CYL_H_MIN, CYL_H_MAX = 1e-3, 1e3      # H / D range of the table; beyond it, its edge rows
 _CYL_LH = np.linspace(np.log(CYL_H_MIN), np.log(CYL_H_MAX), 81)
 _CYL_PSI = np.linspace(0.0, 90.0, 91)
 CYL_TABLE_FILE = os.path.join(os.path.dirname(__file__), "cylinder_table.npy")
@@ -369,10 +369,12 @@ def build_cylinder_table() -> np.ndarray:
 def _cyl_table():
     """Interpolator of build_cylinder_table(); read from the package file, or built if it is missing."""
     from scipy.interpolate import RegularGridInterpolator
-    try:
+    tab = None
+    if os.path.exists(CYL_TABLE_FILE):
         tab = np.load(CYL_TABLE_FILE)
-        assert tab.shape == (len(_CYL_LH), len(_CYL_PSI))
-    except Exception:
+        if tab.shape != (len(_CYL_LH), len(_CYL_PSI)) or not np.all(np.isfinite(tab)):
+            raise ValueError(f"{CYL_TABLE_FILE} is damaged; delete it to have it rebuilt")
+    if tab is None:
         tab = build_cylinder_table()
     return RegularGridInterpolator((_CYL_LH, _CYL_PSI), tab)
 
@@ -393,21 +395,24 @@ def size_term(shape, phi_deg, u, v):
     shp = u.shape
     with np.errstate(divide="ignore", invalid="ignore"):
         h = 8.0 * v / (3.0 * np.pi * u)            # H / D
-    inside = np.isfinite(h) & (h >= CYL_H_MIN) & (h <= CYL_H_MAX)
-    # Beyond the table the cylinder is a slab (H << D: chords end on its faces, <L>vol = H / cos phi) or a
-    # rod (H >> D: chords end on its side, <L>vol = <L>vol(in-plane) / sin phi), and 1/<L>vol tends to
-    # max(u cos phi, v sin phi); at the table's edges the two forms agree to 0.05 %.
+    # The table holds <L>vol x the slab-and-rod limit form against psi, which places the change from
+    # face-bound to side-bound chords at 45 degrees for any aspect ratio. Beyond H/D = 0.001 or 1000 that
+    # ratio no longer changes with H/D at fixed psi, so the edge row is used at the true psi (better than
+    # 0.04 % to H/D = 1e-5 and 1e5). A finite u = 0 or v = 0 is the infinite slab or rod itself:
+    # max(u cos phi, v sin phi).
+    ok = np.isfinite(h) & (h > 0)
     out = np.array(np.maximum(u * np.cos(np.radians(phi)), v * np.sin(np.radians(phi))), dtype=float, ndmin=1)
-    u, v, phi, h, inside = (np.atleast_1d(a) for a in (u, v, phi, h, inside))
-    if np.any(inside):
-        hi, qi = h[inside], phi[inside]
-        corr = np.exp(_cyl_table()(np.stack([np.log(hi), _cyl_psi(hi, qi)], axis=-1)))   # f x limit
-        out[inside] = u[inside] * _cyl_limit(hi, qi) / corr
+    u, v, phi, h, ok = (np.atleast_1d(a) for a in (u, v, phi, h, ok))
+    if np.any(ok):
+        hi, qi = h[ok], phi[ok]
+        lh = np.clip(np.log(hi), np.log(CYL_H_MIN), np.log(CYL_H_MAX))
+        corr = np.exp(_cyl_table()(np.stack([lh, _cyl_psi(hi, qi)], axis=-1)))   # f x limit
+        out[ok] = u[ok] * _cyl_limit(hi, qi) / corr
     return out.reshape(shp) if shp else float(out[0])
 
 
 def cylinder_outside(u, v) -> bool:
-    """True when H / D lies beyond the tabulated range, where the slab or rod limit is used."""
+    """True when H / D lies beyond the tabulated range, where its edge rows are used."""
     if not (u > 0):
         return True
     h = 8.0 * v / (3.0 * np.pi * u)
@@ -578,7 +583,7 @@ def _apply(st: StackingResult, sol: _Solution) -> None:
     if sol.shape == CYLINDER and cylinder_outside(u, v):
         h = 8.0 * v / (3.0 * np.pi * u) if u > 0 else np.inf
         st.notes.append(f"The cylinder's aspect ratio H/D = {h:.3g} lies beyond the tabulated range "
-                        f"({CYL_H_MIN:g} to {CYL_H_MAX:g}), so its slab or rod limit is used.")
+                        f"({CYL_H_MIN:g} to {CYL_H_MAX:g}); the table's edge row is used, which holds well beyond it.")
     st.fit_ok = True
     for r in st.lines:
         if not np.isfinite(r.beta_L):
@@ -657,8 +662,8 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
         shape = CYLINDER
     if len(st.shape_aic) > 1:
         d = st.shape_aic[ELLIPSOID] - st.shape_aic[CYLINDER]
-        st.notes.append(f"Crystallite shape: {shape} (Akaike criterion lower for the cylinder by {d:.1f}; the "
-                        f"cylinder is taken only when it is lower by more than {C.SHAPE_DELTA_AIC:g}).")
+        st.notes.append(f"Crystallite shape: {shape} (Akaike criterion, ellipsoid minus cylinder: {d:+.1f}; the "
+                        f"cylinder is taken only when this exceeds {C.SHAPE_DELTA_AIC:g}).")
     strain, st.strain_p = tried[shape]
     st.strain_tested = bool(np.isfinite(st.strain_p))
     sol = _solve(st, fit_rows, fams, strain, shape, rho, peaks_by_label, n_draws)
@@ -708,9 +713,33 @@ def joint_refit(st: StackingResult, peaks_by_label, control_labels, n_draws: int
     s_err = float(np.nanmax([np.std(sol.P[:, k]), sol.perr[k]]))
     primary = FEVEN if FEVEN in fams else fams[0]
     sep = bool(pval < C.JOINT_P and B[primary] > C.FAULT_SIGNIFICANCE * B_err[primary])
+    # The separation must not rest on one control line: control lines sit among broader affected lines,
+    # whose tails can distort a breadth that still passes the clearance test. Leaving out each control
+    # line in turn, cross strain alone must still be rejected and the fault term must stay within
+    # FAULT_SIGNIFICANCE sigma of the full fit.
+    fragile = []
+    if sep:
+        for r in [r for r in rows if r.family == FCONTROL]:
+            keep = [q for q in rows if q is not r]
+            yk = np.array([q.beta_L for q in keep])
+            sk = np.array([line_sigma(q) for q in keep])
+            pk, ck = _fit(yk, sk, keep, fams, st.K, st.isotropic, x0=sol.p.copy(), strain=st.strain_in_fit,
+                          rho=rho, shape=st.shape, cross=True)
+            _, ak = _fit(yk, sk, keep, (), st.K, st.isotropic, strain=st.strain_in_fit, rho=rho, shape=st.shape,
+                         cross=True)
+            dk = max(ak - ck, 0.0) / max(1.0, ck / max(len(keep) - npar, 1))
+            bk = pk[off + fams.index(primary)]
+            if _chi2.sf(dk, len(fams)) >= C.JOINT_P or abs(bk - B[primary]) > C.FAULT_SIGNIFICANCE * B_err[primary]:
+                fragile.append(r.label)
+    if fragile:
+        sep = False
     info = dict(tested=True, B=B, B_err=B_err, cross_strain_per_nm=s_val, cross_strain_err=s_err,
                 chi2=float(sol.chi2), dof=int(sol.dof), chi2_cross_strain_only=float(chi2_alt),
-                delta_chi2=float(dchi2), p=pval, lines=[r.label for r in rows], separates=sep, families=list(fams))
+                delta_chi2=float(dchi2), p=pval, lines=[r.label for r in rows], separates=sep, families=list(fams),
+                fragile=fragile)
+    if fragile:
+        info["note"] = ("the separation rests on " + ", ".join(fragile) + ": without it, faults and cross strain are "
+                        "no longer told apart, or the fault term moves by more than 2σ")
     return info, sol
 
 
@@ -801,11 +830,15 @@ def analyse(res) -> Optional[StackingResult]:
         return None
     kind = stacking_kind(phase) if setting == "auto" else {"abc": ABC, "two-layer": TWO_LAYER}.get(setting)
     if kind is None:
+        if setting == "auto":
+            res.log.append(f"Stacking: {phase.name} ({phase.space_group}) has no stacking model in Völva (ABC for "
+                           "R-3m and R3m, two-layer for P6₃/mmc and P6₃mc), so no stacking analysis was made; set "
+                           "the model by hand if the structure is layered.")
         return None
     a, b, c, al, be, ga = phase.cell
     hexagonal = abs(a - b) < 1e-4 * a and abs(al - 90) < 1e-3 and abs(be - 90) < 1e-3 and abs(ga - 120) < 1e-3
     if not (hexagonal or _rhombohedral_axes(phase.cell)):
-        res.warnings.append(f"A {setting} stacking model was asked for, but {phase.name} has neither a hexagonal nor "
+        res.warnings.append(f"The {kind} stacking model was asked for, but {phase.name} has neither a hexagonal nor "
                             "a rhombohedral cell, so no stacking analysis was made.")
         return None
     if setting != "auto" and stacking_kind(phase) != kind:
@@ -863,8 +896,13 @@ def analyse(res) -> Optional[StackingResult]:
         st.all_lines.append((hkl, L.two_theta + disp * np.cos(np.radians(L.two_theta / 2)), classify(hkl, kind),
                              F, phi, ds))
     n_draws = min(C.FAMILY_MC_DRAWS, int(res.settings.mc_samples))
+    if n_draws < C.FAMILY_MC_MIN:
+        res.warnings.append(f"The stacking-fault analysis needs at least {C.FAMILY_MC_MIN} Monte Carlo draws for its "
+                            f"uncertainties; this analysis has {int(res.settings.mc_samples)}, so it was not run.")
+        return None
     family_fit(st, by_label, n_draws, seed=res.settings.seed)
-    _family_summaries(st, by_label, lam, K)
     from .faults import analyse as analyse_faults
     st.faults = analyse_faults(st, by_label, lam)
+    # after the fault analysis, which may replace the family model with the joint fit
+    _family_summaries(st, by_label, lam, K)
     return st

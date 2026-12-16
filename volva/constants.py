@@ -235,6 +235,9 @@ FAULT_MIN_L = 2
 # the family fit (each draw refits the model to one draw of every line's
 # Lorentzian and Gaussian breadths). Capped by the analysis's own draw count.
 FAMILY_MC_DRAWS = 400
+# Not a threshold: below this many draws the family fit's Monte Carlo uncertainties are meaningless,
+# so the stacking-fault analysis is not run (a warning says so).
+FAMILY_MC_MIN = 50
 
 # ---------------------------------------------------------------------------
 # Stacking faults (4.2): converting and testing the fault term
@@ -316,7 +319,7 @@ JOINT_P = 0.0455
 # of the best have substantial support).
 SHAPE_DELTA_AIC = 2.0
 
-# UNSOURCED (judgement; the design note's "affected lines merge" hand-over). When at
+# UNSOURCED (judgement; the design note's "affected lines merge" condition, a caution). When at
 # least half the affected lines would be wider than the gap to their nearest line at
 # the fitted fault broadening, line-by-line breadths no longer measure the faults.
 MERGE_FRACTION = 0.5

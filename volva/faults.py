@@ -224,7 +224,9 @@ def _shift_test(st: StackingResult, fr: FaultResult, peaks_by_label, lam_nm) -> 
 def _predicted_breadth_deg(st: StackingResult, F, phi, ds, family, lam_nm) -> float:
     """Integral breadth (degrees 2θ) the family model gives a line, sample part only."""
     c, s = np.cos(np.radians(phi)), np.sin(np.radians(phi))
-    b = st.add_lorentzian(float(st.size_term(phi)) + st.strain_S * ds, F * st.B_rod.get(family, 0.0))
+    X = ds * np.sin(np.radians(phi)) * np.cos(np.radians(phi))         # cross-strain shape, as cross_shape
+    b = st.add_lorentzian(float(st.size_term(phi)) + st.strain_S * ds, F * st.B_rod.get(family, 0.0)
+                          + st.cross_s * X)
     th = np.arcsin(min(lam_nm * ds / 2, 1.0))
     return float(np.degrees(b * lam_nm / np.cos(th)))
 
@@ -346,8 +348,9 @@ def _two_layer(st: StackingResult, fr: FaultResult) -> None:
 
 
 def _merge_check(st: StackingResult, lam_nm: float) -> str:
-    """The design note's 'affected lines merge' hand-over (#62): at the fitted fault broadening, do most
-    affected lines overlap a neighbouring line (predicted integral breadth wider than the gap)?"""
+    """The design note's 'affected lines merge' condition (#62), reported as a caution: at the fitted fault
+    broadening, do most affected lines overlap a neighbouring line (predicted integral breadth wider than
+    the gap)?"""
     aff = [t for t in st.all_lines if t[2] in st.B_rod]
     if len(aff) < 2:
         return ""
@@ -382,7 +385,13 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.projection = _residual_test(st, aff, len(st.B_rod))
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
-    sol = _joint_fit(st, fr, peaks_by_label)
+    sol = None
+    if fr.control.get("status") in ("none", "broadened"):
+        # only when the control lines cannot decide, or are broadened too: otherwise the joint fit's result
+        # would not be used, and its Monte Carlo refits cost seconds
+        sol = _joint_fit(st, fr, peaks_by_label)
+    else:
+        fr.joint = dict(tested=False, note=f"not needed: the control lines {fr.control.get('status')}")
     if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened"):
         # The control lines either could not test the family fit (none) or are broader than it (broadened);
         # the joint fit separates the faults from a cross strain, so it becomes the family model: sizes,
@@ -467,12 +476,14 @@ def _sizes_text(st: StackingResult) -> str:
     n00 = len([r for r in st.lines if r.in_fit and r.family == F00L])
     nhk = len([r for r in st.lines if r.in_fit and r.family in (FHK0, FHK0T)])
     naf = len([r for r in st.lines if r.in_fit and r.family not in (F00L, FHK0, FHK0T, FCONTROL)])
+    nct = len([r for r in st.lines if r.in_fit and r.family == FCONTROL])
+    ctl = f", {nct} control" if nct else ""
     lab = st.size_label
     if st.isotropic:
         return (f"{lab} {st.L_c:.1f} ± {st.L_c_err:.1f} nm, isotropic (no in-plane unaffected line), "
-                f"from {n00} 00l and {naf} affected lines")
+                f"from {n00} 00l{ctl} and {naf} affected lines")
     return (f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm "
-            f"(fitted to {n00} 00l, {nhk} hk0 and {naf} affected lines)")
+            f"(fitted to {n00} 00l, {nhk} hk0{ctl} and {naf} affected lines)")
 
 
 _NAMES = {"twin": "twins", "inversion": "isolated inversions", "persistent": "persistent (growth) faults",
@@ -561,7 +572,7 @@ def apply_verdict(res) -> None:
                 "Refine the stacking with a full fault model (FAULTS or TOPAS).")
     elif fr.control.get("status") == "agree" or fr.joint.get("used"):
         key, level = "faulted", "info"
-        text = f"Faulted: sizes from unaffected lines; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
+        text = f"Faulted: sizes from the family fit; stacking coherence Λ_c = {fr.Lambda_c:.0f} nm"
         favour = ""
         if st.model == ABC and fr.shift.get("status") == "isolated inversions favoured":
             pi = fr.prob("inversion")

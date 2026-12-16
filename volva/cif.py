@@ -436,10 +436,11 @@ def symmetrise_cell(cell, sg):
         al = al if axis == "a" else 90.0
         be = be if axis == "b" else 90.0
         ga = ga if axis == "c" else 90.0
-    out = (a, b, c, al, be, ga)
-    dl = max(abs(x - y) / y for x, y in zip(cell[:3], out[:3]))
-    da = max(abs(x - y) for x, y in zip(cell[3:], out[3:]))
-    return out, float(dl), float(da)
+    # where the inputs already agree, keep them exactly (an average of equal floats can differ in the last bit)
+    out = tuple(float(x) if abs(float(x) - y) <= 1e-12 * max(abs(y), 1.0) else y for x, y in zip(cell, (a, b, c, al, be, ga)))
+    dl = max(abs(float(x) - y) / y for x, y in zip(cell[:3], out[:3]))
+    da = max(abs(float(x) - y) for x, y in zip(cell[3:], out[3:]))
+    return out, (float(dl) if dl > 1e-9 else 0.0), (float(da) if da > 1e-9 else 0.0)
 
 
 _CELL_TAGS = ("_cell_length_a", "_cell_length_b", "_cell_length_c",

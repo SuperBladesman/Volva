@@ -35,7 +35,7 @@ from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
-from .panels import PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from .panels import ElidedLabel, soft, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
 from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
@@ -316,7 +316,7 @@ class MainWindow(QMainWindow):
             cb.setMinimumContentsLength(14)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setWidget(left)
         rail = QWidget()
         rail.setObjectName("page")
@@ -339,7 +339,7 @@ class MainWindow(QMainWindow):
         top.setObjectName("page")
         tv = QVBoxLayout(top)
         tv.setContentsMargins(8, 8, 8, 0)
-        self.lbl_title = label("Völva", "h1", wrap=False)
+        self.lbl_title = ElidedLabel("Völva", "h1")
         tv.addWidget(self.lbl_title)
         self.strip = QFrame()
         self.strip.setObjectName("verdict")
@@ -472,10 +472,11 @@ class MainWindow(QMainWindow):
             for i, spec in enumerate(self.phases):
                 try:
                     ph = phase_from_spec(spec)
-                    parts.append(f"{'<b>' if i == 0 else ''}{html.escape(ph.name)} · {html.escape(ph.space_group)}"
+                    parts.append(f"{'<b>' if i == 0 else ''}{html.escape(soft(ph.name))} · {html.escape(ph.space_group)}"
                                  f"{'</b>' if i == 0 else ''}")
                 except Exception as e:
-                    parts.append(f"{html.escape(str(spec))}: {html.escape(str(e))}")
+                    parts.append(f"{html.escape(soft(spec.get('cif') or spec.get('name') or spec))}: "
+                                 f"{html.escape(soft(e))}")
             st = {"none": "off", "auto": "from the space group", "abc": "ABC", "two-layer": "two-layer"}[self.stacking]
             txt = "<br>".join(parts) + f"<br>Stacking analysis: <b>{st}</b>"
             if self.ranges:
@@ -575,7 +576,7 @@ class MainWindow(QMainWindow):
         if p.wavelength:
             self.cmb_wl.setCurrentText("From file")
             txt += f"\nWavelength from file: Kα1 {p.wavelength['ka1']:.6f} nm"
-        self.lbl_sample.setText(txt)
+        self.lbl_sample.setText(soft(txt))
         for k, v in p.meta.items():
             if k.startswith("warning"):
                 self.log("⚠ " + v)
@@ -688,7 +689,7 @@ class MainWindow(QMainWindow):
             t += f"\n{p.note}"
         if p.warnings:
             t += f"\n⚠ {len(p.warnings)} warning(s) — see Log"
-        self.lbl_profile.setText(t)
+        self.lbl_profile.setText(soft(t))
 
     def analyse(self):
         if self.pattern is None:
@@ -726,11 +727,25 @@ class MainWindow(QMainWindow):
         s = self.result.settings
         s2 = self.settings()
         s.size_convention, s.k_custom = s2.size_convention, s2.k_custom
-        rerun_methods(self.result, use=use, hkl=hkl, settings=s)
+        if self.result.stacking is None and getattr(s, "stacking", "none") == "none":
+            rerun_methods(self.result, use=use, hkl=hkl, settings=s)
+            self._reran(self.result)
+            return
+        # the family fit and fault analysis take seconds: off the GUI thread, as Analyse is
+        if self._thread is not None:
+            self._rerun_pending = True
+            return
+        self._busy(True, "Updating the analysis…")
+        self._start(rerun_methods, self._reran, self.result, use=use, hkl=hkl, settings=s)
+
+    def _reran(self, _):
         self._fill_table(keep_state=True)
         self._refresh_all()
         if self.result.interpretation:
             self.statusBar().showMessage(self.result.interpretation.headline)
+        if getattr(self, "_rerun_pending", False):
+            self._rerun_pending = False
+            QTimer.singleShot(0, self._rerun)
 
     def copy_methods_text(self):
         if self.result is None:
@@ -811,8 +826,6 @@ class MainWindow(QMainWindow):
                     if j == 3 and status in ("composite", "ambiguous", "unindexed"):
                         item.setForeground(Qt.GlobalColor.black)
                         item.setBackground(QColor(th["flag_bg"]))
-                    if p.hkl and status == "" and False:
-                        pass
                     if j == 3 and status in ("composite", "ambiguous") and p.index_note:
                         item.setToolTip(p.index_note)
                     self.table.setItem(i, j, item)
@@ -905,7 +918,7 @@ class MainWindow(QMainWindow):
         res = self.result
         th = THEMES[self.theme]
         name = res.pattern.name if res else (self.pattern.name if self.pattern else "")
-        self.lbl_title.setText(html.escape(name) if name else f"Völva {__version__}")
+        self.lbl_title.setText(name if name else f"Völva {__version__}")
         if res is not None and res.interpretation is not None:
             it = res.interpretation
             self.strip_chip.setText(html.escape(it.verdict.split(":")[0][:40]))

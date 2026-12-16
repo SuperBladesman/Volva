@@ -175,3 +175,28 @@ def test_a_small_abc_fault_term_without_agreeing_controls_is_below_the_detection
     apply_verdict(res)
     assert fr2.verdict_key == "no faulting"
     assert any("detection limit" in f.text for f in res.interpretation.findings)
+
+
+def test_an_adopted_joint_fit_is_the_family_model(profile):
+    """After the joint fit is adopted, predict() and the stored chi2 include the cross-strain term."""
+    from volva.stacking import line_sigma
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, cross=0.0075)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    st, fr = res.stacking, res.stacking.faults
+    assert fr.joint.get("used") and st.cross_in_fit and fr.verdict_key == "faulted"
+    chi2 = sum(((r.beta_L - st.predict(r)) / line_sigma(r)) ** 2 for r in st.lines if r.in_fit)
+    assert chi2 == pytest.approx(st.chi2, rel=1e-9)
+    # the families table is made after the joint fit, so its sizes are the adopted ones
+    hk0 = next(f for f in st.families if f.family == "hk0")
+    assert hk0.size_nm == st.L_ab
+    from volva.report import methods_text
+    assert "cross-strain term" in methods_text(res)
+
+
+def test_a_separation_resting_on_one_control_line_is_not_adopted(profile):
+    """Review of #67: one mis-measured control line must not decide the joint fit."""
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=5, cross=0.0075)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    fr = res.stacking.faults
+    assert fr.joint.get("fragile") == ["116"] and not fr.joint.get("separates")
+    assert fr.verdict_key != "faulted"

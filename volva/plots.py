@@ -465,7 +465,7 @@ def plot_comparison(fig, res):
     return fig
 
 
-_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (ORANGE, "s"), "hk0, h − k ≠ 3n": (ORANGE, "s"), "control": (GREEN, "D"),
+_FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (ORANGE, "s"), "hk0, h − k ≠ 3n": (ORANGE, "<"), "control": (GREEN, "D"),
                  "affected": (PINK, "^"), "affected, l even": (PINK, "^"), "affected, l odd": (NAVY, "v"),
                  "l = 1": (GREY, "x")}
 
@@ -488,7 +488,7 @@ def plot_faults(fig, res, single=False):
         col, mk = _FAMILY_STYLE.get(r.family, (GREY, "o"))
         lab = r.family if r.family not in seen else None
         seen.add(r.family)
-        mfc = col if r.in_fit and r.family != "hk0, h − k ≠ 3n" else "white"
+        mfc = col if r.in_fit else "white"
         ex = r.excess - getattr(r, "cross", 0.0)          # less the cross-strain term, when it is in the model
         if np.isfinite(ex):
             ax.errorbar(r.F, 1000 * ex, yerr=1000 * r.excess_err, fmt=mk, color=col, mfc=mfc, ms=6,
