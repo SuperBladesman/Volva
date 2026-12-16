@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "volva"
-version = "4.2.0"
+version = "4.2.1"
 description = "XRD crystallite size and microstrain analysis with Voigt-based instrumental correction"
 readme = "README.md"
 requires-python = ">=3.11"
