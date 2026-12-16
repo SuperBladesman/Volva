@@ -199,25 +199,36 @@ NIST's TOPAS fits (Table 2 of Cline *et al.*; Warren model, spherical log-normal
 
 | | Range | Verdict | Growth faults β | Deformation faults α | L_c / L_ab (nm) | Strain e |
 |---|---|---|---|---|---|---|
-| 15 nm | 2θ ≤ 27.8° (certified lines, d* ≤ 11.6 nm⁻¹) | *Faulted*, 5/5 | 0.0097 (0.0005) | 0.0026 (0.0003) | 32.3 / 30.2 | 5 × 10⁻⁴ |
-| 15 nm | all, to d* = 19 nm⁻¹ | *not explained*, 5/5 | | | 26.0 / 24.7 | |
-| 60 nm | 2θ ≤ 27.8° | *Faulted*, 4/4 | 0.0014 (0.0001) | 0.0003 (0.0000) | 130.4 / 142.2 | 2 × 10⁻⁴ |
-| 60 nm | all | *not separated*, 4/4 (no usable control line) | ≤ 0.0021 | ≤ 0.0007 | 132.4 / 144.7 | |
+| 15 nm | 2θ ≤ 27.8° (certified lines, d* ≤ 11.6 nm⁻¹) | *Faulted*, 5/5 (control lines agree) | 0.0096 (0.0005) | 0.0025 (0.0003) | 32.9 / 30.8 | 5 × 10⁻⁴ |
+| 15 nm | all, to d* = 19 nm⁻¹ | *not explained*, 5/5 | | | 25.0 / 24.1 | |
+| 60 nm | 2θ ≤ 27.8° | *Faulted*, 4/4 (control lines agree) | 0.0014 (0.0001) | 0.0003 (0.0000) | 131.4 / 143.7 | 2 × 10⁻⁴ |
+| 60 nm | all | *Faulted*, 4/4 (3 by the joint fit, 1 with control lines agreeing) | 0.0014 (0.0001) | 0.0002 (0.0001) | 131.9 / 142.5 | 2 × 10⁻⁴ |
 | NIST, 11-BM | | | 0.0126 (15 nm), 0.00157 (60 nm) | 0.0012, 0.00028 | ⟨L⟩vol 31.4, 138.9 (spheres) | ε₀ = 200, 73 × 10⁻⁶ (TOPAS Lorentzian strain, a different quantity) |
 | NIST, laboratory | | | 0.0108, 0.00147 | 0.0016, 0.00035 | 31.7, 128.3 | |
 
-- At 60 nm Völva's probabilities and sizes agree with NIST's. At 15 nm the growth-fault probability is 23 % below NIST's 11-BM value and agrees with their laboratory value. The deformation-fault probability is twice NIST's. The sum, α + β, agrees within 4 % (0.0123 against 0.0138); the split between the two is the less certain part.
-- Over the full range the 15 nm verdict is *not explained*: the lines beyond d* ≈ 12 nm⁻¹ crowd together and their residuals are large (214, 321, 313). NIST found the same limit with whole-pattern fitting: beyond d* = 13 nm⁻¹ the Warren model's hkl dependence no longer matched their ⟨L⟩area values (Cline *et al.*, 2020, §7). Limiting the range to the resolved lines is the user's decision, and the verdict lists the lines with the largest residuals to help make it.
-- At 60 nm over the full range, no control line could detect the cross strain that would explain the faults, so the verdict stops at *not separated*, with upper bounds that include NIST's values.
+- At 60 nm Völva's sizes agree with NIST's, the growth-fault probability is 11 % below NIST's 11-BM value, and the deformation-fault probability agrees. At 15 nm the growth-fault probability is 24 % below NIST's 11-BM value and 11 % below their laboratory value; the deformation-fault probability is twice NIST's. The sum, α + β, is 13 % below NIST's (0.0121 against 0.0138); the split between the two is the less certain part.
+- The ellipsoid is kept for every bottle: the cylinder is taken only when its Akaike criterion is lower by more than 2, and on these data it never is.
+- Over the full range the 15 nm verdict is *not explained*: the lines beyond d* ≈ 12 nm⁻¹ crowd together, their residuals are large (214, 321) and the control lines are broadened too. NIST found the same limit with whole-pattern fitting: beyond d* = 13 nm⁻¹ the Warren model's hkl dependence no longer matched their ⟨L⟩area values (Cline *et al.*, 2020, §7). Limiting the range to the resolved lines is the user's decision, and the verdict lists the lines with the largest residuals to help make it.
+- At 60 nm over the full range, no control line in three bottles was strong enough to detect the cross strain that would explain the faults. The joint fit (faults and cross strain refitted together over lines of more than one |hk|) rejects cross strain alone and gives the same probabilities as the certified range.
+- The numbers in this section rest on the nominal 11-BM instrument profile. The per-line ⟨L⟩vol at 60 nm depends on it (table above: 0/22 within U with the instrument widths doubled); the fault probabilities hardly do (60 nm growth 0.0014 with no instrument correction, 0.0016 with the widths doubled).
 
 ### SRM 660c as a sample (negative control)
-Scan 100a calibrated the instrument; the other 19 scans were analysed as samples. **All 19 gave no size**: *lower bound only, beyond the instrument's reliable range* (L_vol > 174–206 nm), with 21–23 of 24 reflections at the resolution limit (`results_srm1979/srm660c_null_profile_100a.csv`). The two lowest-angle lines (100, 110) are 20–35 % broader than the Caglioti curve predicts. This is the low-angle mismatch of the instrument model that NIST also report for this diffractometer (§7 of the SRM 1979 paper). It does not change the verdict.
+Scan 100a calibrated the instrument; the other 19 scans were analysed as samples. **All 19 gave no size**: *lower bound only, beyond the instrument's reliable range* (L_vol > 152–206 nm), with 21–23 of 24 reflections at the resolution limit (`results_srm1979/srm660c_null_profile_100a.csv`). The two lowest-angle lines (100, 110) are 20–35 % broader than the Caglioti curve predicts. This is the low-angle mismatch of the instrument model that NIST also report for this diffractometer (§7 of the SRM 1979 paper). It does not change the verdict.
 
 ### Bugs found by this validation (fixed)
 - Two sharp peaks inside each other's 0.3° fitting window but outside the grouping reach were fitted separately, each with the other unmodelled in its window, and both fits failed (60 nm: 112 and 201 lost).
 - A line of the same phase 0.13° away with no fitted peak was absorbed into a "single" peak (15 nm: 315 and 322).
 - gemmi gave the NIST block, which has an incomplete cell, a 1 Å cubic cell without a word.
 - Without a strain term the family fit failed the unaffected test on the 15 nm powder; the fault term was added to total breadths (understating it); the control test passed a weak line by chance half the time.
+
+### Fixed after an independent review of this work
+- A control line narrower than the model had its excess clamped, which removed the line's own error: an 8 % narrow weak line came out at millions of σ and made the verdict *not explained*. The inversion is no longer clamped.
+- In two-layer stacking, a pattern with 100 and 200 but no 110 put the control lines into the fit, so they could not test it.
+- A measured pdCIF block whose name contains "calc" (calcite, a calcined sample) was taken for a calculated pattern.
+- The cylinder size term was wrong for aspect ratios beyond 1:50; it now uses a table to H/D = 0.001–1000, accurate to 0.05 %, and the slab or rod limit beyond it.
+- The crystallite shape flipped between bottles of one powder on Akaike differences below 1; the cylinder now needs a difference above 2.
+- The joint fit worked on the residuals of a fit without cross strain, treated the shared size-model error as independent between lines, and used a fixed seed. The family model is now refitted with the cross strain in it, with Monte Carlo errors, and tested on as many degrees of freedom as there are fault terms.
+- A cell within rounding of its space group's symmetry (γ = 119.99°) was refused; it is now made exact, with a note.
 
 ### Still to do
 - The run-specific 11-BM instrument profile, to settle the 60 nm ⟨L⟩area.

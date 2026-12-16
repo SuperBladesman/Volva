@@ -252,12 +252,17 @@ def _cif_number(v):
     return num, su
 
 
+_CALC_TOKEN = re.compile(r"(?:^|[^a-z])calc(?:ulated)?(?:$|[^a-z])")
+
+
 def _pdcif_blocks(doc):
     """Every block with a powder pattern: (block name, x tag or 'range', y tag, n points, is_calc)."""
     found = []
     for b in doc:
         bid = (b.find_value("_pd_block_id") or "").lower()
-        is_calc = "calc" in b.name.lower() or "calc" in bid
+        # a calculated pattern's block is named by a separate token (NIST's ..._calc, GSAS-II's ..._calc_..);
+        # a measured scan of calcite or a calcined sample is not one (review of #67, finding 4)
+        is_calc = bool(_CALC_TOKEN.search(b.name.lower()) or _CALC_TOKEN.search(bid))
         ycol = next((t for t in _PD_Y if b.find_loop(t)), None)
         if ycol is None:
             continue

@@ -111,3 +111,66 @@ def test_stacking_is_opt_in_with_a_suggestion(profile):
     res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], mc_samples=100))
     assert res.stacking is None
     assert any("--stacking auto" in line for line in res.log)
+
+
+# ------------------------------------------------------------------ review of #67
+def test_a_narrow_line_keeps_its_own_error_in_the_excess():
+    """A line narrower than the model has a negative excess whose spread still follows its breadth."""
+    base, rho = 0.05, 0.1
+    g = S.gaussian_share(rho)
+    obs = 0.92 * base
+    ex = S.lorentzian_increment(obs, base, rho, g)
+    h = 1e-6
+    deriv = (S.lorentzian_increment(obs + h, base, rho, g) - ex) / h
+    assert ex < 0 and np.isfinite(ex)
+    assert deriv > 1.0                       # d(excess)/d(obs) stays finite and positive
+    assert float(S.add_lorentzian(base, ex, rho, g)) == pytest.approx(obs, rel=1e-9)
+
+
+def test_cylinder_is_right_beyond_its_table():
+    # a rod far longer than wide: in-plane <L>vol is L_ab, so the size term at 90 degrees is v, also at u = 0
+    for u in (1e-3, 1e-6, 0.0):
+        assert S.size_term(S.CYLINDER, 90.0, u, 0.1) == pytest.approx(0.1, rel=1e-3)
+    # a thin slab: chords end on its faces, 1/<L>vol = u cos(phi)
+    assert S.size_term(S.CYLINDER, 60.0, 1.0, 1e-5) == pytest.approx(0.5, rel=1e-3)
+    # inside the table it agrees with the chord-length integral
+    for h, phi in ((0.0123, 89.25), (0.9, 43.25), (93.0, 0.25), (870.0, 30.0)):
+        v = 3 * np.pi * h / 8
+        assert S.size_term(S.CYLINDER, phi, 1.0, v) == pytest.approx(1 / S._cyl_lvol(np.radians(phi), h), rel=2e-3)
+
+
+def test_the_stored_cylinder_table_matches_a_fresh_build():
+    stored = np.load(S.CYL_TABLE_FILE)
+    lh, psi = S._CYL_LH, S._CYL_PSI
+    for i, j in ((0, 10), (40, 45), (80, 88), (20, 70)):
+        h = np.exp(lh[i])
+        phi = np.degrees(np.arctan(np.tan(np.radians(psi[j])) / (3 * np.pi * h / 8)))
+        assert np.log(S._cyl_lvol(np.radians(phi), h) * S._cyl_limit(h, phi)) == pytest.approx(stored[i, j],
+                                                                                                  abs=1e-9)
+
+
+def test_the_ellipsoid_is_kept_unless_the_cylinder_is_clearly_better(profile):
+    res, _ = _run(profile, 0.02)
+    st = res.stacking
+    d = st.shape_aic[S.ELLIPSOID] - st.shape_aic[S.CYLINDER]
+    assert (st.shape == S.CYLINDER) == (d > 2.0)
+    assert any("Crystallite shape" in n for n in st.notes)
+
+
+def test_tail_hk0_lines_keep_the_control_lines_out_of_the_fit():
+    """With 100 and 200 (h − k ≠ 3n) but no 110, the controls still test the fit (review finding 3)."""
+    st = S.StackingResult(model=S.TWO_LAYER, phase="P2", a_nm=0.289, c_nm=1.12, layer_nm=0.56, size_label="L_vol",
+                          K=1.0, breadth="total sample breadths")
+    for hkl in ((1, 0, 0), (2, 0, 0), (0, 0, 2), (0, 0, 4), (1, 0, 1), (1, 0, 2), (1, 0, 3), (1, 0, 4), (1, 1, 2)):
+        ds, F, phi = S.geometry(hkl, 0.289, 1.12)
+        L = 1 / 20 if hkl[:2] == (0, 0) else 1 / 40
+        st.lines.append(S.LineRecord(two_theta=0, hkl=hkl, label="".join(map(str, hkl)), family=S.classify(hkl, S.TWO_LAYER),
+                                     F=F, phi_deg=phi, dstar=ds, used=True, beta_L=L, beta_L_err=0.001,
+                                     beta_s=L, snr=50))
+    assert {r.family for r in st.lines} >= {S.FHK0T, S.FCONTROL}
+
+    class _Pk:
+        mc, theta, d_nm = {}, 0.3, 0.25
+    S.family_fit(st, {r.label: _Pk for r in st.lines}, 5)
+    assert not st.controls_in_fit
+    assert not any(r.in_fit for r in st.lines if r.family == S.FCONTROL)

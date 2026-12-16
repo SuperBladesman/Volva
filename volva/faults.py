@@ -62,6 +62,7 @@ class FaultResult:
     parity: dict = field(default_factory=dict)
     joint: dict = field(default_factory=dict)       # faults and a-c cross strain fitted together (#59)
     handover: List[str] = field(default_factory=list)
+    cautions: List[str] = field(default_factory=list)   # shown as warnings; they do not change the verdict
     notes: List[str] = field(default_factory=list)
     verdict: str = ""
     verdict_level: str = ""
@@ -248,6 +249,7 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
     den = sum(X(r) ** 2 / r.excess_sigma ** 2 for r in aff)
     s_cross = num / den if den > 0 else 0.0
     weak, z = [], []
+    usable = [r.label for r in ctrl]
     for r in ctrl:
         if not r.L_resolved:
             # 4.1 put the whole breadth into the Gaussian part, so the line says nothing about the
@@ -269,79 +271,28 @@ def _control_test(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
         parts = (["left out: " + "; ".join(tails)] if tails else []) + \
                 (["too weak to detect the cross strain that would explain the affected lines: " + "; ".join(weak)]
                  if weak else [])
-        fr.control = dict(status="none", note="; ".join(parts) if parts else note)
+        fr.control = dict(status="none", note="; ".join(parts) if parts else note, usable=usable)
         return
     broad = [lab for lab, v in z if v > C.CONTROL_AGREEMENT]
     agree = [lab for lab, v in z if abs(v) <= C.CONTROL_AGREEMENT]
     status = "broadened" if broad else ("agree" if agree else "narrower")
     fr.control = dict(status=status, lines=[(lab, round(float(v), 2)) for lab, v in z],
-                      cross_strain_per_nm=float(s_cross))
+                      cross_strain_per_nm=float(s_cross), usable=usable)
     notes = (["left out: " + "; ".join(tails)] if tails else []) + (["too weak to test: " + "; ".join(weak)] if weak else [])
     if notes:
         fr.control["note"] = "; ".join(notes)
 
 
-def _joint_fit(st: StackingResult, fr: FaultResult, lam_nm: float) -> None:
-    """Fit the excess Lorentzian breadths of the affected and control lines together as F B_fam + X s (#59).
-
-    X = d*(xy) d*(z) / d* (Stephens's S202 form). The ratio X / F = d*(xy) is the same for every line with
-    the same |hk|, so faults and an a-c cross strain separate only when the lines span more than one |hk|
-    (the |hk| = 2 lines, or control lines with F = 0). B is separated from s when the fit, with s free,
-    still resolves the primary fault term at FAULT_SIGNIFICANCE sigma."""
-    fams = list(st.B_rod)
-    tail_free = {lab for lab, _ in fr.control.get("lines", [])}
-    rows = [r for r in st.lines if r.in_fit and r.family in fams and np.isfinite(r.excess)
-            and np.isfinite(r.excess_sigma) and r.excess_sigma > 0]
-    ctrl = [r for r in st.lines if r.family == FCONTROL and r.label in tail_free and np.isfinite(r.excess)
-            and np.isfinite(r.excess_sigma) and r.excess_sigma > 0]
-    allr = rows + ctrl
-    X = np.array([np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar for r in allr])
-    dxy = np.array([np.sin(np.radians(r.phi_deg)) * r.dstar for r in allr])
-    k = len(fams) + 1
-    if len(allr) < k + 1:
-        fr.joint = dict(tested=False, note=f"{len(allr)} lines for {k} parameters")
-        return
-    spread = np.ptp(dxy) / max(np.mean(dxy), 1e-9) if len(allr) else 0.0
-    if spread < C.JOINT_DXY_SPREAD:
-        fr.joint = dict(tested=False, note="every line has the same in-plane d* (|hk|), so faults and cross strain "
-                                           "broaden them in the same proportion and cannot be told apart")
-        return
-    A = np.zeros((len(allr), k))
-    for i, r in enumerate(allr):
-        if r.family in fams:
-            A[i, fams.index(r.family)] = r.F
-        A[i, -1] = X[i]
-    y = np.array([r.excess for r in allr])
-    w = 1.0 / np.array([r.excess_sigma for r in allr])
-    Aw, yw = A * w[:, None], y * w
-    try:
-        cov = np.linalg.inv(Aw.T @ Aw)
-    except np.linalg.LinAlgError:
-        fr.joint = dict(tested=False, note="the joint fit is singular")
-        return
-    from scipy.optimize import lsq_linear
-    # every term is a broadening, so each is held at or above zero
-    p = lsq_linear(Aw, yw, bounds=(0.0, np.inf)).x
-    chi2 = float(np.sum((Aw @ p - yw) ** 2))
-    dof = len(allr) - k
-    # the alternative: cross strain alone, no faults
-    s_only = lsq_linear(Aw[:, -1:], yw, bounds=(0.0, np.inf)).x
-    chi2_strain_only = float(np.sum((Aw[:, -1:] @ s_only - yw) ** 2))
-    cov = cov * max(1.0, chi2 / max(dof, 1))      # errors from the unconstrained covariance (conservative)
-    err = np.sqrt(np.clip(np.diag(cov), 0, None))
-    primary = FEVEN if FEVEN in fams else fams[0]
-    j = fams.index(primary)
-    # separated when cross strain alone is rejected (by the Birge-scaled chi2 difference) and the fault
-    # term is resolved with the cross strain free
-    scale = max(1.0, chi2 / max(dof, 1))
-    dchi2 = (chi2_strain_only - chi2) / scale
-    sep = bool(dchi2 > C.FAULT_SIGNIFICANCE ** 2 and p[j] > C.FAULT_SIGNIFICANCE * err[j])
-    corr = float(cov[j, -1] / (err[j] * err[-1])) if err[j] > 0 and err[-1] > 0 else np.nan
-    fr.joint = dict(tested=True, B={f: float(p[i]) for i, f in enumerate(fams)},
-                    B_err={f: float(err[i]) for i, f in enumerate(fams)}, cross_strain_per_nm=float(p[-1]),
-                    cross_strain_err=float(err[-1]), correlation=corr, chi2=chi2, dof=int(dof),
-                    chi2_cross_strain_only=chi2_strain_only, delta_chi2=float(dchi2),
-                    lines=[r.label for r in allr], separates=sep, cov=cov.tolist(), families=fams)
+def _joint_fit(st: StackingResult, fr: FaultResult, peaks_by_label):
+    """Faults and an a–c cross strain fitted together (#59): the family model refitted with s X added to every
+    line, on the family fit's lines and the usable control lines. X / F = d*(xy) is the same for every line
+    with the same |hk|, so the two separate only when the lines span more than one |hk|. See
+    stacking.joint_refit for the test."""
+    from .stacking import joint_refit
+    n_draws = min((len(v) for v in st.B_rod_draws.values()), default=C.FAMILY_MC_DRAWS)
+    info, sol = joint_refit(st, peaks_by_label, set(fr.control.get("usable", [])), n_draws)
+    fr.joint = info
+    return sol
 
 
 def _two_layer(st: StackingResult, fr: FaultResult) -> None:
@@ -430,26 +381,22 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.projection = _residual_test(st, aff, len(st.B_rod))
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
-    _joint_fit(st, fr, lam_nm)
+    sol = _joint_fit(st, fr, peaks_by_label)
     if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened"):
-        # the control test could not separate faults from cross strain, but the joint fit can: the fault
-        # terms (and their draws) are taken from it, with the cross strain free
-        rng = np.random.default_rng(0)
-        fams = fr.joint["families"]
-        cov = np.array(fr.joint["cov"])
-        mean = np.array([fr.joint["B"][f] for f in fams] + [fr.joint["cross_strain_per_nm"]])
-        draws = rng.multivariate_normal(mean, cov, size=C.FAMILY_MC_DRAWS)
-        fr.joint["family_fit_B"] = {f: float(st.B_rod[f]) for f in fams}
-        for i, f in enumerate(fams):
-            st.B_rod[f] = float(mean[i])
-            st.B_rod_err[f] = float(np.sqrt(cov[i, i]))
-            st.B_rod_draws[f] = draws[:, i]
+        # The control lines either could not test the family fit (none) or are broader than it (broadened);
+        # the joint fit separates the faults from a cross strain, so it becomes the family model: sizes,
+        # strain, fault terms and their draws are taken from it, with the cross strain free.
+        from .stacking import use_solution
+        fr.joint["family_fit_B"] = {f: float(st.B_rod[f]) for f in fr.joint["families"]}
+        use_solution(st, sol)
         fr.joint["used"] = True
-        fr.notes.append(f"Faults separated from an a–c cross strain by fitting both to the excess breadths "
+        fr.projection = _residual_test(st, aff, len(st.B_rod) + 1)
+        fr.unaffected = _residual_test(st, unaff, nsize)
+        fr.notes.append(f"Faults separated from an a–c cross strain by refitting the family model with both "
                         f"({len(fr.joint['lines'])} lines of more than one |hk|): cross strain alone is rejected "
-                        f"(Δχ² = {fr.joint['delta_chi2']:.1f}); s = {1000 * fr.joint['cross_strain_per_nm']:.1f} ± "
-                        f"{1000 * fr.joint['cross_strain_err']:.1f} × 10⁻³ (held at or above zero); the fault terms "
-                        "below are from this fit.")
+                        f"(Δχ² = {fr.joint['delta_chi2']:.1f} on {len(st.B_rod)} d.o.f., p = {fr.joint['p']:.2g}); "
+                        f"s = {1000 * st.cross_s:.1f} ± {1000 * st.cross_s_err:.1f} × 10⁻³ (held at or above "
+                        "zero); the sizes and fault terms below are from this fit.")
     if st.model == ABC:
         b, e = st.B_rod[FAFFECTED], st.B_rod_err[FAFFECTED]
         fr.B_rod, fr.B_rod_err = b, e
@@ -489,7 +436,7 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
         fr.handover.append("the fault probability is beyond the range in which breadths give it")
     merged = _merge_check(st, lam_nm)
     if fr.resolved and merged:
-        fr.handover.append(merged)
+        fr.cautions.append(merged + "; a full fault refinement (FAULTS, TOPAS) will be more reliable")
     if fr.parity.get("status") == "reversed":
         fr.handover.append(fr.parity["note"])
     return fr
@@ -568,6 +515,8 @@ def apply_verdict(res) -> None:
     it.add("info", "Stacking faults", f"{model}: {brod}; " + "; ".join(tests) + ".")
     for n in fr.notes + [p.note for p in fr.probabilities if p.note]:
         it.add("info", "Stacking faults", n)
+    for c in fr.cautions:
+        it.add("warning", "Stacking faults", c[0].upper() + c[1:] + ".")
     not_explained = ((fr.projection.get("tested") and not fr.projection["passed"])
                      or (fr.unaffected.get("tested") and not fr.unaffected["passed"])
                      or fr.parity.get("status") == "reversed"

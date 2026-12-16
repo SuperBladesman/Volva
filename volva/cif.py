@@ -30,6 +30,8 @@ from typing import List, Optional, Sequence
 
 import gemmi
 
+from . import constants as C
+
 # Tags whose value is a space-group name that may contain spaces.
 _SG_NAME_TAGS = ("_symmetry_space_group_name_h-m", "_space_group_name_h-m_alt",
                  "_symmetry_space_group_name_hall", "_space_group_name_hall")
@@ -354,11 +356,17 @@ def _phase_from_text(raw: bytes, fname: str, block, name, sha) -> Phase:
     if missing:
         cell = _complete_cell(raw_cell, sg, fname, missing, notes)
         small.cell = gemmi.UnitCell(*cell)
-    if not gemmi.UnitCell(*cell).is_compatible_with_spacegroup(sg, 1e-3):
+    sym, dev_len, dev_ang = symmetrise_cell(cell, sg)
+    if dev_len > C.CELL_LENGTH_TOL or dev_ang > C.CELL_ANGLE_TOL:
         raise CifError(f"{fname}: the cell (a {cell[0]:g}, b {cell[1]:g}, c {cell[2]:g} Å; α {cell[3]:g}, "
                        f"β {cell[4]:g}, γ {cell[5]:g}°) does not have the symmetry of {sg.xhm()} "
                        f"({sg.crystal_system_str()}). One of them is wrong in the file; correct it, or enter "
                        "the cell and space group by hand.")
+    if dev_len > 0 or dev_ang > 0:
+        notes.append(f"The cell was made exact for {sg.xhm()} (largest change {100 * dev_len:.2g} % in a length, "
+                     f"{dev_ang:.2g}° in an angle; the file's values are rounded or slightly off).")
+        cell = sym
+        small.cell = gemmi.UnitCell(*cell)
 
     # Put every site's images in the cell, with occupancies of special positions reduced to match,
     # so that structure factors are summed over the whole cell.
@@ -393,8 +401,45 @@ def phase_from_cell(cell: Sequence[float], symbol: str, name: Optional[str] = No
         raise CifError(f"Space group '{symbol}' not recognised.")
     if not all(float(x) > 0 for x in cell):
         raise CifError(f"Cell parameters must be positive ({tuple(cell)}).")
-    return Phase(name=name or sg.hm.replace(" ", ""), cell=tuple(float(x) for x in cell), space_group=sg.xhm(),
-                 source="cell", notes=[])
+    sym, dl, da = symmetrise_cell(cell, sg)
+    if dl > C.CELL_LENGTH_TOL or da > C.CELL_ANGLE_TOL:
+        raise CifError(f"The cell (a {cell[0]:g}, b {cell[1]:g}, c {cell[2]:g} Å; α {cell[3]:g}, β {cell[4]:g}, "
+                       f"γ {cell[5]:g}°) does not have the symmetry of {sg.xhm()} ({sg.crystal_system_str()}).")
+    notes = ([f"The cell was made exact for {sg.xhm()} (largest change {100 * dl:.2g} % in a length, {da:.2g}° in "
+              "an angle)."] if dl > 0 or da > 0 else [])
+    return Phase(name=name or sg.hm.replace(" ", ""), cell=tuple(float(x) for x in sym), space_group=sg.xhm(),
+                 source="cell", notes=notes)
+
+
+def symmetrise_cell(cell, sg):
+    """The cell made exact for the space group's crystal system (equal lengths averaged, fixed angles set),
+    with the largest relative change in a length and the largest change in an angle (degrees)."""
+    a, b, c, al, be, ga = (float(x) for x in cell)
+    system = sg.crystal_system_str()
+    rhombo_axes = system == "trigonal" and sg.ext == "R"
+    if system == "cubic":
+        a = b = c = (a + b + c) / 3
+        al = be = ga = 90.0
+    elif rhombo_axes:
+        a = b = c = (a + b + c) / 3
+        al = be = ga = (al + be + ga) / 3
+    elif system in ("hexagonal", "trigonal"):
+        a = b = (a + b) / 2
+        al, be, ga = 90.0, 90.0, 120.0
+    elif system == "tetragonal":
+        a = b = (a + b) / 2
+        al = be = ga = 90.0
+    elif system == "orthorhombic":
+        al = be = ga = 90.0
+    elif system == "monoclinic":
+        axis = sg.monoclinic_unique_axis()
+        al = al if axis == "a" else 90.0
+        be = be if axis == "b" else 90.0
+        ga = ga if axis == "c" else 90.0
+    out = (a, b, c, al, be, ga)
+    dl = max(abs(x - y) / y for x, y in zip(cell[:3], out[:3]))
+    da = max(abs(x - y) for x, y in zip(cell[3:], out[3:]))
+    return out, float(dl), float(da)
 
 
 _CELL_TAGS = ("_cell_length_a", "_cell_length_b", "_cell_length_c",
@@ -428,8 +473,10 @@ def _complete_cell(raw, sg, fname, missing, notes):
     elif hexagonal_axes:
         al, be, ga = al or 90.0, be or 90.0, ga or 120.0
     elif system == "monoclinic":
-        al = al or 90.0
-        ga = ga or 90.0
+        axis = sg.monoclinic_unique_axis()
+        al = al or (None if axis == "a" else 90.0)
+        be = be or (None if axis == "b" else 90.0)
+        ga = ga or (None if axis == "c" else 90.0)
     cell = (a, b, c, al, be, ga)
     still = [t for t, v in zip(_CELL_TAGS, cell) if v is None]
     if still:

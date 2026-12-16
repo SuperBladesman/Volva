@@ -336,3 +336,31 @@ def test_exclusions_without_phases_are_recorded():
     assert all(p.use for p in res.peaks if p is not ex[0])
     assert "28.5°, in an excluded range" in methods_text(res)
     assert session_dict(res)["peaks"][0]["status"] == EXCLUDED
+
+
+def _hex_cif(gamma, a="3.24982", b="3.24982"):
+    return (f"data_ZnO\n_cell_length_a {a}\n_cell_length_b {b}\n_cell_length_c 5.2087\n"
+            f"_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma {gamma}\n"
+            "_symmetry_space_group_name_H-M 'P 63 m c'\nloop_\n_atom_site_label\n_atom_site_type_symbol\n"
+            "_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\n"
+            "Zn1 Zn 0.33333 0.66667 0\nO1 O 0.33333 0.66667 0.382\n")
+
+
+def test_cell_without_the_space_groups_symmetry_is_refused(tmp_path):
+    with pytest.raises(CifError, match="does not have the symmetry"):
+        phase_from_cif(write(tmp_path, _hex_cif(90)))
+
+
+def test_slightly_off_cell_is_made_exact_with_a_note(tmp_path):
+    ph = phase_from_cif(write(tmp_path, _hex_cif("119.99", b="3.2499")))
+    assert ph.cell[5] == 120.0 and ph.cell[0] == ph.cell[1]
+    assert any("made exact" in n for n in ph.notes)
+
+
+def test_monoclinic_cell_keeps_its_unique_axis_angle():
+    import gemmi
+    from volva.cif import symmetrise_cell
+    out, dl, da = symmetrise_cell((5, 6, 7, 90, 90, 104.5), gemmi.SpaceGroup("P 1 1 21/b"))
+    assert out[5] == 104.5 and dl == 0 and da == 0
+    _, _, da = symmetrise_cell((5, 6, 7, 90, 104.5, 90), gemmi.SpaceGroup("P 1 1 21/b"))
+    assert da > 10

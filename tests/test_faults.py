@@ -140,3 +140,16 @@ def test_cross_strain_with_a_weak_control_line_is_never_called_faulted(profile):
                                         weights={(1, 1, 6): wt}, cross=cross)
         res = run_analysis(Pattern(t, y, path="cross.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
         assert res.stacking.faults.verdict_key != "faulted", seed
+
+
+def test_merging_lines_are_a_caution_not_a_hand_over():
+    from volva import stacking as S
+    from volva.faults import _merge_check
+    st = S.StackingResult(model=S.ABC, phase="P3", a_nm=0.289, c_nm=1.68, layer_nm=0.56, size_label="L_vol", K=1.0)
+    st.L_c, st.L_ab, st.B_rod = 20.0, 40.0, {S.FAFFECTED: 0.5}
+    # three affected lines 0.05 degrees apart: at B_rod = 0.5 nm^-1 they are far wider than their gaps
+    st.all_lines = [((1, 0, l), 36.0 + 0.05 * i, S.FAFFECTED, 0.5, 60.0, 4.0) for i, l in enumerate((1, 4, 7))]
+    assert "merge" in _merge_check(st, 0.15406)
+    st.B_rod = {S.FAFFECTED: 0.0}
+    st.all_lines = [((1, 0, l), 20.0 + 10 * i, S.FAFFECTED, 0.5, 60.0, 4.0) for i, l in enumerate((1, 4, 7))]
+    assert _merge_check(st, 0.15406) == ""

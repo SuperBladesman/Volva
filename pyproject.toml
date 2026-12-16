@@ -32,6 +32,7 @@ volva = "volva.gui.app:main"
 packages = ["volva", "volva.gui"]
 
 [tool.setuptools.package-data]
+"volva" = ["cylinder_table.npy"]
 "volva.gui" = ["volva.ico"]
 
 [tool.pytest.ini_options]

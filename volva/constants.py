@@ -162,6 +162,7 @@ UNRESOLVED_FWHM = 1.0
 # breadth; when its calculated intensity is at least 10 % of the line's (or no
 # intensities are known) the peak is composite, and its breadth is not used.
 BLEND_FWHM = 2.0
+BLEND_MIN_INTENSITY = 0.10
 
 # UNSOURCED (judgement, from the SRM 1979 60 nm data, where 112 and 201, 0.26° apart
 # and 0.018° wide, each fell inside the other's 0.3° minimum window and both fits
@@ -172,7 +173,6 @@ WINDOW_CLEAR_FWHM = 3.0
 # Same origin: candidates are fitted together when one's core (its centre +- 1 x its
 # FWHM) lies inside the other's fitting window (UNSOURCED, judgement).
 WINDOW_MERGE_CORE_FWHM = 1.0
-BLEND_MIN_INTENSITY = 0.10
 
 # UNSOURCED. The specimen-displacement correction, delta(2theta) = p cos(theta),
 # is fitted only from at least this many single lines, so that it is not set
@@ -293,17 +293,24 @@ PARITY_TEST_SIGMA = 2.0
 # (UNSOURCED: a conventional 1 % level) and the lines span at least this factor in d*
 # (UNSOURCED: below it, S d* and the size term are nearly collinear).
 FAMILY_STRAIN_P = 0.01
+FAMILY_STRAIN_DSTAR_SPAN = 1.5
 
 # UNSOURCED (judgement). The joint fault and cross-strain fit (#59) is tried only when
 # the lines' in-plane d* (|hk|) spread by at least 30 % of its mean; with one |hk| the
 # fault and cross-strain terms are exactly proportional.
 JOINT_DXY_SPREAD = 0.3
+# Faults are separated from a cross strain when cross strain alone is rejected at this p (chi-square
+# difference on as many d.o.f. as fault terms): 0.0455 is the two-sided 2 sigma of FAULT_SIGNIFICANCE.
+JOINT_P = 0.0455
+# Crystallite shape: the cylinder replaces the default ellipsoid only when its Akaike criterion is lower
+# by more than this (Burnham & Anderson, 2002, Model Selection and Multimodel Inference, 2nd edn: models within 2
+# of the best have substantial support).
+SHAPE_DELTA_AIC = 2.0
 
 # UNSOURCED (judgement; the design note's "affected lines merge" hand-over). When at
 # least half the affected lines would be wider than the gap to their nearest line at
 # the fitted fault broadening, line-by-line breadths no longer measure the faults.
 MERGE_FRACTION = 0.5
-FAMILY_STRAIN_DSTAR_SPAN = 1.5
 
 # UNSOURCED (set on synthetic P3 patterns built on the family model, 16 noise
 # draws; to be checked in the validation). The Monte Carlo spread of a line's
@@ -394,3 +401,9 @@ CONTROL_POWER_SIGMA = 3.65
 # neighbours by that much (0.7 is MIN_FWHM_FRACTION_OF_INSTRUMENT's value).
 GUIDED_CLEARANCE_FWHM = 3.0
 GUIDED_MIN_WIDTH = 0.7
+
+# CIF cells (4.2): a cell within these of the space group's symmetry is made exact (rounded or slightly
+# off values, e.g. gamma = 119.99); beyond them it is refused (UNSOURCED, judgement: 0.1 % in a length
+# and 0.1 degree in an angle are well beyond rounding but far below a wrong crystal system).
+CELL_LENGTH_TOL = 1e-3
+CELL_ANGLE_TOL = 0.1

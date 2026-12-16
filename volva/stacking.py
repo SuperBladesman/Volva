@@ -27,6 +27,7 @@ every line's Monte Carlo breadths. The Gaussian parts give a strain for each fam
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
@@ -75,6 +76,12 @@ class LineRecord:
     snr: float = np.nan                  # fitted area over its standard error
     beta_Lpart: float = np.nan           # 1/nm, 4.1's Lorentzian part (kept when beta_L holds the total)
     excess_sigma: float = np.nan         # 1/nm, the excess's standard deviation in the tests
+    cross: float = 0.0                   # 1/nm, the a–c cross-strain term s X when it is in the model (#59)
+
+    @property
+    def fault_excess(self) -> float:
+        """The excess that the fault term explains: the excess less the cross-strain term."""
+        return self.excess - self.cross
 
 
 @dataclass
@@ -121,6 +128,10 @@ class StackingResult:
     # broadening, which is Lorentzian, is added to the Lorentzian part and not to the total breadth
     base_rho: float = np.nan
     base_g: float = np.nan               # its Gaussian share (gaussian_share(base_rho))
+    # a–c cross strain s X (Stephens's S202 term), in the model when the joint fit separated it (#59)
+    cross_in_fit: bool = False
+    cross_s: float = 0.0
+    cross_s_err: float = np.nan
     B_rod: Dict[str, float] = field(default_factory=dict)       # per affected family, 1/nm
     B_rod_err: Dict[str, float] = field(default_factory=dict)
     B_rod_draws: Dict[str, np.ndarray] = field(default_factory=dict, repr=False)
@@ -150,7 +161,7 @@ class StackingResult:
 
     def predict(self, r: "LineRecord") -> float:
         """The family model's breadth for a line: fault-free term plus its family's fault term."""
-        return float(self.add_lorentzian(r.model_size, r.F * self.B_rod.get(r.family, 0.0)))
+        return float(self.add_lorentzian(r.model_size, r.F * self.B_rod.get(r.family, 0.0) + r.cross))
 
     def to_dict(self) -> dict:
         return dict(model=self.model, phase=self.phase, a_nm=self.a_nm, c_nm=self.c_nm, layer_nm=self.layer_nm,
@@ -163,6 +174,7 @@ class StackingResult:
                     strain_tested=self.strain_tested, strain_in_fit=self.strain_in_fit,
                     strain_e=self.strain_S / 2, strain_e_err=self.strain_S_err / 2, strain_p=self.strain_p,
                     base_lorentzian_share=self.base_rho,
+                    cross_in_fit=self.cross_in_fit, cross_s_per_nm=self.cross_s, cross_s_err_per_nm=self.cross_s_err,
                     B_rod_per_nm={k: float(v) for k, v in self.B_rod.items()},
                     B_rod_err_per_nm={k: float(v) for k, v in self.B_rod_err.items()},
                     chi2=self.chi2, dof=self.dof, notes=list(self.notes),
@@ -284,9 +296,17 @@ def lorentzian_increment(obs, base, rho, g=None):
     if g is None:
         g = gaussian_share(rho)
     f = lambda x: float(add_lorentzian(base, x, rho, g)) - obs
+    # A line narrower than the base profile has a negative increment. The Voigt breadth keeps falling
+    # smoothly as the Lorentzian part goes below zero, so the bracket is widened downwards instead of
+    # clamping: a clamp would make the excess insensitive to the line's own breadth and its error
+    # vanish (review of #67, finding 1).
     lo, hi = -rho * base, max(2.0 * obs, base)
-    if f(lo) > 0:          # narrower than the base profile with no Lorentzian part at all
-        return lo
+    step = max(base, 1e-12)
+    while f(lo) > 0:
+        lo -= step
+        step *= 2.0
+        if step > 1e6 * max(base, obs):
+            return np.nan
     while f(hi) < 0:
         hi *= 2.0
     return float(brentq(f, lo, hi))
@@ -316,14 +336,45 @@ def _cyl_lvol(phi, h, ny=201, nu=601):
     return float((L ** 2).sum() / L.sum())
 
 
+CYL_H_MIN, CYL_H_MAX = 1e-3, 1e3      # H / D range of the table; beyond it the slab and rod limits
+_CYL_LH = np.linspace(np.log(CYL_H_MIN), np.log(CYL_H_MAX), 81)
+_CYL_PSI = np.linspace(0.0, 90.0, 91)
+CYL_TABLE_FILE = os.path.join(os.path.dirname(__file__), "cylinder_table.npy")
+
+
+def _cyl_limit(h, phi):
+    """max(cos phi, (3 pi h / 8) sin phi): H / <L>vol in the slab and rod limits (H = 1, D = 1 / h)."""
+    return np.maximum(np.cos(np.radians(phi)), 3 * np.pi * h / 8 * np.sin(np.radians(phi)))
+
+
+def _cyl_psi(h, phi):
+    """The table's angle: psi = atan((3 pi h / 8) tan phi), which puts the change from face-bound to
+    side-bound chords at psi = 45 degrees whatever the aspect ratio, so that the table stays accurate
+    when that change falls within a fraction of a degree of phi = 0 (rods) or 90 (slabs)."""
+    return np.degrees(np.arctan2(3 * np.pi * h / 8 * np.sin(np.radians(phi)), np.cos(np.radians(phi))))
+
+
+def build_cylinder_table() -> np.ndarray:
+    """ln(<L>vol / H x the limit form) on the grid (ln H/D, psi); about 7 s. Stored in cylinder_table.npy."""
+    out = np.empty((len(_CYL_LH), len(_CYL_PSI)))
+    for i, a in enumerate(_CYL_LH):
+        h = np.exp(a)
+        for j, q in enumerate(_CYL_PSI):
+            phi = np.degrees(np.arctan(np.tan(np.radians(q)) / (3 * np.pi * h / 8))) if q < 90 else 90.0
+            out[i, j] = np.log(_cyl_lvol(np.radians(phi), h) * _cyl_limit(h, phi))
+    return out
+
+
 @lru_cache(maxsize=1)
 def _cyl_table():
-    """ln(<L>vol / H) on a grid of ln(H / D) and phi (degrees), for interpolation."""
+    """Interpolator of build_cylinder_table(); read from the package file, or built if it is missing."""
     from scipy.interpolate import RegularGridInterpolator
-    lh = np.linspace(np.log(0.02), np.log(50.0), 61)
-    ph = np.linspace(0.0, 90.0, 46)
-    tab = np.array([[np.log(_cyl_lvol(np.radians(q), np.exp(a))) for q in ph] for a in lh])
-    return RegularGridInterpolator((lh, ph), tab)
+    try:
+        tab = np.load(CYL_TABLE_FILE)
+        assert tab.shape == (len(_CYL_LH), len(_CYL_PSI))
+    except Exception:
+        tab = build_cylinder_table()
+    return RegularGridInterpolator((_CYL_LH, _CYL_PSI), tab)
 
 
 def size_term(shape, phi_deg, u, v):
@@ -331,51 +382,84 @@ def size_term(shape, phi_deg, u, v):
 
     ellipsoid: hypot(u cos phi, v sin phi), exact for an ellipsoid of revolution.
     cylinder:  height H = L_c and diameter D = 3 pi L_ab / 8 (a disc's in-plane <L>vol is 8D/3pi),
-               with <L>vol(phi) from chord lengths (cf. Langford & Louër, 1991, J. Appl. Cryst. 24, 149)."""
+               with <L>vol(phi) from chord lengths (cf. Langford & Louër, 1982, J. Appl. Cryst. 15, 20),
+               interpolated to better than 0.1 % for 0.001 <= H/D <= 1000."""
     phi = np.asarray(phi_deg, float)
     u, v = np.asarray(u, float), np.asarray(v, float)
     if shape != CYLINDER:
         return np.hypot(np.cos(np.radians(phi)) * u, np.sin(np.radians(phi)) * v)
+    phi = np.clip(phi, 0.0, 90.0)
+    u, v, phi = np.broadcast_arrays(u, v, phi)
+    shp = u.shape
     with np.errstate(divide="ignore", invalid="ignore"):
         h = 8.0 * v / (3.0 * np.pi * u)            # H / D
-    lh = np.clip(np.log(np.where(np.isfinite(h) & (h > 0), h, 50.0)), np.log(0.02), np.log(50.0))
-    a, b = np.broadcast_arrays(lh, np.clip(phi, 0.0, 90.0))
-    f = np.exp(_cyl_table()(np.stack([a.ravel(), b.ravel()], axis=-1))).reshape(a.shape)   # <L>vol / H
-    return u / f
+    inside = np.isfinite(h) & (h >= CYL_H_MIN) & (h <= CYL_H_MAX)
+    # Beyond the table the cylinder is a slab (H << D: chords end on its faces, <L>vol = H / cos phi) or a
+    # rod (H >> D: chords end on its side, <L>vol = <L>vol(in-plane) / sin phi), and 1/<L>vol tends to
+    # max(u cos phi, v sin phi); at the table's edges the two forms agree to 0.05 %.
+    out = np.array(np.maximum(u * np.cos(np.radians(phi)), v * np.sin(np.radians(phi))), dtype=float, ndmin=1)
+    u, v, phi, h, inside = (np.atleast_1d(a) for a in (u, v, phi, h, inside))
+    if np.any(inside):
+        hi, qi = h[inside], phi[inside]
+        corr = np.exp(_cyl_table()(np.stack([np.log(hi), _cyl_psi(hi, qi)], axis=-1)))   # f x limit
+        out[inside] = u[inside] * _cyl_limit(hi, qi) / corr
+    return out.reshape(shp) if shp else float(out[0])
+
+
+def cylinder_outside(u, v) -> bool:
+    """True when H / D lies beyond the tabulated range, where the slab or rod limit is used."""
+    if not (u > 0):
+        return True
+    h = 8.0 * v / (3.0 * np.pi * u)
+    return not (CYL_H_MIN <= h <= CYL_H_MAX)
 
 
 def _nsize(iso):
     return 1 if iso else 2
 
 
-def _model(params, rows, fams, K, iso, strain=False, rho=np.nan, g=np.nan, shape=ELLIPSOID):
-    """Breadth of each line (1/nm): size term of the shape, + S d* if strain, + F B_rod for affected lines."""
+def cross_shape(r) -> float:
+    """X = d*(xy) d*(z) / d* = d* sin(phi) cos(phi): how an a–c cross strain (Stephens's S202 term)
+    broadens a line, per unit of its coefficient s."""
+    return float(np.sin(np.radians(r.phi_deg)) * np.cos(np.radians(r.phi_deg)) * r.dstar)
+
+
+def _model(params, rows, fams, K, iso, strain=False, rho=np.nan, g=np.nan, shape=ELLIPSOID, cross=False):
+    """Breadth of each line (1/nm): size term of the shape, + S d* if strain, + a Lorentzian F B_rod for
+    affected lines, + a Lorentzian s X for every line if cross (an a–c cross strain, #59)."""
     u = params[0]
     v = params[0] if iso else params[1]
     off = _nsize(iso)
     S = params[off] if strain else 0.0
     off += 1 if strain else 0
+    s = params[off + len(fams)] if cross else 0.0
     out = []
     phis = np.array([r.phi_deg for r in rows])
     sizes = K * size_term(shape, phis, u, v)
-    for r, sz in zip(rows, sizes):
+    for r, sz in zip(np.atleast_1d(rows), np.atleast_1d(sizes)):
         m = sz + S * r.dstar
-        if r.family in fams:
-            m = add_lorentzian(m, r.F * params[off + fams.index(r.family)], rho, g)
+        inc = (r.F * params[off + fams.index(r.family)] if r.family in fams else 0.0) \
+            + (s * cross_shape(r) if cross else 0.0)
+        if r.family in fams or inc != 0.0:
+            m = add_lorentzian(m, inc, rho, g)
         out.append(m)
-    return np.array(out)
+    return np.array(out, float)
 
 
-def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan, shape=ELLIPSOID):
+def _npar(iso, strain, fams, cross) -> int:
+    return _nsize(iso) + (1 if strain else 0) + len(fams) + (1 if cross else 0)
+
+
+def _fit(y, sig, rows, fams, K, iso, x0=None, strain=False, rho=np.nan, shape=ELLIPSOID, cross=False):
     g = gaussian_share(rho)
     from scipy.optimize import least_squares
     ns = _nsize(iso)
-    n = ns + (1 if strain else 0) + len(fams)
+    n = _npar(iso, strain, fams, cross)
     if x0 is None:
         x0 = np.full(n, 0.0)
         x0[:ns] = max(np.median(y), 1e-3) / max(K, 1e-9)
         x0[ns:] = 1e-3
-    res = least_squares(lambda p: (_model(p, rows, fams, K, iso, strain, rho, g, shape) - y) / sig, x0,
+    res = least_squares(lambda p: (_model(p, rows, fams, K, iso, strain, rho, g, shape, cross) - y) / sig, x0,
                         bounds=(np.zeros(n), np.full(n, np.inf)), method="trf")
     _fit.last_jac = res.jac
     return res.x, float(np.sum(res.fun ** 2))
@@ -401,8 +485,124 @@ def _strain_needed(y, sig, rows, fams, K, iso, rho=np.nan, shape=ELLIPSOID) -> T
     return p < C.FAMILY_STRAIN_P, p
 
 
+@dataclass
+class _Solution:
+    """One least-squares solution of the family model, with its Monte Carlo refits."""
+    rows: list
+    fams: tuple
+    strain: bool
+    shape: str
+    cross: bool
+    iso: bool
+    p: np.ndarray
+    perr: np.ndarray
+    P: np.ndarray
+    chi2: float
+    dof: int
+
+
+def _solve(st: StackingResult, rows, fams, strain, shape, rho, peaks_by_label, n_draws, cross=False) -> _Solution:
+    """Fit the model to `rows`, with linearised errors (scaled by the Birge ratio when the scatter exceeds
+    the line sigmas) and a Monte Carlo refit to draws of every line's breadth."""
+    iso = st.isotropic
+    y = np.array([r.beta_L for r in rows])
+    sig = np.array([line_sigma(r) for r in rows])
+    npar = _npar(iso, strain, fams, cross)
+    p, chi2 = _fit(y, sig, rows, fams, st.K, iso, strain=strain, rho=rho, shape=shape, cross=cross)
+    dof = len(rows) - npar
+    try:
+        J = _fit.last_jac
+        cov = np.linalg.inv(J.T @ J) * max(1.0, chi2 / max(dof, 1))
+        perr = np.sqrt(np.clip(np.diag(cov), 0, None))
+    except np.linalg.LinAlgError:
+        perr = np.full(npar, np.nan)
+    draws = []
+    for r in rows:
+        pk = peaks_by_label[r.label]
+        d = pk.mc.get("beta_s" if st.breadth.startswith("total") else "beta_Ls")
+        conv = np.cos(pk.theta) / pk_lambda(pk)
+        draws.append(np.asarray(d)[:n_draws] * conv if d is not None and len(d) else np.full(n_draws, r.beta_L))
+    nd = min(len(d) for d in draws)
+    P = np.empty((nd, npar))
+    for j in range(nd):
+        yj = np.array([d[j] for d in draws])
+        P[j], _ = _fit(yj, sig, rows, fams, st.K, iso, x0=p.copy(), strain=strain, rho=rho, shape=shape,
+                       cross=cross)
+    return _Solution(rows=list(rows), fams=tuple(fams), strain=strain, shape=shape, cross=cross, iso=iso,
+                     p=p, perr=perr, P=P, chi2=float(chi2), dof=int(dof))
+
+
+def _apply(st: StackingResult, sol: _Solution) -> None:
+    """Take sizes, strain, fault and cross-strain terms from a solution, and recompute every line's
+    fault-free breadth and excess."""
+    p, P, perr = sol.p, sol.P, sol.perr
+    iso = sol.iso
+    for r in st.lines:
+        r.in_fit = False
+    for r in sol.rows:
+        r.in_fit = True
+    st.shape, st.strain_in_fit = sol.shape, sol.strain
+    st.chi2, st.dof = sol.chi2, sol.dof
+    st.B_rod, st.B_rod_err, st.B_rod_draws = {}, {}, {}
+    with np.errstate(divide="ignore"):
+        Lc = 1.0 / P[:, 0]
+        Lab = 1.0 / (P[:, 0] if iso else P[:, 1])
+    u, v = p[0], (p[0] if iso else p[1])
+    st.L_c = float(1.0 / u) if u > 0 else np.inf
+    st.L_ab = float(1.0 / v) if v > 0 else np.inf
+    su, sv = perr[0], (perr[0] if iso else perr[1])
+    st.L_c_err = float(np.nanmax([_robust_sd(Lc), su / u ** 2 if u > 0 else np.nan]))
+    st.L_ab_err = float(np.nanmax([_robust_sd(Lab), sv / v ** 2 if v > 0 else np.nan]))
+    off = _nsize(iso)
+    S_draws = np.zeros(len(P))
+    st.strain_S, st.strain_S_err = 0.0, np.nan
+    if sol.strain:
+        st.strain_S = float(p[off])
+        st.strain_S_err = float(np.nanmax([np.std(P[:, off]), perr[off]]))
+        S_draws = P[:, off]
+        off += 1
+    for i, f in enumerate(sol.fams):
+        st.B_rod[f] = float(p[off + i])
+        mc_sd = float(np.std(P[:, off + i]))
+        lin = float(perr[off + i]) if np.isfinite(perr[off + i]) else 0.0
+        # widen the draws so that their spread matches the larger of the two estimates
+        scale = max(1.0, lin / mc_sd) if mc_sd > 0 else 1.0
+        st.B_rod_draws[f] = p[off + i] + (P[:, off + i] - np.mean(P[:, off + i])) * scale
+        st.B_rod_err[f] = float(max(mc_sd, lin))
+    st.cross_in_fit = sol.cross
+    st.cross_s, st.cross_s_err = 0.0, np.nan
+    if sol.cross:
+        k = off + len(sol.fams)
+        st.cross_s = float(p[k])
+        st.cross_s_err = float(np.nanmax([np.std(P[:, k]), perr[k]]))
+    if sol.shape == CYLINDER and cylinder_outside(u, v):
+        h = 8.0 * v / (3.0 * np.pi * u) if u > 0 else np.inf
+        st.notes.append(f"The cylinder's aspect ratio H/D = {h:.3g} lies beyond the tabulated range "
+                        f"({CYL_H_MIN:g} to {CYL_H_MAX:g}), so its slab or rod limit is used.")
+    st.fit_ok = True
+    for r in st.lines:
+        if not np.isfinite(r.beta_L):
+            continue
+        # the fault-free breadth: size term plus the strain term when it is in the fit
+        r.model_size = float(st.K * size_term(sol.shape, r.phi_deg, u, v) + st.strain_S * r.dstar)
+        size_draws = st.K * size_term(sol.shape, r.phi_deg, P[:, 0], P[:, 0] if iso else P[:, 1]) \
+            + S_draws * r.dstar
+        r.model_size_err = float(np.std(size_draws))
+        r.cross = st.cross_s * cross_shape(r)
+        # the excess is the Lorentzian breadth added to the fault-free profile; in total-breadth mode it is
+        # found by inverting add_lorentzian, and its errors scale with that inversion's derivatives
+        g = st.base_g
+        r.excess = float(lorentzian_increment(r.beta_L, r.model_size, st.base_rho, g))
+        h = 1e-4 * max(r.beta_L, 1e-6)
+        j_obs = (lorentzian_increment(r.beta_L + h, r.model_size, st.base_rho, g) - r.excess) / h
+        j_base = (lorentzian_increment(r.beta_L, r.model_size + h, st.base_rho, g) - r.excess) / h
+        r.excess_err = float(np.hypot(j_obs * r.beta_L_err, j_base * r.model_size_err))
+        r.excess_sigma = float(np.hypot(j_obs * line_sigma(r), j_base * r.model_size_err))
+
+
 def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) -> None:
-    """Fit the ellipsoid size model and the fault term(s) to the used single lines (in place)."""
+    """Fit the size model (ellipsoid or cylinder), an optional strain term and the fault term(s) to the
+    used single lines (in place)."""
     kind = st.model
     fams_all = affected_families(kind)
     used = [r for r in st.lines if r.used and r.family != FL1 and np.isfinite(r.beta_L)]
@@ -415,7 +615,7 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
                         "fault probability is large.")
     ctrl = [r for r in used if r.family == FCONTROL]
     aff = [r for r in used if r.family in fams_all]
-    if not any(r.family == FHK0 for r in unaff) and ctrl:
+    if not any(r.family in (FHK0, FHK0T) for r in unaff) and ctrl:
         unaff = unaff + ctrl
         st.controls_in_fit = True
         st.notes.append("No hk0 line is available, so the control lines (h − k = 3n, l ≠ 0) are used in the fit "
@@ -429,12 +629,10 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
     if st.isotropic:
         st.notes.append("No unaffected line lies more than 45° from c*, so L_c and L_ab cannot be told apart: "
                         "an isotropic size (L_c = L_ab) is imposed.")
-    npar = (1 if st.isotropic else 2) + len(fams)
+    npar = _npar(st.isotropic, False, fams, False)
     if len(fit_rows) <= npar:
         st.fit_note = f"{len(fit_rows)} usable single lines for {npar} parameters"
         return
-    for r in fit_rows:
-        r.in_fit = True
     y = np.array([r.beta_L for r in fit_rows])
     sig = np.array([line_sigma(r) for r in fit_rows])
     if st.breadth.startswith("total"):
@@ -444,89 +642,81 @@ def family_fit(st: StackingResult, peaks_by_label, n_draws: int, seed: int = 0) 
                             "the total breadths directly, which understates it when the lines are partly Gaussian.")
     rho = st.base_rho
     st.base_g = gaussian_share(rho)
-    # Each shape gets its own strain test; the one with the lower Akaike criterion (chi2 + 2k) is kept.
-    best = None
+    # Each shape gets its own strain test and its Akaike criterion (chi2 + 2k). The ellipsoid is the default;
+    # the cylinder is taken only when its criterion is lower by more than SHAPE_DELTA_AIC (Burnham and
+    # Anderson, 2002: a difference of 2 or less does not tell the models apart).
+    tried = {}
     for shape in ((ELLIPSOID,) if st.isotropic else (ELLIPSOID, CYLINDER)):
         strain_s, sp = _strain_needed(y, sig, fit_rows, fams, st.K, st.isotropic, rho, shape)
         k = npar + (1 if strain_s else 0)
-        p_s, chi_s = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain_s, rho=rho, shape=shape)
+        _, chi_s = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain_s, rho=rho, shape=shape)
         st.shape_aic[shape] = float(chi_s + 2 * k)
-        if best is None or chi_s + 2 * k < best[0]:
-            best = (chi_s + 2 * k, shape, strain_s, sp)
-    _, st.shape, strain, st.strain_p = best
-    shape = st.shape
+        tried[shape] = (strain_s, sp)
+    shape = ELLIPSOID
+    if CYLINDER in st.shape_aic and st.shape_aic[ELLIPSOID] - st.shape_aic[CYLINDER] > C.SHAPE_DELTA_AIC:
+        shape = CYLINDER
+    if len(st.shape_aic) > 1:
+        d = st.shape_aic[ELLIPSOID] - st.shape_aic[CYLINDER]
+        st.notes.append(f"Crystallite shape: {shape} (Akaike criterion lower for the cylinder by {d:.1f}; the "
+                        f"cylinder is taken only when it is lower by more than {C.SHAPE_DELTA_AIC:g}).")
+    strain, st.strain_p = tried[shape]
     st.strain_tested = bool(np.isfinite(st.strain_p))
-    st.strain_in_fit = strain
-    if strain:
-        npar += 1
-    p, chi2 = _fit(y, sig, fit_rows, fams, st.K, st.isotropic, strain=strain, rho=rho, shape=shape)
-    st.chi2, st.dof = chi2, len(fit_rows) - npar
-    # Linearised standard errors from the per-line sigmas (scaled up by the Birge ratio when the
-    # scatter exceeds them); each reported uncertainty is the larger of this and the Monte Carlo one.
-    try:
-        J = _fit.last_jac
-        cov = np.linalg.inv(J.T @ J) * max(1.0, chi2 / max(st.dof, 1))
-        perr = np.sqrt(np.clip(np.diag(cov), 0, None))
-    except np.linalg.LinAlgError:
-        perr = np.full(npar, np.nan)
-    # Monte Carlo: refit to draws of every line's breadth
-    draws = []
-    for r in fit_rows:
-        d = peaks_by_label[r.label].mc.get("beta_s" if st.breadth.startswith("total") else "beta_Ls")
-        pk = peaks_by_label[r.label]
-        conv = np.cos(pk.theta) / pk_lambda(pk)
-        draws.append(np.asarray(d)[:n_draws] * conv if d is not None and len(d) else np.full(n_draws, r.beta_L))
-    nd = min(len(d) for d in draws)
-    P = np.empty((nd, npar))
-    for j in range(nd):
-        yj = np.array([d[j] for d in draws])
-        P[j], _ = _fit(yj, sig, fit_rows, fams, st.K, st.isotropic, x0=p.copy(), strain=strain, rho=rho,
-                       shape=shape)
-    with np.errstate(divide="ignore"):
-        Lc = 1.0 / P[:, 0]
-        Lab = 1.0 / (P[:, 0] if st.isotropic else P[:, 1])
-    st.L_c = float(1.0 / p[0]) if p[0] > 0 else np.inf
-    st.L_ab = float(1.0 / (p[0] if st.isotropic else p[1])) if (p[0] if st.isotropic else p[1]) > 0 else np.inf
-    u, v = p[0], (p[0] if st.isotropic else p[1])
-    su, sv = perr[0], (perr[0] if st.isotropic else perr[1])
-    st.L_c_err = float(np.nanmax([_robust_sd(Lc), su / u ** 2 if u > 0 else np.nan]))
-    st.L_ab_err = float(np.nanmax([_robust_sd(Lab), sv / v ** 2 if v > 0 else np.nan]))
-    off = 1 if st.isotropic else 2
-    S_draws = np.zeros(nd)
-    if strain:
-        st.strain_S = float(p[off])
-        st.strain_S_err = float(np.nanmax([np.std(P[:, off]), perr[off]]))
-        S_draws = P[:, off]
-        off += 1
-    for i, f in enumerate(fams):
-        st.B_rod[f] = float(p[off + i])
-        mc_sd = float(np.std(P[:, off + i]))
-        lin = float(perr[off + i]) if np.isfinite(perr[off + i]) else 0.0
-        # widen the draws so that their spread matches the larger of the two estimates
-        scale = max(1.0, lin / mc_sd) if mc_sd > 0 else 1.0
-        st.B_rod_draws[f] = p[off + i] + (P[:, off + i] - np.mean(P[:, off + i])) * scale
-        st.B_rod_err[f] = float(max(mc_sd, lin))
-    st.fit_ok = True
-    # model size term and excess for every line, fitted or not
-    for r in st.lines:
-        if not np.isfinite(r.beta_L):
-            continue
-        c, s = np.cos(np.radians(r.phi_deg)), np.sin(np.radians(r.phi_deg))
-        # the fault-free breadth: size term plus the strain term when it is in the fit
-        r.model_size = float(st.K * size_term(shape, r.phi_deg, p[0], p[0] if st.isotropic else p[1])
-                             + st.strain_S * r.dstar)
-        size_draws = st.K * size_term(shape, r.phi_deg, P[:, 0], P[:, 0] if st.isotropic else P[:, 1]) \
-            + S_draws * r.dstar
-        r.model_size_err = float(np.std(size_draws))
-        # the excess is the Lorentzian breadth added to the fault-free profile; in total-breadth mode it is
-        # found by inverting add_lorentzian, and its errors scale with that inversion's derivatives
-        g = st.base_g
-        r.excess = float(lorentzian_increment(r.beta_L, r.model_size, rho, g))
-        h = 1e-4 * max(r.beta_L, 1e-6)
-        j_obs = (lorentzian_increment(r.beta_L + h, r.model_size, rho, g) - r.excess) / h
-        j_base = (lorentzian_increment(r.beta_L, r.model_size + h, rho, g) - r.excess) / h
-        r.excess_err = float(np.hypot(j_obs * r.beta_L_err, j_base * r.model_size_err))
-        r.excess_sigma = float(np.hypot(j_obs * line_sigma(r), j_base * r.model_size_err))
+    sol = _solve(st, fit_rows, fams, strain, shape, rho, peaks_by_label, n_draws)
+    _apply(st, sol)
+
+
+def joint_refit(st: StackingResult, peaks_by_label, control_labels, n_draws: int):
+    """Refit the family model with an a–c cross strain s X added to every line (#59), on the family fit's
+    lines plus the control lines that are usable. Returns (summary, solution); the solution is applied
+    with `use_solution` when the faults separate from the cross strain.
+
+    The faults are separated when cross strain alone (the fault terms held at zero) is rejected, by a
+    chi-square difference on as many degrees of freedom as there are fault terms (Birge-scaled when the
+    full fit's scatter exceeds the line sigmas), at p < JOINT_P, and the primary fault term is resolved at
+    FAULT_SIGNIFICANCE sigma with the cross strain free."""
+    from scipy.stats import chi2 as _chi2
+    fams = tuple(st.B_rod)
+    if not st.fit_ok or not fams:
+        return dict(tested=False, note="no family fit"), None
+    rows = [r for r in st.lines if r.in_fit]
+    rows += [r for r in st.lines if r.family == FCONTROL and r.label in control_labels and not r.in_fit
+             and r.used and np.isfinite(r.beta_L)]
+    tested = [r for r in rows if r.family in fams or r.family == FCONTROL]
+    dxy = np.array([np.sin(np.radians(r.phi_deg)) * r.dstar for r in tested])
+    npar = _npar(st.isotropic, st.strain_in_fit, fams, True)
+    if len(rows) <= npar:
+        return dict(tested=False, note=f"{len(rows)} lines for {npar} parameters"), None
+    spread = np.ptp(dxy) / max(np.mean(dxy), 1e-9) if len(dxy) else 0.0
+    if spread < C.JOINT_DXY_SPREAD:
+        return dict(tested=False, note="every line has the same in-plane d* (|hk|), so faults and cross strain "
+                                       "broaden them in the same proportion and cannot be told apart"), None
+    rho = st.base_rho
+    sol = _solve(st, rows, fams, st.strain_in_fit, st.shape, rho, peaks_by_label, n_draws, cross=True)
+    y = np.array([r.beta_L for r in rows])
+    sig = np.array([line_sigma(r) for r in rows])
+    _, chi2_alt = _fit(y, sig, rows, (), st.K, st.isotropic, strain=st.strain_in_fit, rho=rho, shape=st.shape,
+                       cross=True)
+    scale = max(1.0, sol.chi2 / max(sol.dof, 1))
+    dchi2 = max(chi2_alt - sol.chi2, 0.0) / scale
+    pval = float(_chi2.sf(dchi2, len(fams)))
+    off = _nsize(st.isotropic) + (1 if st.strain_in_fit else 0)
+    B = {f: float(sol.p[off + i]) for i, f in enumerate(fams)}
+    B_err = {f: float(max(np.std(sol.P[:, off + i]), sol.perr[off + i] if np.isfinite(sol.perr[off + i]) else 0))
+             for i, f in enumerate(fams)}
+    k = off + len(fams)
+    s_val = float(sol.p[k])
+    s_err = float(np.nanmax([np.std(sol.P[:, k]), sol.perr[k]]))
+    primary = FEVEN if FEVEN in fams else fams[0]
+    sep = bool(pval < C.JOINT_P and B[primary] > C.FAULT_SIGNIFICANCE * B_err[primary])
+    info = dict(tested=True, B=B, B_err=B_err, cross_strain_per_nm=s_val, cross_strain_err=s_err,
+                chi2=float(sol.chi2), dof=int(sol.dof), chi2_cross_strain_only=float(chi2_alt),
+                delta_chi2=float(dchi2), p=pval, lines=[r.label for r in rows], separates=sep, families=list(fams))
+    return info, sol
+
+
+def use_solution(st: StackingResult, sol) -> None:
+    """Make a joint (faults plus cross strain) solution the family model."""
+    _apply(st, sol)
 
 
 def line_sigma(r: LineRecord) -> float:
