@@ -43,3 +43,5 @@ desktop.ini
 
 # The synthetic examples are kept
 !examples/*.xy
+validation/grid/patterns/
+validation/grid/sample/

@@ -252,6 +252,15 @@ FAULT_COEFF_PERSISTENT_EVEN = 1.5
 FAULT_COEFF_PERSISTENT_ODD = 0.5
 FAULT_COEFF_ISOLATED = 1.5
 
+# PROVISIONAL, from the validation grid (#65, VALIDATION.md section 7). In ABC stacking a fault
+# term below this rod breadth per layer (d x B_rod; twin probability 2 d B_rod) is not reported as
+# faulting, however many sigma it is, unless control lines agree with the fault-free model: on 27 unfaulted explicit-stack patterns (disc crystallites,
+# lognormal thickness and diameter, log-SD 0.4) the 95th percentile of d B_rod was 0.0114. A spread
+# of crystallite shapes broadens the lines between 00l and hk0 beyond what any single-shape size
+# model predicts, and that excess projects into the fault term. Two-layer stacking has the parity
+# test, which this offset does not affect, and no floor.
+FAULT_DETECTION_DB_ABC = 0.012
+
 # PROVISIONAL (forward-model check, design note section 2). Up to this
 # probability the first-order conversion is used (bias <= 5 %); above it, the
 # calibration curve from the built-in recursion.

@@ -102,7 +102,8 @@ def test_no_control_line_gives_not_separated(profile):
     for l in range(-12, 13):
         for hk in ((2, 0), (0, 2), (-2, 0), (0, -2), (2, -2), (-2, 2)):
             w[(hk[0], hk[1], l)] = 1e-6
-    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
+    # B_rod = 0.04 (d B_rod 0.022) is above the ABC detection limit, which applies without control lines
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, weights=w)
     res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     fr = res.stacking.faults
     assert fr.control["status"] == "none"
@@ -114,13 +115,13 @@ def test_no_control_line_gives_not_separated(profile):
 def test_joint_fit_separates_faults_without_a_control_line(profile):
     """#59: with no control line, the |hk| = 2 lines still separate faults from an a-c cross strain."""
     w = {(1, 1, 3): 1e-6, (1, 1, 6): 1e-6, (1, 1, 9): 1e-6, (-1, -1, 3): 1e-6}
-    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=2, weights=w)
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.04, seed=2, weights=w)
     res = run_analysis(Pattern(t, y, path="p3.xy"), profile, AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
     fr = res.stacking.faults
     assert fr.control["status"] == "none"
     assert fr.joint.get("separates") and fr.joint.get("used")
     assert fr.verdict_key == "faulted"
-    assert abs(fr.B_rod - 0.02) < 3 * fr.B_rod_err + 0.004
+    assert abs(fr.B_rod - 0.04) < 3 * fr.B_rod_err + 0.004
 
 
 def test_spacing_disorder_is_not_explained(profile):
@@ -153,3 +154,24 @@ def test_merging_lines_are_a_caution_not_a_hand_over():
     st.B_rod = {S.FAFFECTED: 0.0}
     st.all_lines = [((1, 0, l), 20.0 + 10 * i, S.FAFFECTED, 0.5, 60.0, 4.0) for i, l in enumerate((1, 4, 7))]
     assert _merge_check(st, 0.15406) == ""
+
+
+def test_a_small_abc_fault_term_without_agreeing_controls_is_below_the_detection_limit(profile):
+    """The floor from the validation grid (#65): d B_rod < FAULT_DETECTION_DB_ABC is not faulting unless
+    the control lines agree with the fault-free model."""
+    from volva import constants as C
+    from volva.faults import apply_verdict
+    res = _p3(profile, 0.02)
+    st, fr = res.stacking, res.stacking.faults
+    assert st.layer_nm * fr.B_rod < C.FAULT_DETECTION_DB_ABC and fr.control["status"] == "agree" and fr.resolved
+    # the same fault term with no control line to check the size model is not reported as faulting
+    from volva.faults import analyse
+    for r in st.lines:
+        if r.family == "control":
+            r.used = False
+    fr2 = analyse(st, {p.hkl: p for p in res.peaks}, res.wavelength["ka1"])
+    assert fr2.control["status"] == "none" and fr2.below_floor and not fr2.resolved
+    st.faults = fr2
+    apply_verdict(res)
+    assert fr2.verdict_key == "no faulting"
+    assert any("detection limit" in f.text for f in res.interpretation.findings)

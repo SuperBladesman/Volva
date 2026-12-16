@@ -51,7 +51,8 @@ class FaultResult:
     n_affected: int = 0
     B_rod: float = np.nan                  # 1/nm (ABC; for two-layer the l even slope)
     B_rod_err: float = np.nan
-    resolved: bool = False                 # fault term > FAULT_SIGNIFICANCE sigma
+    resolved: bool = False                 # fault term > FAULT_SIGNIFICANCE sigma (and above the ABC floor)
+    below_floor: bool = False              # resolved in sigma, but below FAULT_DETECTION_DB_ABC
     Lambda_c: float = np.nan               # nm
     Lambda_c_err: float = np.nan
     probabilities: List[Probability] = field(default_factory=list)
@@ -407,6 +408,12 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.resolved = bool(np.isfinite(fr.B_rod) and fr.B_rod > C.FAULT_SIGNIFICANCE * fr.B_rod_err)
     if st.model == TWO_LAYER and fr.parity.get("significant"):
         fr.resolved = True
+    if (st.model == ABC and fr.resolved and st.layer_nm * fr.B_rod < C.FAULT_DETECTION_DB_ABC
+            and fr.control.get("status") != "agree"):
+        # significant against the line errors, but within the offset that a spread of crystallite shapes
+        # gives unfaulted powders (validation grid, #65). Control lines that agree with the model have
+        # checked it between 00l and hk0, where that offset arises, so then the floor does not apply.
+        fr.resolved, fr.below_floor = False, True
     draws = np.concatenate([st.B_rod_draws[f] for f in st.B_rod_draws if f in (FAFFECTED, FEVEN)]) \
         if st.B_rod_draws else np.array([])
     if fr.resolved and fr.B_rod > 0:
@@ -534,8 +541,17 @@ def apply_verdict(res) -> None:
         key, level = "no faulting", it.verdict_level
         replace = False
         lim = fr.B_rod + C.FAULT_SIGNIFICANCE * fr.B_rod_err
-        it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
-                                        f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
+        if fr.below_floor:
+            tw = fr.prob("twin")
+            it.add("ok", "Stacking faults",
+                   f"No faulting resolved: the fault term (d B_rod = {st.layer_nm * fr.B_rod:.4f}"
+                   + (f", twin probability {tw.value:.3f}" if tw is not None else "")
+                   + f") is below the detection limit, d B_rod = {C.FAULT_DETECTION_DB_ABC:g} (twin probability "
+                   f"{2 * C.FAULT_DETECTION_DB_ABC:.3f}). Unfaulted powders with a spread of crystallite shapes give "
+                   f"a fault term this large (VALIDATION.md §7). Family fit: {sizes}.")
+        else:
+            it.add("ok", "Stacking faults", f"No faulting resolved: the fault term is within {C.FAULT_SIGNIFICANCE:g}σ of "
+                                            f"zero (Λ_c > {1 / lim:.0f} nm). Family fit: {sizes}.")
         text, head = "No faulting resolved", ""
     elif beyond:
         key, level = "beyond range", "warning"

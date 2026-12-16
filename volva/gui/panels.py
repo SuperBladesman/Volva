@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBo
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 
+from .. import constants as C
+
 from .. import plots
 from ..cif import CifError, phase_from_spec
 from ..stacking import stacking_kind
@@ -507,6 +509,11 @@ class ResultsView(QWidget):
                             else fr.parity.get("note", "")))
         if fr.shift:
             rows.append(row(True, f"Shift test: {fr.shift.get('status')}", fr.shift.get("note", "")))
+        if st.model == "ABC" and np.isfinite(fr.B_rod):
+            db = st.layer_nm * fr.B_rod
+            rows.append(row(not fr.below_floor, "Fault term above the detection limit" if not fr.below_floor
+                            else "Fault term below the detection limit",
+                            f"d B_rod = {db:.4f}; limit {C.FAULT_DETECTION_DB_ABC:g}, from unfaulted synthetic powders"))
         for h in fr.handover:
             rows.append(row(False, "Hand over to a full fault refinement", h))
         for c in getattr(fr, "cautions", []):

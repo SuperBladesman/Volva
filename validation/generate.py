@@ -99,7 +99,7 @@ def write_patterns(name, sample_tt, sample_y, prof, draws, out):
         yy = counts(y, sample_tt, seed=1000 * k + zlib.crc32(name.encode()) % 997)
         fn = f"{name}_d{k + 1}.xy"
         np.savetxt(os.path.join(out, fn), np.column_stack([GRID, yy]), fmt="%.4f %.0f",
-                   header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; GSAS-II DIFFaX; see validation/")
+                   header=f"Völva 4.2 validation pattern {name}, draw {k + 1}; see validation/")
         files.append(fn)
     return files
 

@@ -94,7 +94,7 @@ What is still to do before 4.2.0 is released:
 - Explain findings 1 to 3.
 - Run the full set (`python validation/generate.py --full`; N = 20, 40, 100; W = 10, 20, 50 nm; p to 0.30; ten draws).
 - Add the negative controls (unfaulted platelets, cross strain, an O3 intergrowth, P2 indexed as P3) and the two-layer cases.
-- Set the working range and the provisional thresholds (`FAULT_FIRST_ORDER_MAX`, `FAULT_MAX`, `LINE_SIGMA_*`, `CONTROL_CLEARANCE`) from the results.
+- Set the working range and the provisional thresholds (`FAULT_FIRST_ORDER_MAX`, `FAULT_MAX`, `LINE_SIGMA_*`, `CONTROL_CLEARANCE`) from the results: done with the grid, below.
 
 ### Explicit-stack generator (#58): first results, 15th December 2026
 DIFFaX driven through GSAS-II proved unreliable as a truth. For one 40-slab crystal its 00l lines disagreed in breadth by up to a factor of 7 (003 against 006), and its isolated-inversion runs were unusable.
@@ -126,7 +126,61 @@ What this shows:
 - **A small offset remains.** At low p there is an offset of about 0.01 in probability, which turns unfaulted patterns into *not separated*. The ellipsoid size model is the likely cause, since the crystals are discs (#60).
 - **The trade-off.** With total breadths, a weak control line no longer separated a Lorentzian cross strain from faults: two negative-control tests failed. The SRM 1979 work (§8) resolved this: the control test now requires 95 % power, the fault term is added to the Lorentzian part of the profile, and total breadths are the default.
 
-After those changes, and the cylinder size model (#60), the same seven cases give (total breadths, two draws each): unfaulted 0.006 (*no faulting*, both draws); twins 0.029, 0.058 and 0.108 at 0.02, 0.05 and 0.10; inversions 0.026, 0.056 and 0.113. A positive bias of about 0.006–0.013 remains, and several faulted cases come out *not separated* (no usable control line) or *not explained*. The full grid (#65) will set the working range.
+After those changes, and the cylinder size model (#60), the same seven cases give (total breadths, two draws each): unfaulted 0.006 (*no faulting*, both draws); twins 0.029, 0.058 and 0.108 at 0.02, 0.05 and 0.10; inversions 0.026, 0.056 and 0.113. A positive bias of about 0.006–0.013 remains, and several faulted cases come out *not separated* (no usable control line) or *not explained*. The full grid (#65, below) explains the bias and sets the working range.
+
+### Validation grid (#65): 16th December 2026
+**Set.** Explicit-stack patterns (`validation/grid.py`), three noise draws each:
+- ABC stacking (P3-like): twins and isolated inversions at p = 0.02, 0.05, 0.10 and 0.20, with median thickness N = 20, 40 and 100 slabs and median diameter W = 10, 20 and 50 nm, plus unfaulted patterns at the same nine sizes;
+- two-layer stacking (P2-like): persistent and isolated faults at p = 0.02, 0.05 and 0.10, plus unfaulted, at N = 40 and W = 20 nm;
+- a negative control: the two-layer patterns analysed with an ABC cell, the wrong model.
+
+That is 88 cases and 264 patterns, plus 21 wrong-model analyses: 285 analyses, none dropped. Each was run with the true cell, `stacking="auto"`, total breadths and 300 Monte Carlo draws, with the code of commit 260586b. Results: `validation/grid/results.csv`; summary: `validation/grid/summary.md` (`python validation/grid.py summary`). Not covered: strain, a–c cross strain, intergrowths, and data other than Cu Kα over 10–100°.
+
+**Fault probability, ABC stacking** (each p: 54 patterns over both fault models and all sizes; unfaulted: 27):
+
+| True p | 0 | 0.02 | 0.05 | 0.10 | 0.20 |
+|---|---|---|---|---|---|
+| Recovered, mean | 0.011 | 0.029 | 0.059 | 0.109 | 0.190 |
+| Less the unfaulted offset, relative to p | | −12 % | −4 % | −2 % | −11 % |
+
+- **An offset of about +0.01.** It is the same at every p up to 0.10, so it is additive, and it is larger for small crystallites: +0.015 to +0.017 at N = 20 and W = 10–20 nm, +0.005 to +0.007 at N = 100.
+- **Its cause is the spread of crystallite shapes.** For discs whose thickness and diameter vary independently (lognormal, log-SD 0.4, as generated), the volume-weighted breadth at 45° from c is 20 % above the ellipsoid that passes through the population's 00l and hk0 breadths, and 12 % above a single cylinder. This holds at every size tried (computed with `stacking.size_term` over 20 000 drawn crystals). The affected lines lie between 00l and hk0, so the excess goes into the fault term. Real powders have shape spreads too, so this is a property of the method, not only of the generator.
+- **The cylinder is rarely chosen** (5 of 264 analyses), because neither single shape describes the population.
+- **Uncertainties are conservative.** Between noise draws the probabilities scatter by about 0.35–0.44 of their reported uncertainty. Once the offset is removed, 90 % lie within 2σ of the truth. The raw 2σ coverage (56–81 %) is low because of the offset, not the error bars, so `LINE_SIGMA_*` are unchanged.
+- **Sizes** come back 2–8 % low: medians of L_c and L_ab are 0.92–0.99 of the truth.
+
+**Verdicts, ABC stacking,** with the detection limit below applied to the same fits:
+
+| True p | Faulted | Not separated | Not explained | No faulting | Beyond range | Not assessed |
+|---|---|---|---|---|---|---|
+| 0 | 0 | 0 | 3 | 24 | 0 | 0 |
+| 0.02 | 16 | 21 | 10 | 7 | 0 | 0 |
+| 0.05 | 31 | 15 | 8 | 0 | 0 | 0 |
+| 0.10 | 8 | 26 | 14 | 0 | 0 | 6 |
+| 0.20 | 0 | 0 | 8 | 1 | 24 | 21 |
+
+- **The control lines were rarely usable.** Across the 237 right-model analyses that reached the control test, the status was none in 173, agree in 51, narrower in 11 and broadened in 2. In P3 the controls (113, 116, 119) sit on the tails of affected lines or are too weak. The joint fit decided 44 analyses.
+- **The verdicts are cautious.** At p = 0.05 *Faulted* is reached in 31 of 54; at 0.10, in 8 of 54, because the lines broaden and crowd. The probability itself is reported under *not separated* as an upper bound.
+- **Unfaulted patterns, before the limit:** 1 of 27 was called *Faulted* and 15 *Faulting likely, not separated*. With the limit, none is. Three remain *not explained*: controls narrower than the model, at N = 20 and W = 50 nm.
+
+**Two-layer stacking** (three patterns per case, a small sample):
+- persistent faults recovered at 0.018, 0.057 and 0.103 for p = 0.02, 0.05 and 0.10, all *Faulted* at 0.05 and 0.10;
+- isolated faults biased high: 0.031, 0.066 and 0.165;
+- unfaulted: *no faulting* twice, *not separated* once.
+
+**Wrong model.** The 21 two-layer patterns analysed as ABC were all *not assessed* (a median of 7 of 14 peaks unindexed). None was called faulted.
+
+**Thresholds set from the grid:**
+- `FAULT_DETECTION_DB_ABC` = 0.012 (new). In ABC stacking a fault term with d B_rod below 0.012 (twin probability 0.024) is reported as no faulting, unless the control lines agree with the fault-free model; agreeing controls have checked the size model where the offset arises. The 95th percentile of d B_rod on the unfaulted patterns was 0.0114. Two-layer stacking has the parity test, which the offset does not affect, and no limit.
+- `FAULT_FIRST_ORDER_MAX` = 0.05, kept: less the offset, the bias is −4 % at 0.05 and −2 % at 0.10.
+- `FAULT_MAX` = 0.20, kept: at 0.20 the value comes back 5 % low, but 21 of 54 patterns are not assessable and 8 not explained.
+- `LINE_SIGMA_*`, kept (conservative, above).
+- `CONTROL_CLEARANCE`, kept. Controls are lost mostly to weakness, not to the clearance.
+
+**Working range** for ABC stacking on laboratory Cu Kα data:
+- faults are detected from a twin probability of about 0.025;
+- reported probabilities carry an offset of about +0.01 for powders with a spread of crystallite shapes, which Völva does not subtract, because it depends on that spread;
+- between 0.05 and 0.10 the value less that offset is within 5 % of the truth.
 
 ## 8. Certified data: NIST SRM 1979 and SRM 660c (15th December 2026)
 
