@@ -77,7 +77,8 @@ class PeakFit:
     fit_peak: Optional[np.ndarray] = None
     fit_peak_ka1: Optional[np.ndarray] = None
     fit_bg: Optional[np.ndarray] = None
-    residual: Optional[np.ndarray] = None
+    residual: Optional[np.ndarray] = None   # calc − obs, counts
+    data_sigma: Optional[np.ndarray] = None # the noise σ at each point, as used for χ²_red (#74)
 
     @property
     def integral_breadth(self) -> float:
@@ -454,7 +455,8 @@ def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetr
         f = PeakFit(center=float(cen), fwhm=float(fwhm), eta=float(eta), amplitude=float(amp),
                     height=float(height), skew=float(skew), r2=r2, chi2_red=chi2r, group_id=group_id, group_size=n,
                     doublet=use_d, data_x=x, data_y=y, fit_x=xd, fit_total=total, fit_peak=p1 + p2,
-                    fit_peak_ka1=p1, fit_bg=bgd, residual=resid, snr=c.snr)
+                    fit_peak_ka1=p1, fit_bg=bgd, residual=resid, data_sigma=np.asarray(sw, float).copy(),
+                    snr=c.snr)
         if cov_full is not None and np.isfinite(cov_full[i + 2, i + 2]):
             var_s = max(cov_full[i + 2, i + 2], 0.0)
             f.fwhm_err = float(2 * np.sqrt(var_s))

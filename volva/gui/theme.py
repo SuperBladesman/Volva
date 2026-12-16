@@ -106,6 +106,8 @@ QPushButton#primary {{ background: {t['accent']}; color: {t['on_accent']}; borde
                        font-size: 15px; min-height: 34px; }}
 QPushButton#primary:hover {{ background: {t['accent_hover']}; }}
 QPushButton#primary:disabled {{ background: {t['divider']}; color: {t['label']}; }}
+QPushButton#link {{ border: none; padding: 4px 0; color: {t['accent']}; font-weight: 600; }}
+QPushButton#link:hover {{ text-decoration: underline; }}
 QCheckBox, QRadioButton {{ color: {t['body']}; spacing: 8px; }}
 QTabWidget::pane {{ border: none; border-top: 1px solid {t['divider']}; }}
 QTabBar::tab {{ background: transparent; color: {t['label']}; padding: 8px 14px; border: none; }}

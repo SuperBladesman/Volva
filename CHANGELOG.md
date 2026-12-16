@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Desktop application: residuals, symbols, and the instrument and phases steps** (#74):
+  - the *Pattern* and *Peak* tabs plot residuals as (obs − calc)/σ, with σ the counting noise that each fit's χ²ν uses, on a fixed ±5σ axis with dashed lines at ±3σ, so that noise looks the same at any intensity and a misfit stands out; points of accepted fits beyond ±5σ are marked at the edge and counted, each group's once, and *View ▸ Fit the residual axis to the data* (remembered) widens the axis to show them. Exported pattern figures keep the conventional difference curve, obs − calc on the counts scale, offset below the pattern;
+  - symbols are typeset: L<sub>vol</sub>, Λ<sub>c</sub>, B<sub>rod</sub>, χ²<sub>red</sub>, Kα<sub>1</sub>, LaB<sub>6</sub>, β<sub>obs</sub>/β<sub>inst</sub> and the like with real subscripts and superscripts in the strip, tiles, checklist, families table, settings, method table, table headers and plots, and space groups in Hermann–Mauguin form (*P*6<sub>3</sub>*mc*, *R*3̄*m*). The `.txt` report and CSV column names keep the plain forms (L_vol), which scripts read;
+  - the instrument card has two buttons, **Load…** (a saved profile) and **New from standard…**, which opens a short dialog for the standard, an optics note and the standard's pattern, and says which radiation the profile will be made for; saving stays under *File*;
+  - the phases window says plainly when there is no phase, folds the form for a cell and space group under *Or enter a cell and space group*, and shows loaded phases as read-only entries with their space groups typeset. A CIF refused because its cell does not have the symmetry of its space group (as in a pdCIF whose cell block gives γ = 90° for a hexagonal phase) opens the form with the file's cell and space group, to correct the wrong one and add; with the space group unchanged, the file is read again with the corrected cell, so that its atoms are kept for the calculated intensities. Rows in an excluded range can no longer be ticked in the *Reflections* table: the range decides.
+
+### Fixed
+- **Peaks left out by hand came back after Analyse** (#75). Unticking a peak or typing its hkl in the *Reflections* table re-ran the methods and kept the choice, but pressing **Analyse** again, as a change of radiation, background or detection settings asks, refitted the pattern and reset which peaks were used. Departures from what the analysis decided are now kept in the settings (and the session file) and applied after indexing, one choice to one fitted peak within half its FWHM, closest pairs first, following small shifts in position; an excluded range wins over a choice to use a peak inside it; a choice whose peak is no longer fitted, or now fitted together with another, is dropped with a warning that gives its position; and the status bar says how many were kept. *File ▸ New analysis* and opening another pattern clear them.
+
 ## 4.2.1: 16th December 2026
 
 Völva 4.2.1 follows the first use of 4.2.0 on real data. The desktop application says each thing once and plainly; monochromatic radiation and nominal instrument profiles are described as what they are; and the stacking-fault analysis says when the in-plane size rests on lines of one in-plane spacing, which cannot tell it from an in-plane strain. No computed number changes: only text, the display and that caution do, and the 4.1.3 regression test still checks every number.

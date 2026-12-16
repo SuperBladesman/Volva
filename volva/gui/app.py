@@ -15,7 +15,7 @@ import warnings
 import numpy as np
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
                                QSplitter, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout,
@@ -36,7 +36,8 @@ from ..pipeline import AnalysisSettings, rerun_methods, resolve_wavelength, run_
 from ..methods import ASSUMPTIONS, _bound  # noqa: E402
 from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
-from .panels import ElidedLabel, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
+from ..typeset import hm, rich  # noqa: E402
+from .panels import ElidedLabel, RichCombo, RichHeader, radiation_text, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
 from .theme import THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
@@ -45,8 +46,9 @@ TAB_TIPS = {
                    "Status and family come from indexing and the stacking model.",
     "Results": "The key numbers; with a stacking model, the fault plot, what decided the verdict and the "
                "families; then every finding, the six methods and the Methods text. The verdict is in the strip above",
-    "Pattern": "The whole pattern with the background, the fitted profile and the peaks used",
-    "Peak": "One reflection at a time, with its fit and residuals. Alt+← and Alt+→ step through them; "
+    "Pattern": "The whole pattern with the background, the fitted profile and the peaks used. Residuals are "
+               "(obs − calc) / σ: almost all noise lies within the ±3σ lines, and a misfit stands out of them",
+    "Peak": "One reflection at a time, with its fit and its residuals in σ. Alt+← and Alt+→ step through them; "
             "so does moving through the peak table",
     "Gallery": "Every fitted reflection at a glance",
     "Instrument": "The instrument profile from the standard: width, shape and the sample/instrument breadth ratio",
@@ -142,6 +144,7 @@ class MainWindow(QMainWindow):
         self._rerun_timer = QTimer(self, singleShot=True, interval=250, timeout=self._rerun)
         self.theme = str(self.qs.value("theme", "dark"))
         self.phases, self.ranges, self.range_reasons = [], [], []
+        self.peak_choices = []          # ticks and labels changed by hand, kept through Analyse (#75)
         self.stacking, self.stacking_breadth = "none", "total"
 
         self._build_menu()
@@ -157,7 +160,7 @@ class MainWindow(QMainWindow):
             ("&New analysis (keep the instrument profile)", self.new_analysis, QKeySequence.New),
             (None, None, None),
             ("&Open sample pattern…", self.open_pattern, QKeySequence.Open),
-            ("&Calibrate from standard…", self.calibrate, None),
+            ("&New instrument profile from a standard…", self.new_profile, None),
             ("&Load instrument profile…", self.load_profile, None),
             ("&Save instrument profile…", self.save_profile, None),
             (None, None, None),
@@ -189,6 +192,12 @@ class MainWindow(QMainWindow):
         self.act_theme.setChecked(self.theme == "light")
         self.act_theme.toggled.connect(lambda on: self.apply_theme("light" if on else "dark"))
         v.addAction(self.act_theme)
+        self.act_resid = QAction("&Fit the residual axis to the data", self, checkable=True)
+        self.act_resid.setToolTip("Residuals are shown as (obs − calc) / σ on a fixed ±5σ axis; tick to widen it "
+                                  "to the largest residual")
+        self.act_resid.setChecked(self.qs.value("resid_fit_axis", False, type=bool))
+        self.act_resid.toggled.connect(self._resid_axis_changed)
+        v.addAction(self.act_resid)
         h = self.menuBar().addMenu("&Help")
         a = QAction("About Völva", self)
         a.triggered.connect(self.about)
@@ -213,27 +222,21 @@ class MainWindow(QMainWindow):
         self.card_inst = c = StepCard(1, "Instrument profile")
         self.lbl_profile = QLabel("None loaded")
         self.lbl_profile.setWordWrap(True)
+        self.lbl_profile.setTextFormat(Qt.RichText)
         c.add(self.lbl_profile)
-        f = QFormLayout()
-        self.cmb_standard = QComboBox()
-        self.cmb_standard.addItems(list(C.STANDARDS))
-        f.addRow("Standard:", self.cmb_standard)
-        self.ed_note = QLineEdit()
-        self.ed_note.setPlaceholderText("e.g. instrument, Cu, 1/4° divergence slit")
-        f.addRow("Optics note:", self.ed_note)
-        c.add(f)
         row = QHBoxLayout()
-        b1 = QPushButton("Calibrate…")
-        b1.setToolTip("Fit a line-profile standard (e.g. NIST SRM 660c LaB₆) measured with the same optics")
-        b1.clicked.connect(self.calibrate)
-        b2 = QPushButton("Load…")
-        b2.clicked.connect(self.load_profile)
-        b3 = QPushButton("Save…")
-        b3.clicked.connect(self.save_profile)
-        for b in (b1, b2, b3):
+        b1 = QPushButton("Load…")
+        b1.setToolTip("Load an instrument profile saved earlier (.json): the usual case")
+        b1.clicked.connect(self.load_profile)
+        b2 = QPushButton("New from standard…")
+        b2.setToolTip("Make a profile from a line-profile standard (e.g. NIST SRM 660c LaB₆) measured with the "
+                      "same optics: once per instrument set-up")
+        b2.clicked.connect(self.new_profile)
+        for b in (b1, b2):
             row.addWidget(b)
         c.add(row)
         lv.addWidget(c)
+        self._build_calibration_dialog()
 
         self.card_sample = c = StepCard(2, "Sample pattern")
         self.lbl_sample = QLabel("No pattern loaded")
@@ -268,7 +271,7 @@ class MainWindow(QMainWindow):
         self.card_settings = c = StepCard(4, "Settings")
         f = QFormLayout()
         f.setLabelAlignment(Qt.AlignRight)
-        self.cmb_wl = QComboBox()
+        self.cmb_wl = RichCombo(radiation_text)
         self.cmb_wl.addItems(list(C.WAVELENGTHS) + ["From file", "Custom"])
         self.cmb_wl.currentTextChanged.connect(self._wl_changed)
         f.addRow("Radiation:", self.cmb_wl)
@@ -276,12 +279,13 @@ class MainWindow(QMainWindow):
         self.sp_ka2 = QDoubleSpinBox(decimals=7, minimum=0.01, maximum=1.0, singleStep=1e-4, value=0.1544390)
         self.sp_ka1.setEnabled(False)
         self.sp_ka2.setEnabled(False)
-        self.lbl_wl = QLabel("Kα1 / Kα2 / nm:")
+        self.lbl_wl = QLabel(rich("Kα1 / Kα2 / nm:"))
+        self.lbl_wl.setTextFormat(Qt.RichText)
         f.addRow(self.lbl_wl, self._hbox(self.sp_ka1, self.sp_ka2))
-        self.chk_doublet = QCheckBox("Fit Kα2 component")
+        self.chk_doublet = QCheckBox("Fit the Kα₂ component")
         self.chk_doublet.setChecked(True)
         f.addRow(self.chk_doublet)
-        self.cmb_size = QComboBox()
+        self.cmb_size = RichCombo()
         self.cmb_size.addItems(list(C.SIZE_CONVENTIONS) + ["Custom K"])
         self.cmb_size.currentTextChanged.connect(self._k_changed)
         f.addRow("Size reported as:", self.cmb_size)
@@ -382,7 +386,7 @@ class MainWindow(QMainWindow):
             self.plot_tabs[name] = t
             self.tabs.addTab(t, name)
 
-        add("Pattern", lambda fg: plots.plot_pattern(fg, self.result) if self.result else
+        add("Pattern", lambda fg: plots.plot_pattern(fg, self.result, **self._resid_args()) if self.result else
             (plots.plot_raw(fg, self.pattern) if self.pattern else plots._empty(fg, "Open a pattern")))
         nav = QWidget()
         nl = QHBoxLayout(nav)
@@ -398,7 +402,7 @@ class MainWindow(QMainWindow):
         self.lbl_peak = QLabel("")
         for w in (bp, self.lbl_peak, bn):
             nl.addWidget(w)
-        add("Peak", lambda fg: plots.plot_peak(fg, self.result, self.peak_index), extra=nav)
+        add("Peak", lambda fg: plots.plot_peak(fg, self.result, self.peak_index, **self._resid_args()), extra=nav)
         add("Gallery", lambda fg: plots.plot_gallery(fg, self.result))
         add("Faults", lambda fg: plots.plot_faults(fg, self.result))
         add("Instrument", lambda fg: plots.plot_instrument(fg, self.profile, self.result))
@@ -432,8 +436,9 @@ class MainWindow(QMainWindow):
             hdr.addWidget(b)
         gl.addLayout(hdr)
         self.table = QTableWidget(0, 10)
+        self.table.setHorizontalHeader(RichHeader(self.table))
         self.table.setHorizontalHeaderLabels(["Use", "2θ / °", "hkl", "Status", "Family", "FWHM / °", "η",
-                                              "β / βᵢ", "Size / nm", "Flags"])
+                                              "β_obs / β_inst", "Size / nm", "Flags"])
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
@@ -493,7 +498,7 @@ class MainWindow(QMainWindow):
                     ph = phase_from_spec(spec)
                     if i == 0:
                         first_phase, first_kind = ph, stacking_kind(ph)
-                    parts.append(f"{'<b>' if i == 0 else ''}{html.escape(soft(ph.name))} · {html.escape(ph.space_group)}"
+                    parts.append(f"{'<b>' if i == 0 else ''}{html.escape(soft(ph.name))} · {hm(ph.space_group)}"
                                  f"{'</b>' if i == 0 else ''}")
                 except Exception as e:
                     parts.append(f"{html.escape(soft(spec.get('cif') or spec.get('name') or spec))}: "
@@ -501,7 +506,7 @@ class MainWindow(QMainWindow):
             st = {"none": "off", "auto": "from the space group", "abc": "ABC", "two-layer": "two-layer"}[self.stacking]
             txt = "<br>".join(parts) + f"<br>Stacking analysis: <b>{st}</b>"
             if self.stacking == "none" and first_kind:
-                txt += (f" <span style='color:{THEMES[self.theme]['accent']}'>({html.escape(first_phase.space_group)} "
+                txt += (f" <span style='color:{THEMES[self.theme]['accent']}'>({hm(first_phase.space_group)} "
                         f"allows {first_kind} stacking: switch it on under Edit phases and stacking)</span>")
             if self.ranges:
                 txt += f"<br>{count(len(self.ranges), 'excluded range')}"
@@ -538,7 +543,7 @@ class MainWindow(QMainWindow):
             two_theta_max=self.sp_tmax.value() if self.chk_range.isChecked() else None,
             phases=[dict(p) for p in self.phases], excluded_ranges=[list(r) for r in self.ranges],
             excluded_reasons=list(self.range_reasons), stacking=self.stacking,
-            stacking_breadth=self.stacking_breadth)
+            stacking_breadth=self.stacking_breadth, peak_choices=[dict(c) for c in self.peak_choices])
         if self.cmb_size.currentText() == "Custom K":
             s.k_custom = self.sp_k.value()
         else:
@@ -613,6 +618,7 @@ class MainWindow(QMainWindow):
         self._rerun_pending = False
         self.pattern, self.result, self.peak_index = None, None, 0
         self.phases, self.ranges, self.range_reasons = [], [], []
+        self.peak_choices = []
         self.stacking, self.stacking_breadth = "none", "total"
         self._setting_range = True
         self.chk_range.setChecked(False)
@@ -644,12 +650,12 @@ class MainWindow(QMainWindow):
             mono = monochromatic(wl)
         if mono:
             self.chk_doublet.setChecked(False)
-            self.chk_doublet.setText("Fit Kα2 component (none: monochromatic radiation)")
+            self.chk_doublet.setText("Fit the Kα₂ component (none: monochromatic radiation)")
         else:
-            self.chk_doublet.setText("Fit Kα2 component")
+            self.chk_doublet.setText("Fit the Kα₂ component")
         self.chk_doublet.setEnabled(not mono)
         self.sp_ka2.setVisible(not mono)          # one wavelength, shown once
-        self.lbl_wl.setText("λ / nm:" if mono else "Kα1 / Kα2 / nm:")
+        self.lbl_wl.setText("<i>λ</i> / nm:" if mono else rich("Kα1 / Kα2 / nm:"))
 
     def _load_pattern_file(self, fp):
         try:
@@ -659,6 +665,7 @@ class MainWindow(QMainWindow):
             return
         p = self.pattern
         self.result = None
+        self.peak_choices = []          # choices belong to the pattern they were made on
         txt = f"{p.name}\n{len(p.two_theta)} points, {p.two_theta.min():.2f}–{p.two_theta.max():.2f}°, step {p.step:.4f}°"
         if p.wavelength:
             self.cmb_wl.setCurrentText("From file")
@@ -672,7 +679,8 @@ class MainWindow(QMainWindow):
             self.sp_tmin.setValue(float(np.floor(p.two_theta.min() * 100) / 100))
             self.sp_tmax.setValue(float(np.ceil(p.two_theta.max() * 100) / 100))
             self._setting_range = False
-        self.lbl_sample.setText(soft(txt))
+        first, _, rest = soft(txt).partition("\n")         # the file name as given; the rest typeset
+        self.lbl_sample.setText(html.escape(first) + "<br>" + rich(rest).replace("\n", "<br>"))
         for k, v in p.meta.items():
             if k.startswith("warning"):
                 self.log("⚠ " + v)
@@ -681,6 +689,51 @@ class MainWindow(QMainWindow):
         self.log(f"Loaded {p.path}")
         self._refresh_all()
         self.tabs.setCurrentWidget(self.plot_tabs["Pattern"])
+
+    def _build_calibration_dialog(self):
+        """New from standard: the standard, a note on the optics, and the standard's pattern."""
+        d = self.dlg_cal = QDialog(self)
+        d.setWindowTitle("New instrument profile from a standard")
+        lay = QVBoxLayout(d)
+        lay.addWidget(label("Völva fits the peak widths and shapes of a line-profile standard measured with the same "
+                            "optics as your samples, and uses them to remove the instrument's broadening. Do this "
+                            "once per instrument set-up, save the profile with File ▸ Save instrument profile, and "
+                            "load it for each sample."))
+        self.lbl_cal_radiation = label("")
+        lay.addWidget(self.lbl_cal_radiation)
+        f = QFormLayout()
+        self.cmb_standard = RichCombo()
+        self.cmb_standard.addItems(list(C.STANDARDS))
+        f.addRow("Standard:", self.cmb_standard)
+        self.ed_note = QLineEdit()
+        self.ed_note.setPlaceholderText("e.g. instrument, Cu, 1/4° divergence slit")
+        f.addRow("Optics note:", self.ed_note)
+        lay.addLayout(f)
+        bb = QHBoxLayout()
+        bb.addStretch()
+        go = QPushButton("Choose the standard's pattern…")
+        go.setObjectName("primary")
+        go.clicked.connect(lambda: (d.accept(), self.calibrate()))
+        no = QPushButton("Cancel")
+        no.clicked.connect(d.reject)
+        bb.addWidget(go)
+        bb.addWidget(no)
+        lay.addLayout(bb)
+
+    def new_profile(self):
+        self._prepare_new_profile()
+        self.dlg_cal.exec()
+
+    def _prepare_new_profile(self):
+        wl = self.cmb_wl.currentText()
+        if wl not in C.WAVELENGTHS:              # From file or Custom: say which wavelength that is
+            wl_txt = f"{wl.lower()}, " + (f"λ {self.sp_ka1.value():.6f} nm" if not self.chk_doublet.isEnabled() else
+                                          f"Kα1 {self.sp_ka1.value():.6f} nm")
+        else:
+            wl_txt = wl
+        dbl = "Kα₂ fitted" if self.chk_doublet.isChecked() and self.chk_doublet.isEnabled() else "no Kα₂"
+        self.lbl_cal_radiation.setText(f"Radiation: {radiation_text(wl_txt)}, {rich(dbl)} (as set under Settings; the "
+                                       "standard must have been measured with it).")
 
     def calibrate(self):
         fp, _ = QFileDialog.getOpenFileName(self, "Open line-profile standard pattern", self._dir(),
@@ -746,7 +799,7 @@ class MainWindow(QMainWindow):
     def _profile_status(self, fp, prefix):
         msg = f"{prefix}: {os.path.basename(fp)}"
         if self.profile is not None and self.profile.profile_model != "total":
-            msg += "  —  made with the Völva 4.1.0 model; please recalibrate from the standard"
+            msg += ": made with the Völva 4.1.0 model, so make a new one from the standard"
         return msg
 
     def _autoload_profile(self):
@@ -787,7 +840,7 @@ class MainWindow(QMainWindow):
             t += f"\n{p.note}"
         if p.warnings:
             t += f"\n⚠ {count(len(p.warnings), 'warning')}: see the Log tab"
-        self.lbl_profile.setText(soft(t))
+        self.lbl_profile.setText(rich(soft(t)).replace("\n", "<br>"))
 
     def analyse(self):
         if self.pattern is None:
@@ -806,6 +859,7 @@ class MainWindow(QMainWindow):
 
     def _analysed(self, res):
         self.result = res
+        self.peak_choices = [dict(c) for c in res.settings.peak_choices]
         self.peak_index = 0
         self.log("\n".join(res.log))
         for w in res.warnings:
@@ -813,7 +867,10 @@ class MainWindow(QMainWindow):
         self._fill_table()
         self._refresh_all()
         self.tabs.setCurrentWidget(self.results_view)
-        self.statusBar().showMessage(f"Analysis finished. {verdict_tip(res)}." if res.interpretation else "Done")
+        kept = len(res.settings.peak_choices)
+        done = "Analysis finished" + (f", keeping {count(kept, 'choice')} made by hand in the Reflections table"
+                                      if kept else "")
+        self.statusBar().showMessage(f"{done}. {verdict_tip(res)}." if res.interpretation else done)
 
     def _rerun(self):
         if self.result is None:
@@ -825,6 +882,7 @@ class MainWindow(QMainWindow):
         s = self.result.settings
         s2 = self.settings()
         s.size_convention, s.k_custom = s2.size_convention, s2.k_custom
+        s.peak_choices = [dict(c) for c in self.peak_choices]
         if self.result.stacking is None and getattr(s, "stacking", "none") == "none":
             rerun_methods(self.result, use=use, hkl=hkl, settings=s)
             self._reran(self.result)
@@ -849,6 +907,7 @@ class MainWindow(QMainWindow):
         if self.result is None:
             QMessageBox.information(self, "Völva", "Analyse a pattern first: the text describes that analysis.")
             return
+        # plain text only: a QMimeData set from Python crashes PySide6 6.12 at exit unless cleared first (#74)
         QApplication.clipboard().setText(methods_text(self.result))
         self.statusBar().showMessage("Methods text and citation copied to the clipboard.", 8000)
 
@@ -899,7 +958,11 @@ class MainWindow(QMainWindow):
             counts = {}
             for i, p in enumerate(res.peaks):
                 it = QTableWidgetItem()
-                it.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
+                if p.status == "excluded range":       # the range decides; edit it under Phases
+                    it.setFlags(Qt.ItemIsEnabled)
+                    it.setToolTip("In an excluded range: change the ranges under Edit phases and stacking")
+                else:
+                    it.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
                 it.setCheckState(Qt.Checked if p.use else Qt.Unchecked)
                 self.table.setItem(i, 0, it)
                 status = p.status or ("" if not res.settings.phases else "")
@@ -950,7 +1013,28 @@ class MainWindow(QMainWindow):
         if self._table_updating:
             return
         if item.column() in (0, 2):
+            self._note_choice(item.row(), item.column())
             self._rerun_timer.start()
+
+    def _note_choice(self, row, col):
+        """Remember a tick or label changed by hand, so that a new analysis of this pattern keeps it (#75).
+        Only a departure from what the analysis itself decided is a choice: ticking a peak back is not."""
+        if self.result is None or not 0 <= row < len(self.result.peaks):
+            return
+        p = self.result.peaks[row]
+        t = round(float(p.two_theta), 4)
+        c = next((c for c in self.peak_choices if abs(c["two_theta"] - t) < 1e-6), None)
+        if c is None:
+            c = {"two_theta": t}
+            self.peak_choices.append(c)
+        key, val, auto = (("use", self.table.item(row, 0).checkState() == Qt.Checked, p.auto_use) if col == 0 else
+                          ("hkl", self.table.item(row, 2).text().strip(), p.auto_hkl))
+        if auto is not None and val == auto:
+            c.pop(key, None)
+        else:
+            c[key] = val
+        if set(c) == {"two_theta"}:
+            self.peak_choices.remove(c)
 
     def _table_dbl(self, row, col):
         if col != 2:
@@ -961,7 +1045,10 @@ class MainWindow(QMainWindow):
     def _set_all(self, on):
         self._table_updating = True
         for i in range(self.table.rowCount()):
+            if not self.table.item(i, 0).flags() & Qt.ItemIsUserCheckable:
+                continue                       # in an excluded range
             self.table.item(i, 0).setCheckState(Qt.Checked if on else Qt.Unchecked)
+            self._note_choice(i, 0)
         self._table_updating = False
         self._rerun()
 
@@ -970,8 +1057,11 @@ class MainWindow(QMainWindow):
             return
         self._table_updating = True
         for i, p in enumerate(self.result.peaks):
+            if p.status == "excluded range":
+                continue
             bad = p.resolution_limited or any(f in p.fit.flags for f in ("overlapped", "eta_at_bound", "no_uncertainty"))
             self.table.item(i, 0).setCheckState(Qt.Unchecked if bad else Qt.Checked)
+            self._note_choice(i, 0)
         self._table_updating = False
         self._rerun()
 
@@ -1015,6 +1105,14 @@ class MainWindow(QMainWindow):
             if self.tabs.currentWidget() is self.plot_tabs["Peak"]:
                 self._redraw_current()
 
+    def _resid_axis_changed(self, on):
+        self.qs.setValue("resid_fit_axis", bool(on))
+        self._redraw_current()
+
+    def _resid_args(self):
+        on = self.act_resid.isChecked()
+        return dict(fit_axis=on, hint="" if on else "View ▸ Fit the residual axis to the data")
+
     def _tab_changed(self, _):
         self.btn_open_results.setVisible(self.tabs.currentWidget() is not self.results_view)
         self._redraw_current()
@@ -1038,7 +1136,7 @@ class MainWindow(QMainWindow):
             self.strip_chip.setText(html.escape(short_verdict(self.result)))
             self.strip_chip.setToolTip(verdict_tip(self.result))
             self.strip_chip.setStyleSheet(chip_style(th, it.verdict_level))
-            self.strip_text.setText(html.escape(it.headline))
+            self.strip_text.setText(rich(it.headline))
             self.strip.setVisible(True)
         else:
             self.strip.setVisible(False)
@@ -1053,8 +1151,9 @@ class MainWindow(QMainWindow):
         res = self.result
         if res is None:
             self.txt_result.setHtml(
-                "<ol><li><b>Instrument profile</b>: calibrate from a LaB₆ (SRM 660c) pattern measured with the "
-                "same optics, or load a saved profile. " + ("<i>Loaded.</i>" if self.profile else "") + "</li>"
+                "<ol><li><b>Instrument profile</b>: load a saved profile, or make one from a LaB<sub>6</sub> "
+                "(SRM 660c) pattern measured with the same optics (<b>New from standard…</b>). "
+                + ("<i>Loaded.</i>" if self.profile else "") + "</li>"
                 "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt, .xrdml or powder CIF).</li>"
                 "<li>Optionally, add the phase's CIF under <b>Phases</b>, to label hkl and, for a layered structure, "
                 "analyse stacking faults.</li>"
@@ -1071,32 +1170,32 @@ class MainWindow(QMainWindow):
         H = []        # the verdict and headline are in the strip, the families in their own card above
         if res.warnings:
             H.append("<h3>Setup warnings</h3><ul>")
-            H += [f"<li style='color:{lev['warning']}'><b>WARNING</b> {html.escape(w)}</li>" for w in res.warnings]
+            H += [f"<li style='color:{lev['warning']}'><b>WARNING</b> {rich(w)}</li>" for w in res.warnings]
             H.append("</ul>")
         H.append("<h3>What the methods say together</h3><table cellspacing='0' cellpadding='4'>")
         for f in it.findings:
             tag = LEVEL_STYLE.get(f.level, ("NOTE", ""))[0]
             col = lev.get(f.level, t["text"])
             H.append(f"<tr><td valign='top' style='color:{col};font-weight:bold'>{tag}</td>"
-                     f"<td valign='top'><b>{html.escape(f.topic)}</b></td><td>{html.escape(f.text)}</td></tr>")
+                     f"<td valign='top'><b>{rich(f.topic)}</b></td><td>{rich(f.text)}</td></tr>")
         H.append("</table><h3>Methods</h3>"
                  f"<table border='1' cellspacing='0' cellpadding='5' style='border-collapse:collapse;border-color:{t['divider']}'>"
-                 f"<tr style='background:{t['band']}'><th>Method</th><th>{html.escape(res.settings.size_label)}</th>"
-                 "<th>Strain e</th><th>R²</th><th>n</th><th>Comments</th></tr>")
+                 f"<tr style='background:{t['band']}'><th>Method</th><th>{rich(res.settings.size_label)}</th>"
+                 f"<th>Strain <i>e</i></th><th>{rich('R²')}</th><th><i>n</i></th><th>Comments</th></tr>")
         for r in res.methods.values():
             r2 = f"{r.r2:.3f}" if r.r2 is not None and np.isfinite(r.r2) else ""
             com = "; ".join(r.warnings) if r.success else r.message
             grey = f" style='color:{t['label']}'" if r.extra.get("shape_undetermined") else ""
-            H.append(f"<tr{grey}><td>{html.escape(r.name)}</td><td align='right'>{html.escape(r.size_text())}</td>"
-                     f"<td align='right'>{html.escape(r.strain_text())}</td><td align='right'>{r2}</td>"
-                     f"<td align='right'>{r.n}</td><td style='font-size:11px'>{html.escape(com)}</td></tr>")
+            H.append(f"<tr{grey}><td>{rich(r.name)}</td><td align='right'>{rich(r.size_text())}</td>"
+                     f"<td align='right'>{rich(r.strain_text())}</td><td align='right'>{r2}</td>"
+                     f"<td align='right'>{r.n}</td><td style='font-size:11px'>{rich(com)}</td></tr>")
         H.append(f"</table><p style='color:{t['label']};font-size:11px'>Per-reflection methods: mean ± SD between "
                  "reflections. Linear methods: ± standard error of the regression. Upper limits are 2σ. "
-                 f"K = {res.settings.K:.4g}; breadths are integral breadths of the instrument-corrected Voigt profile. "
+                 f"<i>K</i> = {res.settings.K:.4g}; breadths are integral breadths of the instrument-corrected Voigt profile. "
                  "Method assumptions are listed in the Report tab.</p>")
         mt = methods_text(res, with_citation=False)
         H.append("<h3>Methods text</h3>"
-                 f"<p style='font-size:12px'>{html.escape(mt)}</p>"
+                 f"<p style='font-size:12px'>{rich(mt)}</p>"
                  f"<p style='font-size:12px;color:{t['body']}'>{html.escape(citation(res.version))}</p>"
                  f"<p style='color:{t['label']};font-size:11px'><b>Edit ▸ Copy methods text</b> (Ctrl+Shift+C) copies the "
                  "paragraph and the citation. It describes this analysis as run; edit it to suit your Methods "

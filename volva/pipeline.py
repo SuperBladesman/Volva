@@ -52,6 +52,9 @@ class AnalysisSettings:
     guided: bool = True                # with a phase: fit missed lines at their calculated positions
     stacking: str = "none"             # opt-in: "auto" (model from the space group), "abc", "two-layer" or "none"
     stacking_breadth: str = "total"        # family fit on "total" sample breadths (default), "lorentzian" parts, or "auto"
+    # Choices made by hand in the reflections table, kept through a new analysis of the same pattern (#75):
+    # [{"two_theta": deg, "use": bool, "hkl": str}, ...], "use" and "hkl" each optional.
+    peak_choices: List[dict] = field(default_factory=list)
 
     @property
     def K(self) -> float:
@@ -225,6 +228,10 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
             if progress:
                 progress("Guided fitting")
             _guided(res, ysub, sig_local, min_fwhm)
+    for p in res.peaks:                  # the analysis's own decision, before any choice made by hand
+        p.auto_use, p.auto_hkl = p.use, p.hkl
+    if settings.peak_choices:
+        _apply_choices(res)
     if progress:
         progress("Size/strain methods")
     _run(res)
@@ -268,6 +275,79 @@ def _index(res: AnalysisResult):
     for n in ix.notes:
         if f"  {n}" not in log:          # a re-index after guided fitting repeats the phases' own notes
             log.append(f"  {n}")
+
+
+def _as_bool(v):
+    """A 'use' value from a settings file: True, False, or None if it says neither."""
+    if isinstance(v, str):
+        t = v.strip().lower()
+        return True if t in ("true", "yes", "1") else False if t in ("false", "no", "0") else None
+    return None if v is None else bool(v)
+
+
+def _apply_choices(res: AnalysisResult):
+    """Apply the choices made by hand in an earlier analysis of this pattern (#75).
+
+    A new analysis refits the pattern and detects its peaks again, so each choice is matched to a fitted peak
+    within half that peak's FWHM, one choice to one peak, the closest pairs first. An excluded range wins over
+    a choice to use a peak inside it. Matched choices move to the new peak positions, so that they follow small
+    shifts. A choice that matches no peak, or whose peak a closer choice took (two earlier peaks now fitted as
+    one), is dropped with a warning that gives its position."""
+    s, log, pk = res.settings, res.log, list(res.peaks)
+    choices = []
+    for c in s.peak_choices:
+        try:
+            t = float(c.get("two_theta"))
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(t):
+            choices.append((t, c))
+    pairs = sorted((abs(p.two_theta - t), j, i) for j, (t, _) in enumerate(choices) for i, p in enumerate(pk)
+                   if abs(p.two_theta - t) <= 0.5 * p.fit.fwhm)
+    match, taken = {}, set()
+    for _, j, i in pairs:
+        if j not in match and i not in taken:
+            match[j] = i
+            taken.add(i)
+    in_reach = {j for _, j, _ in pairs}
+    no_peak = [choices[j][0] for j in range(len(choices)) if j not in in_reach]
+    lost = [choices[j][0] for j in sorted(in_reach) if j not in match]
+    off, on, lab, overruled, kept = [], [], [], [], []
+    for j, i in sorted(match.items(), key=lambda x: pk[x[1]].two_theta):
+        c, p = choices[j][1], pk[i]
+        want = _as_bool(c.get("use"))
+        if want is not None:
+            if want and p.status == "excluded range":
+                overruled.append(p.two_theta)
+            elif want != p.use:
+                p.use = want
+                (on if want else off).append(p.two_theta)
+        if c.get("hkl") is not None and str(c["hkl"]).strip() != p.hkl:
+            p.hkl = str(c["hkl"]).strip()
+            lab.append(p.two_theta)
+        kept.append({**c, "two_theta": round(float(p.two_theta), 4)})
+    s.peak_choices = kept
+    deg = lambda ts: ", ".join(f"{t:.2f}°" for t in sorted(ts))
+    parts = []
+    if off:
+        parts.append(f"{count(len(off), 'peak')} left out ({deg(off)})")
+    if on:
+        parts.append(f"{count(len(on), 'peak')} used that the analysis would leave out ({deg(on)})")
+    if lab:
+        parts.append(f"{count(len(lab), 'label')} typed ({deg(lab)})")
+    if parts:
+        log.append("Choices made by hand, kept from the earlier analysis: " + "; ".join(parts))
+    if overruled:
+        log.append(f"A choice to use {deg(overruled)} was overruled: the peak lies in an excluded range")
+    if no_peak:
+        res.warnings.append(
+            f"{count(len(no_peak), 'choice')} made by hand in the reflections table matched no fitted peak in this "
+            f"analysis ({deg(no_peak)}) and {verb(len(no_peak), 'was', 'were')} dropped; check the Reflections tab.")
+    if lost:
+        res.warnings.append(
+            f"{count(len(lost), 'choice')} made by hand in the reflections table ({deg(lost)}) fell on a peak that "
+            f"a closer choice took, as when two peaks are now fitted as one, and {verb(len(lost), 'was', 'were')} "
+            "dropped; check the Reflections tab.")
 
 
 def _guided(res: AnalysisResult, ysub, noise, min_fwhm):

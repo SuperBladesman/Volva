@@ -57,6 +57,9 @@ class CorrectedPeak:
     index_note: str = ""
     two_theta_calc: float = np.nan  # degrees, after the displacement correction
     components: List[dict] = field(default_factory=list)
+    # what the analysis itself decided, before any choice made by hand (#75)
+    auto_use: Optional[bool] = None
+    auto_hkl: Optional[str] = None
 
     @property
     def lorentz_fraction(self) -> float:
