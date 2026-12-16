@@ -283,7 +283,7 @@ def single_line(peaks, lam, K) -> MethodResult:
     r.extra["strain_cv"] = float(cv_e)
     most = np.sum(sig_G) > len(sig_G) / 2
     r.strain_significant = bool(most and r.strain > C.SIGNIFICANCE_SIGMA * se and cv_e < C.SINGLE_LINE_STRAIN_CV)
-    if most and cv_e >= 0.5:
+    if most and cv_e >= C.SINGLE_LINE_STRAIN_CV:
         r.warnings.append(f"Per-reflection strains are inconsistent (CV {100 * cv_e:.0f} %): the Gaussian "
                           "components are poorly determined, so single-line strain is not reliable here.")
     if not r.strain_significant:

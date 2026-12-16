@@ -84,3 +84,14 @@ def test_gsas2_pattern_has_sharp_unaffected_lines():  # pragma: no cover - runs 
     tt = np.arange(14, 70, 0.01)
     y = g.powder(g.layers("ABC", "twin", 0.05, 2.89, 5.6), tt)
     assert y.max() > 0
+
+
+def test_gsas2_layers_give_prismatic_interlayers():
+    """Review finding: across a ++ step the top oxygen of one slab must sit over the bottom oxygen of the next."""
+    lay = fw.GSASIIDiffax.layers("ABC", "twin", 0.0, 2.89, 5.6)
+    up = {a[0]: (a[2], a[3], a[4]) for a in lay["Layers"][0]["Atoms"]}
+    top = next(v for v in up.values() if v[2] > 0 and v[2] < 0.5)
+    bottom = next(v for v in up.values() if v[2] < 0)
+    dx, dy = lay["Transitions"][0][0][1:3]          # the ++ step
+    nxt = ((bottom[0] + dx) % 1, (bottom[1] + dy) % 1)
+    assert nxt == pytest.approx(((top[0]) % 1, (top[1]) % 1), abs=1e-9)

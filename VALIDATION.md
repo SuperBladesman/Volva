@@ -61,23 +61,34 @@ Re-run the SRM 1979 check after any of the following:
 ### Generator
 Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of the Aeris scans over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
 
-### First run (small set)
+### First run (small set), after the review fixes
 - Set: twin and isolated inversion, p = 0, 0.01, 0.02, 0.05, 0.10, 0.20, N = 40 (22.4 nm), W = 20 nm, no strain, three noise draws each. That is 11 cases and 33 patterns.
 - Analysis: each pattern with the P3 cell it was made with and default settings.
-- Results: `validation/results_small.csv`.
+- Results: `validation/results_small.csv`. These are from the second generation, made after the independent review corrected the slab geometry of the GSAS-II input; the first generation had octahedral interlayers.
 
 Twin probability recovered under the twin model (mean ± SD over three draws):
 
 | True p | 0.01 | 0.02 | 0.05 | 0.10 | 0.20 |
 |---|---|---|---|---|---|
-| Recovered | 0.0023 ± 0.0012 | 0.018 ± 0.005 | 0.050 ± 0.004 | 0.105 ± 0.004 | 0.159 ± 0.016 |
-| Bias | −77 % | −10 % | +1 % | +5 % | −21 % |
+| Recovered | 0.009 ± 0.002 | 0.025 ± 0.004 | 0.052 ± 0.000 | 0.107 ± 0.003 | 0.165 ± 0.002 |
+| Bias | −9 % | +26 % | +4 % | +7 % | −18 % |
+
+Verdicts on the 18 twin patterns:
+
+| True p | Verdicts |
+|---|---|
+| 0 | not explained ×3 |
+| 0.01 | no faulting ×2, not explained ×1 |
+| 0.02 | not separated ×2, faulted ×1 |
+| 0.05, 0.10 | not separated ×3 each |
+| 0.20 | not explained ×3 |
 
 Findings that stop this counting as a validation:
-1. **Verdicts.** On the twin patterns the verdict was *not explained* in 13 of 18, including all three unfaulted ones, and *not separated* in the other 5. The χ² tests fail on DIFFaX patterns, where they passed on patterns built on the family model. A false *not explained* on unfaulted data is a failure.
-2. **Size along c.** The family fit gives L_c ≈ 14–16 nm for N d = 22.4 nm. Measured directly on the noise-free DIFFaX output, the 003 and 006 lines already give 1/β* ≈ 18–19 nm, so part of the gap lies in how the finite stack is represented and part in the analysis. Neither is understood yet.
-3. **Isolated inversions.** No inversion case could be assessed. DIFFaX reported that these patterns do not have the Laue symmetry it was given. At p = 0, the pure-orientation crystal did not reproduce the pattern of the 50:50 twin crystal at p = 0, which a powder pattern should. So the inversion input to DIFFaX, or this layer model's symmetry, is wrong, and these patterns are not used.
-4. **Small p.** At p = 0.01 the fault term is too small against the size broadening to be recovered. The working range will start above it.
+1. **False alarms.** All three unfaulted patterns are called *not explained*. A false alarm on unfaulted data is a failure.
+2. **Size along c.** The family fit gives L_c ≈ 13–14 nm for N d = 22.4 nm. Measured directly on the noise-free DIFFaX output, the 00l lines are already broader than N layers alone would make them. So part of the gap lies in how DIFFaX's finite stack is set up here, and part in the analysis. The mismatch in the size model is the likely cause of finding 1.
+3. **Isolated inversions.** No inversion case gives a usable result. DIFFaX still reports that these patterns lack the Laue symmetry it was given. Running the same case with the Laue class −1 gives an identical pattern, so the symmetry setting is not the cause. The inversion input, or how DIFFaX treats a transition matrix with identical rows, is still to be understood, and these patterns are not used.
+4. **Control lines.** At p = 0.05 and 0.10 the twin patterns are *not separated*: their control line sits on the tail of 0 1 11, or is too weak to test. That is the behaviour the review asked for, but it means the faulted verdict is rarely reached on this model.
+5. **Small p.** At p = 0.01 the fault term is barely resolved against the size broadening.
 
 What is still to do before 4.2.0 is released:
 - Explain findings 1 to 3.
