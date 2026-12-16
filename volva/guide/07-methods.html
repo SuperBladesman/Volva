@@ -85,6 +85,7 @@
 <p align='center'><img src='eq/d394a7a0ec1f3.png' width='220' height='64'></p>
 <p>and fit a straight line through all the reflections, so that every one contributes to a single size, from the intercept. If the broadening really is all size, the slope is 1. On the size-only example it is 1.00 ± 0.01; on the strained one it is 1.52 ± 0.07, and the size from the intercept then means little. Völva uses the slope as a test for strain rather than as a source of size.</p>
 <p align='center'><img src="fig/ex_monshi.png" width="530" height="402"></p>
+<p><em>The Monshi plot for the strained example: the slope is well above 1.</em></p>
 <p><a id='tab-wh' name='tab-wh'></a>
 <a id='williamson-hall' name='williamson-hall'></a></p>
 <h2>4. Williamson–Hall</h2>
@@ -93,14 +94,15 @@
 <p>A plot of <em>β</em> cos <em>θ</em> against 4 sin <em>θ</em> is a straight line with intercept <em>Kλ</em>/<em>L</em> and slope <em>e</em>. It is the classic picture of size and strain: a flat line means size only, and a rising line means strain.</p>
 <p align='center'><img src="fig/ex_wh.png" width="530" height="402"></p>
 <p><em>Williamson–Hall plot for the strained example: slope 8.65 × 10<sup>−4</sup>, intercept 3.95 × 10<sup>−3</sup> rad.</em></p>
-<p>The catch is the addition. Breadths add linearly only when both profiles are Lorentzian. When size broadening is Lorentzian and strain broadening Gaussian, the breadth of their convolution is <em>less</em> than the sum, so the fitted slope usually comes out too small and the intercept too large: here a size of 39.0 ± 1.2 nm and a strain of 0.086 ± 0.005 %, against the 34 nm and 0.106 % the pattern was made with. Völva shows the plot because everyone knows it, and compares it with the two methods below, which do not make this assumption.</p>
+<p>The catch is the addition. Breadths add linearly only when both profiles are Lorentzian. When size broadening is Lorentzian and strain broadening Gaussian, the breadth of their convolution is <em>less</em> than the sum. A straight line through such breadths usually has both its slope and its intercept too small, so the strain comes out too small and the size too large: here a size of 39.0 ± 1.2 nm and a strain of 0.086 ± 0.005 %, against the 34 nm and 0.106 % the pattern was made with. Völva shows the plot because everyone knows it, and compares it with the two methods below, which do not make this assumption.</p>
 <p><a id='tab-vwh' name='tab-vwh'></a>
 <a id='voigt-wh' name='voigt-wh'></a></p>
 <h2>5. Voigt Williamson–Hall</h2>
 <p>Langford (1992) split the Williamson–Hall plot in two, using the Voigt parts of each breadth:</p>
 <p align='center'><img src='eq/d2db788260262.png' width='485' height='64'></p>
-<p>The Lorentzian line gives the size from its intercept; the Gaussian line, through the origin, gives the strain from its slope. Because each breadth goes with the profile it belongs to, nothing has to be assumed about how the two combine. On the example it gives 33.1 ± 1.3 nm and 0.110 ± 0.003 %, close to the values the pattern was made with. When strain is resolved and the profile shape is determined, this is the method Völva quotes in its headline.</p>
+<p>The Lorentzian line gives the size from its intercept; its slope, <em>m</em><sub>L</sub>, is left free to take up any Lorentzian broadening that grows with angle, and is not reported. The Gaussian line, through the origin, gives the strain from its slope. (Here the subscript L means Lorentzian; <em>L</em> on its own is the size.) Because each breadth goes with the profile it belongs to, nothing has to be assumed about how the two combine. On the example it gives 33.1 ± 1.3 nm and 0.110 ± 0.003 %, close to the values the pattern was made with. When strain is resolved and the profile shape is determined, this is the method Völva quotes in its headline.</p>
 <p align='center'><img src="fig/ex_voigt_wh.png" width="530" height="402"></p>
+<p><em>Voigt Williamson–Hall for the strained example: the Lorentzian line (size) and the Gaussian line through the origin (strain).</em></p>
 <p><a id='tab-hw' name='tab-hw'></a>
 <a id='halder-wagner' name='halder-wagner'></a></p>
 <h2>6. Halder–Wagner</h2>
@@ -111,6 +113,7 @@
 <p>The slope gives the size, <i>L</i> = <i>K</i>/slope, and the intercept the strain, <img src='eq/i96b64fffb6e5.png' width='147' height='41' align='middle'>. The method uses only the total breadth, so it does not depend on the Lorentzian–Gaussian split, and it gives less weight to the high-angle reflections, which are usually the least reliable. Its parabola is an approximation, which tends to inflate small strains: here 34.0 ± 0.3 nm and 0.123 ± 0.003 %.</p>
 <p>The <em>size–strain plot</em> (SSP) is sometimes presented as a separate method. Written in the dimensionally consistent form that Pal (2025) gives, it is algebraically identical to Halder–Wagner, which a test in Völva checks, so Völva does not report it separately.</p>
 <p align='center'><img src="fig/ex_hw.png" width="530" height="402"></p>
+<p><em>Halder–Wagner for the strained example: slope 0.0294 nm, intercept 6.06 × 10<sup>−6</sup>.</em></p>
 <table class='box' width='100%' cellpadding='8'><tr><td>
 <p><strong>Derivation.</strong> Start from β<sup>*2</sup> = β<sup>*</sup>β<sup>*</sup><sub><i>L</i></sub> + β<sup>*2</sup><sub><i>G</i></sub> and substitute β<sup>*</sup><sub><i>L</i></sub> = <i>K</i>/<i>L</i> and β<sup>*</sup><sub><i>G</i></sub> = 2<i>e</i> <i>d</i><sup>*</sup>: β<sup>*2</sup> = β<sup>*</sup><i>K</i>/<i>L</i> + 4<i>e</i><sup>2</sup><i>d</i><sup>*2</sup>. Divide every term by <i>d</i><sup>*2</sup>: (β<sup>*</sup>/<i>d</i><sup>*</sup>)<sup>2</sup> = (<i>K</i>/<i>L</i>)(β<sup>*</sup>/<i>d</i><sup>*2</sup>) + 4<i>e</i><sup>2</sup>, a straight line in the variables <i>x</i> = β<sup>*</sup>/<i>d</i><sup>*2</sup> and <i>y</i> = (β<sup>*</sup>/<i>d</i><sup>*</sup>)<sup>2</sup>.</p>
 </td></tr></table>
@@ -125,6 +128,7 @@
 <li><strong>Do the methods agree?</strong> The <em>Comparison</em> tab plots every method's size and strain with their uncertainties.</li>
 </ul>
 <p align='center'><img src="fig/ex_comparison.png" width="540" height="408"></p>
+<p><em>The</em> Comparison <em>tab for the strained example: each method's size and strain with its uncertainty.</em></p>
 <p>On the strained example the verdict is "Size and strain resolved", and the headline reads: <em>L_vol = 33.1 ± 1.3 nm, strain e = 0.110 ± 0.003 % (Voigt Williamson-Hall, 13 reflections). Halder-Wagner: 34.0 nm, 0.123 %. Across methods: 26.1–39.0 nm. Instrument-calibration systematic: ± 0.3 nm, ± 0.00033 % strain.</em></p>
 <h2>Which number should you report?</h2>
 <p>Report the headline value, with its uncertainty and the method that gave it, and say which breadth and <em>K</em> you used. The Methods text that Völva writes says all of this. If the methods disagree badly, don't pick the one you like: the disagreement is a finding, and usually means one of the assumptions in the table above fails for your sample.</p>

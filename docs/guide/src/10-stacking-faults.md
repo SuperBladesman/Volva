@@ -14,7 +14,7 @@ In ABC stacking (P3 and O3 types), each layer sits in one of three positions, A,
 
 ![Reciprocal-lattice rods of a faulted layered crystal](fig/rods.png)
 
-The h0l plane of reciprocal space for an ABC-stacked layered crystal on hexagonal axes, in *R*3̄*m*, where −*h* + *l* = 3*n*. Rows with *h* − *k* = 3*n* keep sharp points; the others become rods of breadth *B*<sub>rod</sub> along *c*\*.
+*The h0l plane of reciprocal space for an ABC-stacked layered crystal on hexagonal axes, in R3̄m, where −h + l = 3n. Rows with h − k = 3n keep sharp points; the others become rods of breadth B<sub>rod</sub> along c\*.*
 
 To first order the rods have one breadth, *B*<sub>rod</sub>, in reciprocal units, at every *l*. A powder line measures breadth along **d**\*, so it sees the rod's breadth projected on to that direction. If *φ* is the angle between **d**\* and *c*\*, the line gains a breadth
 
@@ -28,7 +28,7 @@ So the 00l reflections (*F* = 1, but *h* − *k* = 0) are unaffected, the hk0 re
 
 ## Reflection families
 
-Völva sorts the first phase's single reflections into families. For the bundled P3 example, with Cu Kα:
+Völva sorts the first phase's single reflections into families. For the bundled layered example, with Cu Kα:
 
 | Family | Members in the example | Faults? | Used for |
 |---|---|---|---|
@@ -56,7 +56,7 @@ $$
 \frac{1}{\langle L\rangle_\mathrm{vol}(\varphi)} = \sqrt{\left(\frac{\cos\varphi}{L_c}\right)^2 + \left(\frac{\sin\varphi}{L_{ab}}\right)^2}
 $$
 
-A cylinder (a platelet or a rod) is the alternative; it replaces the ellipsoid only when Akaike's information criterion prefers it by more than {{c.SHAPE_DELTA_AIC}}. The strain term $S\,d^*$, with *S* = 2*e*, is kept only when an F-test finds it needed (*p* < {{c.FAMILY_STRAIN_P}}).
+A cylinder (a platelet or a rod) is the alternative; it replaces the ellipsoid only when Akaike's information criterion, which weighs how well a model fits against how many parameters it uses, prefers it by more than {{c.SHAPE_DELTA_AIC}}. The strain term $S\,d^*$, with *S* = 2*e*, is kept only when an F-test, which asks whether an extra parameter improves the fit by more than chance would, finds it needed (*p* < {{c.FAMILY_STRAIN_P}}).
 
 <a id="tab-faults"></a>
 
@@ -64,25 +64,27 @@ A cylinder (a platelet or a rod) is the alternative; it replaces the ellipsoid o
 
 The clearest picture of faulting plots each line's excess Lorentzian breadth, above what the size model predicts, against *F*. Faulting puts the affected lines on a straight line through the origin, with slope *B*<sub>rod</sub>; the unaffected lines sit near zero. A size or strain effect would not do this, because it does not depend on *F* in this way.
 
-![The fault plot for the bundled P3 example](fig/ex_p3_faults.png)
+![The fault plot for the bundled layered example](fig/ex_p3_faults.png)
+
+*The fault plot for the bundled layered example. The shaded band is the fit's uncertainty.*
 
 <a id="fault-probabilities"></a>
 
 ## From rod breadth to fault probability
 
-The rod breadth gives a **stacking coherence length**, the mean distance along *c* between faults,
+The rod breadth gives a **stacking coherence length** along *c*, the stacking's counterpart of the column length *L*<sub>vol</sub>,
 
 $$
 \Lambda_c = \frac{1}{B_\mathrm{rod}}
 $$
 
-which holds whatever kind of fault is present. Turning *B*<sub>rod</sub> into a probability per layer needs a model of the faults. With *d* the interlayer spacing, Warren's (1969) first-order results give:
+which holds whatever kind of fault is present. It is not the mean distance between faults: that is *d*/*p* for a fault probability *p* per layer, half of Λ<sub>c</sub> for twins and three-quarters of it for isolated inversions. Turning *B*<sub>rod</sub> into a probability needs a model of the faults. With *d* the interlayer spacing, Warren's (1969) first-order results give:
 
 - **ABC stacking, twins** (the stacking sense reverses at a fault and persists): $p_\mathrm{twin} = 2d\,B_\mathrm{rod}$.
 - **ABC stacking, isolated inversions** (one layer is inverted, the stack continues): $p_\mathrm{inv} = 4d\,B_\mathrm{rod}/3$.
 - **Two-layer stacking:** *persistent* (growth) faults broaden the *l*-even lines three times as much as the *l*-odd lines, while *isolated* (deformation) faults broaden both alike. The two slopes, $b_\mathrm{even}$ and $b_\mathrm{odd}$, give both probabilities: $p_\mathrm{pers} = 2d\,(b_\mathrm{even} - b_\mathrm{odd})$ and $p_\mathrm{iso} = (4/3)\,d\,b_\mathrm{even} - p_\mathrm{pers}$.
 
-Warren writes these probabilities as *α* and *β*; Völva's report gives them in words to avoid confusion with the breadth *β*. First-order theory overestimates as the probability grows, so above {{c.FAULT_FIRST_ORDER_MAX}} Völva uses a calibration curve from its own forward model, a Hendricks–Teller recursion (Hendricks and Teller, 1942; Treacy, Newsam and Deem, 1991), blending the two between half that value and that value. Above {{c.FAULT_MAX}} no probability is quoted in the headline: the integral-breadth approach is out of its depth, and the stacking needs refining.
+Warren writes these probabilities as *α* and *β*; Völva's report gives them in words to avoid confusion with the breadth *β*. For a given breadth, first-order theory overestimates the probability as it grows, so above {{c.FAULT_FIRST_ORDER_MAX}} Völva uses a calibration curve from its own forward model, a Hendricks–Teller recursion (Hendricks and Teller, 1942; Treacy, Newsam and Deem, 1991), blending the two between half that value and that value. Above {{c.FAULT_MAX}} no probability is quoted in the headline: the integral-breadth approach is out of its depth, and the stacking needs refining.
 
 For the bundled P3 example, made with *L*<sub>c</sub> = 20 nm, *L*<sub>ab</sub> = 40 nm and *B*<sub>rod</sub> = 0.02 nm<sup>−1</sup>, Völva finds *L*<sub>c</sub> = {{p3.Lc}} nm, *L*<sub>ab</sub> = {{p3.Lab}} nm, *B*<sub>rod</sub> = {{p3.Brod}} nm<sup>−1</sup> and Λ<sub>c</sub> = {{p3.Lambda}} nm. With *d* = {{p3.d}} nm, that is a twin probability of {{p3.p.twin}} or an isolated-inversion probability of {{p3.p.inversion}}.
 
@@ -96,7 +98,7 @@ Other things also broaden reflections differently: unequal layer spacings, aniso
 
 - **Projection test.** The affected lines follow *F*: the χ² of their residuals from the fit has *p* ≥ {{c.PROJECTION_TEST_P}}.
 - **Unaffected test.** The 00l and hk0 lines follow the size model by the same test.
-- **Control test.** A *control* line (*h* − *k* = 3*n*, *l* ≠ 0) feels no faults, but does feel a strain coupling the *a* and *c* directions, which broadens the affected lines in exactly the pattern faults do (Stephens, 1999). If a control line agrees with the fault-free model within {{c.CONTROL_AGREEMENT}} standard uncertainties, the broadening of the affected lines is faults, not that strain. A control line counts only if it could have shown the strain: it must be strong enough, clear of its neighbours' tails, and broadened enough by such a strain to be seen.
+- **Control test.** A *control* line (*h* − *k* = 3*n*, *l* ≠ 0) feels no faults, but does feel a strain coupling the *a* and *c* directions, which broadens the affected lines in nearly the pattern faults do, and exactly that pattern for lines of one in-plane spacing (Stephens, 1999). If a control line agrees with the fault-free model within {{c.CONTROL_AGREEMENT}} standard uncertainties, the broadening of the affected lines is faults, not that strain. A control line counts only if it could have shown the strain: it must be strong enough, clear of its neighbours' tails, and broadened enough by such a strain to be seen.
 - **Joint fit.** Where no control line can decide, faults and cross strain are fitted together, and faulting is accepted only if cross strain alone is rejected and the fault term survives.
 - **Shift test (ABC).** Isolated inversions shift the lines with *l* ≡ 1 and *l* ≡ 2 (mod 3) in opposite directions; twins hardly shift them. If such shifts are found, isolated inversions are favoured; otherwise both probabilities stand. The shifts are small beside laboratory breadths, so the test is weak.
 - **Parity test (two-layer).** Lines with odd *l* broader than lines with even *l* are explained by neither fault type, and are reported as such.
@@ -117,6 +119,8 @@ An in-plane strain broadens lines of one in-plane spacing almost exactly as the 
 | Faulting beyond the integral-breadth range | a probability above {{c.FAULT_MAX}} |
 | No faulting resolved | the fault term is within {{c.FAULT_SIGNIFICANCE}} standard uncertainties of zero |
 | Faults not assessed | fewer than {{c.MIN_FAULT_UNAFFECTED}} unaffected or {{c.MIN_FAULT_AFFECTED}} affected single lines |
+
+ABC stacking has one more rule. A spread of crystallite shapes gives unfaulted powders a small apparent fault term, so a fault term with *d B*<sub>rod</sub> below {{c.FAULT_DETECTION_DB_ABC}} (a twin probability below {{c.FAULT_FLOOR_TWIN}}) is reported as *No faulting resolved* unless a control line agrees with the size model. The bundled example sits just below that floor (*d B*<sub>rod</sub> = {{p3.dB}}), so its *Faulted* verdict rests on its control line agreeing.
 
 With a stacking model, no overall Scherrer or mean size is quoted, because those assume one size for every reflection.
 

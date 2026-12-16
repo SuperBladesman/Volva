@@ -9,7 +9,7 @@
 <ol>
 <li>On the instrument card, press <strong>New from standard…</strong>, choose <em>LaB6 (NIST SRM 660c)</em> and, optionally, note the optics.</li>
 <li>Press <strong>Choose the standard's pattern…</strong> and open <code>SYNTHETIC_LaB6_standard.xy</code>.</li>
-<li>Open the <em>Instrument</em> tab. Völva has fitted 20 peaks between 21–121° 2<em>θ</em>. The Caglioti curve is <em>H</em><sup>2</sup> = <em>U</em> tan<sup>2</sup><em>θ</em> + <em>V</em> tan <em>θ</em> + <em>W</em>, with <em>U</em> = 4.366 × 10<sup>−3</sup>, <em>V</em> = −1.288 × 10<sup>−3</sup> and <em>W</em> = 3.921 × 10<sup>−3</sup> square degrees, and <em>η</em> = 0.49.</li>
+<li>Open the <em>Instrument</em> tab. Völva has fitted 20 peaks between 21° and 121° 2<em>θ</em>. The Caglioti curve is <em>H</em><sup>2</sup> = <em>U</em> tan<sup>2</sup><em>θ</em> + <em>V</em> tan <em>θ</em> + <em>W</em>, with <em>U</em> = 4.366 × 10<sup>−3</sup>, <em>V</em> = −1.288 × 10<sup>−3</sup> and <em>W</em> = 3.921 × 10<sup>−3</sup> square degrees, and <em>η</em> = 0.49.</li>
 <li>Check that the standard's points lie on the curves and that the position check passed (it is in the log). Then save the profile with <em>File ▸ Save instrument profile</em>.</li>
 </ol>
 <p>The same profile is supplied ready-made as <code>SYNTHETIC_LaB6_profile.json</code>; load it with <strong>Load…</strong> for the next three examples.</p>
@@ -23,7 +23,7 @@
 <p>Three things show that the broadening is all size:</p>
 <ul>
 <li>the Monshi slope is 1.00 ± 0.01, consistent with 1;</li>
-<li>the Williamson–Hall strain is &lt; 0.003 % (not resolved);</li>
+<li>the Williamson–Hall strain is &lt; 0.003 % (not resolved) (the headline's looser limit is Halder–Wagner's, whose intercept is less tightly fixed);</li>
 <li>the per-reflection Scherrer sizes scatter about one value instead of falling with angle.</li>
 </ul>
 <p>The pattern was made with <em>L</em><sub>vol</sub> ≈ 34 nm, and the sizes from all six methods lie in the narrow range the headline gives.</p>
@@ -50,7 +50,7 @@
 <p><a href="04-instrument.html#worked-311">Chapter 4</a> takes this peak through the instrument correction step by step.</p>
 <p><a id='example-faults' name='example-faults'></a></p>
 <h2>4. A faulted layered oxide</h2>
-<p><code>SYNTHETIC_P3_faulted.xy</code> is a P3-type layered oxide (<em>a</em> = 2.89 Å, <em>c</em> = 16.8 Å, <em>R</em>3̄<em>m</em>) made with <em>L</em><sub>c</sub> = 20 nm, <em>L</em><sub>ab</sub> = 40 nm and ABC stacking faults giving a rod breadth <em>B</em><sub>rod</sub> = 0.02 nm<sup>−1</sup>.</p>
+<p><code>SYNTHETIC_P3_faulted.xy</code> is a synthetic layered oxide with ABC stacking (<em>a</em> = 2.89 Å, <em>c</em> = 16.8 Å), described here in <em>R</em>3̄<em>m</em>, the O3 setting; real P3-type oxides are <em>R</em>3<em>m</em>, and Völva treats both as ABC stacking. It was made with <em>L</em><sub>c</sub> = 20 nm, <em>L</em><sub>ab</sub> = 40 nm and ABC stacking faults giving a rod breadth <em>B</em><sub>rod</sub> = 0.02 nm<sup>−1</sup>.</p>
 <ol>
 <li>Load the profile and open <code>SYNTHETIC_P3_faulted.xy</code>.</li>
 <li>Open <em>Edit phases and stacking…</em>, choose <em>Or enter a cell and space group</em>, and enter <em>a</em> = <em>b</em> = 2.89, <em>c</em> = 16.8, <em>α</em> = <em>β</em> = 90, <em>γ</em> = 120 and the space group <code>R -3 m</code>. Press <strong>Add phase</strong>.</li>
@@ -58,7 +58,8 @@
 </ol>
 <p>The verdict is "Faulted", and the headline reads: <em>ABC stacking faults in P3: L_vol along c 20.2 ± 0.6 nm, in-plane 40.5 ± 1.6 nm (fitted to 3 00l, 1 hk0 and 13 affected lines); stacking coherence length Λ_c = 50.2 ± 6.2 nm; fault probability 0.0223 ± 0.0026 if twins or 0.0149 ± 0.0018 if isolated inversions. These hold if 110 is broadened by size alone, which these data cannot establish (see the cautions).</em></p>
 <p align='center'><img src="fig/ex_p3_pattern.png" width="502" height="408"></p>
-<p>The <em>Faults</em> tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero.</p>
+<p><em>The</em> Pattern <em>tab for the layered example.</em></p>
+<p>The <em>Faults</em> tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero. This example sits just below the detection floor for ABC stacking (<a href="10-stacking-faults.html">chapter 10</a>), so its verdict also rests on the control line 116 agreeing with the size model.</p>
 <p>Compare the results with what the pattern was made from:</p>
 <table>
 <thead>

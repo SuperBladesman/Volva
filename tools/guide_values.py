@@ -64,12 +64,14 @@ def compute_values(prof, strain, size, p3) -> dict:
                  "INST_REL_UNC_FLOOR", "MATERIAL_STRAIN_FRACTION", "ANISOTROPY_CV_PCT", "ANISOTROPY_P",
                  "FAULT_SIGNIFICANCE", "FAULT_MAX", "FAULT_FIRST_ORDER_MAX", "PROJECTION_TEST_P", "CONTROL_AGREEMENT",
                  "FAMILY_STRAIN_P", "SHAPE_DELTA_AIC", "LINE_SIGMA_FLOOR", "MIN_FAULT_UNAFFECTED",
-                 "MIN_FAULT_AFFECTED", "GUIDED_CENTRE_FWHM", "MIN_DISPLACEMENT_LINES", "BG_HALF_WIDTH_WARN"):
+                 "MIN_FAULT_AFFECTED", "GUIDED_CENTRE_FWHM", "MIN_DISPLACEMENT_LINES", "BG_HALF_WIDTH_WARN",
+                 "FAULT_DETECTION_DB_ABC", "GUIDED_MIN_INTENSITY"):
         val = getattr(C, name)
         v[f"c.{name}"] = f"{val:g}"
     v["c.INST_REL_UNC_FLOOR_PCT"] = f"{100 * C.INST_REL_UNC_FLOOR:g}"
     v["c.MATERIAL_STRAIN_FRACTION_PCT"] = f"{100 * C.MATERIAL_STRAIN_FRACTION:g}"
     v["c.LINE_SIGMA_FLOOR_PCT"] = f"{100 * C.LINE_SIGMA_FLOOR:g}"
+    v["c.FAULT_FLOOR_TWIN"] = f"{2 * C.FAULT_DETECTION_DB_ABC:g}"      # the twin probability at the ABC floor
     v["cu.ka1"] = f"{C.WAVELENGTHS['Cu Ka']['ka1']:.7f}"
     v["cu.ka2"] = f"{C.WAVELENGTHS['Cu Ka']['ka2']:.7f}"
     v["cu.ratio"] = f"{C.WAVELENGTHS['Cu Ka']['ratio']:g}"
@@ -78,6 +80,7 @@ def compute_values(prof, strain, size, p3) -> dict:
     v["inst.U"], v["inst.V"], v["inst.W"] = (_sci(x) for x in (prof.FU, prof.FV, prof.FW))
     v["inst.npeaks"] = str(len(prof.peaks))
     v["inst.range"] = f"{prof.two_theta_range[0]:.0f}–{prof.two_theta_range[1]:.0f}"
+    v["inst.lo"], v["inst.hi"] = f"{prof.two_theta_range[0]:.0f}", f"{prof.two_theta_range[1]:.0f}"
     c = prof.eta_coef or [0.5]
     v["inst.eta"] = f"{c[0]:.2f}" if len(c) == 1 else f"{c[0]:.3f} + {c[1]:.2e} × 2θ"
 
@@ -151,6 +154,8 @@ def compute_values(prof, strain, size, p3) -> dict:
     for pr in fr.probabilities:
         v[f"p3.p.{pr.model}"] = _pm(pr.value, pr.err, 4)
     v["p3.d"] = f"{st.layer_nm:.3f}"
+    v["p3.dB"] = f"{st.layer_nm * fr.B_rod:.4f}"
+    v["p3.control"] = str(fr.control.get("status"))
     fams = {}
     for line in st.lines:
         fams.setdefault(line.family, []).append(line.label)

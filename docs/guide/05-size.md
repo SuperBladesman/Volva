@@ -60,8 +60,8 @@ The Scherrer equation applied to each reflection on its own gives a size per ref
 
 ## How well does it work?
 
-On NIST's own certification data for SRM 1979 (ZnO, measured at the APS 11-BM beamline), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder. That check uses the nominal 11-BM instrument profile, because the profile for NIST's own run is not published. [VALIDATION.md](../../VALIDATION.md) gives the details, and the protocol to repeat the check on your own instrument.
+On NIST's own certification data for SRM 1979 (ZnO, measured at the APS 11-BM beamline), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder. That check uses the nominal 11-BM instrument profile, because the profile for NIST's own run is not published. The synchrotron's instrument breadth is small beside these crystallites' breadths, so the check tests the column-length analysis more than the instrument correction; VALIDATION.md shows what changing the instrument profile does. [VALIDATION.md](../../VALIDATION.md) gives the details, and the protocol to repeat the check on your own instrument.
 
 ## In Völva
 
-*Settings ▸ Size reported as* chooses *L*<sub>vol</sub> (*K* = 1), the sphere diameter (*K* = 4/3) or a custom *K*. Changing it rescales every size at once without refitting. Hover over the *Size by reflection* tab for what it assumes.
+The *Size reported as* setting, in step 4, chooses *L*<sub>vol</sub> (*K* = 1), the sphere diameter (*K* = 4/3) or a custom *K*. Changing it rescales every size at once without refitting. Hover over the *Size by reflection* tab for what it assumes.

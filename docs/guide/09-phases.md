@@ -40,7 +40,7 @@ A composite peak is left out because its breadth is partly the separation of its
 
 ## Guided fitting
 
-Detection can miss a weak line, or one sitting on the tail of a stronger neighbour. Once the phase is known, Völva fits each missed line of the first phase at its calculated position, with its centre held within 0.25 of the expected FWHM. Because the cell fixes where to look, there is no search, and so no "look-elsewhere" penalty, so a guided line needs a fitted area of only 3 standard errors, against 5 for a peak found by detection. Every other test is the same. A line that fails is reported as not detected, never as having zero breadth.
+Detection can miss a weak line, or one sitting on the tail of a stronger neighbour. Once the phase is known, Völva fits each missed line of the first phase at its calculated position, with its centre held within 0.25 × the expected FWHM of that position. Because the cell fixes where to look, there is no search, and so no "look-elsewhere" penalty, so a guided line needs a fitted area of only 3 standard errors, against 5 for a peak found by detection. A guided fit must also be at least 0.7 × the expected FWHM wide, and lines are not tried within one FWHM of another line, within three FWHMs of a fitted peak, or below 0.5 % of the phase's strongest calculated line. A line that fails is reported as not detected, never as having zero breadth.
 
 <a id="excluded-ranges"></a>
 

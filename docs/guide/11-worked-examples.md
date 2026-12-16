@@ -12,7 +12,7 @@ These examples use the synthetic patterns in Völva's `examples` folder. They we
 
 1. On the instrument card, press **New from standard…**, choose *LaB6 (NIST SRM 660c)* and, optionally, note the optics.
 2. Press **Choose the standard's pattern…** and open `SYNTHETIC_LaB6_standard.xy`.
-3. Open the *Instrument* tab. Völva has fitted 20 peaks between 21–121° 2*θ*. The Caglioti curve is *H*<sup>2</sup> = *U* tan<sup>2</sup>*θ* + *V* tan *θ* + *W*, with *U* = 4.366 × 10<sup>−3</sup>, *V* = −1.288 × 10<sup>−3</sup> and *W* = 3.921 × 10<sup>−3</sup> square degrees, and *η* = 0.49.
+3. Open the *Instrument* tab. Völva has fitted 20 peaks between 21° and 121° 2*θ*. The Caglioti curve is *H*<sup>2</sup> = *U* tan<sup>2</sup>*θ* + *V* tan *θ* + *W*, with *U* = 4.366 × 10<sup>−3</sup>, *V* = −1.288 × 10<sup>−3</sup> and *W* = 3.921 × 10<sup>−3</sup> square degrees, and *η* = 0.49.
 4. Check that the standard's points lie on the curves and that the position check passed (it is in the log). Then save the profile with *File ▸ Save instrument profile*.
 
 The same profile is supplied ready-made as `SYNTHETIC_LaB6_profile.json`; load it with **Load…** for the next three examples.
@@ -29,7 +29,7 @@ The verdict is "Size resolved; no strain resolved", and the headline reads: *L_v
 Three things show that the broadening is all size:
 
 - the Monshi slope is 1.00 ± 0.01, consistent with 1;
-- the Williamson–Hall strain is < 0.003 % (not resolved);
+- the Williamson–Hall strain is < 0.003 % (not resolved) (the headline's looser limit is Halder–Wagner's, whose intercept is less tightly fixed);
 - the per-reflection Scherrer sizes scatter about one value instead of falling with angle.
 
 The pattern was made with *L*<sub>vol</sub> ≈ 34 nm, and the sizes from all six methods lie in the narrow range the headline gives.
@@ -70,7 +70,7 @@ Now look at one peak. Open the *Peak* tab and step to the 311 reflection at 56.3
 
 ## 4. A faulted layered oxide
 
-`SYNTHETIC_P3_faulted.xy` is a P3-type layered oxide (*a* = 2.89 Å, *c* = 16.8 Å, *R*3̄*m*) made with *L*<sub>c</sub> = 20 nm, *L*<sub>ab</sub> = 40 nm and ABC stacking faults giving a rod breadth *B*<sub>rod</sub> = 0.02 nm<sup>−1</sup>.
+`SYNTHETIC_P3_faulted.xy` is a synthetic layered oxide with ABC stacking (*a* = 2.89 Å, *c* = 16.8 Å), described here in *R*3̄*m*, the O3 setting; real P3-type oxides are *R*3*m*, and Völva treats both as ABC stacking. It was made with *L*<sub>c</sub> = 20 nm, *L*<sub>ab</sub> = 40 nm and ABC stacking faults giving a rod breadth *B*<sub>rod</sub> = 0.02 nm<sup>−1</sup>.
 
 1. Load the profile and open `SYNTHETIC_P3_faulted.xy`.
 2. Open *Edit phases and stacking…*, choose *Or enter a cell and space group*, and enter *a* = *b* = 2.89, *c* = 16.8, *α* = *β* = 90, *γ* = 120 and the space group `R -3 m`. Press **Add phase**.
@@ -78,9 +78,11 @@ Now look at one peak. Open the *Peak* tab and step to the 311 reflection at 56.3
 
 The verdict is "Faulted", and the headline reads: *ABC stacking faults in P3: L_vol along c 20.2 ± 0.6 nm, in-plane 40.5 ± 1.6 nm (fitted to 3 00l, 1 hk0 and 13 affected lines); stacking coherence length Λ_c = 50.2 ± 6.2 nm; fault probability 0.0223 ± 0.0026 if twins or 0.0149 ± 0.0018 if isolated inversions. These hold if 110 is broadened by size alone, which these data cannot establish (see the cautions).*
 
-![The P3 example's pattern](../../volva/guide/fig/ex_p3_pattern.png)
+![The layered example's pattern](../../volva/guide/fig/ex_p3_pattern.png)
 
-The *Faults* tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero.
+*The* Pattern *tab for the layered example.*
+
+The *Faults* tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero. This example sits just below the detection floor for ABC stacking ([chapter 10](10-stacking-faults.md)), so its verdict also rests on the control line 116 agreeing with the size model.
 
 Compare the results with what the pattern was made from:
 

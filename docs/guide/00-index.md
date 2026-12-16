@@ -6,7 +6,7 @@
 
 Völva measures crystallite size and microstrain from the breadths of powder diffraction peaks. This guide explains how: where peak breadth comes from, how a peak is measured, how the instrument's share is removed, and how six methods turn what is left into a size and a strain. It is written for final-year undergraduates and MSc students who know Bragg's law and a little statistics. Boxes marked **Derivation** take the mathematics further for anyone who wants it; you can skip them on a first read.
 
-Each chapter ends with what Völva does in practice, and the worked examples use the patterns that come with Völva, so you can open the same files and get the same numbers. Press **F1** in the application to open this guide beside your results, or the **?** on any tab to jump to the part that explains it.
+Each chapter ends with what Völva does in practice, and the worked examples use the patterns that come with Völva, so you can open the same files and get the same numbers. In the application, **F1** or the **?** beside the tabs opens the part of this guide that explains the tab you are on, beside your results; *Help ▸ Völva guide* opens these contents.
 
 ## Contents
 

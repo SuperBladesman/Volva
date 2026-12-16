@@ -94,7 +94,7 @@ $$
 2\theta_2 = 2\arcsin\left(\frac{\lambda_2}{\lambda_1}\sin\theta_1\right)
 $$
 
-so the doublet adds no free parameters. All breadths are then those of the Kα<sub>1</sub> line. With a monochromated beam, a synchrotron or a file that records a single wavelength, Völva fits one peak.
+so the doublet adds no free parameters. All breadths are then those of the Kα<sub>1</sub> line. When the file records a single wavelength (synchrotron, monochromated or neutron data), Völva fits one peak by itself; with a Kα<sub>1</sub> monochromator on a laboratory instrument and *Cu Ka* selected, untick *Fit the Kα<sub>2</sub> component* in Settings.
 
 <a id="asymmetry"></a>
 

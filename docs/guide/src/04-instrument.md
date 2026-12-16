@@ -20,9 +20,9 @@ $$
 H^2 = U\tan^2\theta + V\tan\theta + W
 $$
 
-and the Lorentzian fraction *η* as a constant, or as a straight line in 2*θ* when the trend is statistically significant. The instrument's Gaussian and Lorentzian widths at any angle come from the TCH decomposition ([chapter 2](02-peak-shapes.md)) of these smooth curves. This is how Rietveld programs describe a pseudo-Voigt instrument, and it is far steadier than fitting *G* and *L* to each standard peak separately: the total width of a sharp peak is well determined, but its split into *G* and *L* is not, and separate fits turn that scatter into zig-zags.
+and the Lorentzian fraction *η* as a constant, or as a straight line in 2*θ* when the trend is statistically significant. The instrument's Gaussian and Lorentzian widths at any angle come from the TCH decomposition ([chapter 2](02-peak-shapes.md)) of these smooth curves. Some Rietveld programs describe a pseudo-Voigt instrument the same way; others, such as the TCH profile in GSAS, describe its Gaussian and Lorentzian widths separately. A single smooth curve for the total width is far steadier than fitting *G* and *L* to each standard peak separately: the total width of a sharp peak is well determined, but its split into *G* and *L* is not, and separate fits turn that scatter into zig-zags.
 
-For the bundled synthetic profile, {{inst.npeaks}} LaB<sub>6</sub> peaks between {{inst.range}}° 2*θ* give *U* = {{inst.U}}, *V* = {{inst.V}} and *W* = {{inst.W}}, all in square degrees, and *η* = {{inst.eta}}.
+For the bundled synthetic profile, {{inst.npeaks}} LaB<sub>6</sub> peaks between {{inst.lo}}° and {{inst.hi}}° 2*θ* give *U* = {{inst.U}}, *V* = {{inst.V}} and *W* = {{inst.W}}, all in square degrees, and *η* = {{inst.eta}}.
 
 <a id="tab-instrument"></a>
 
@@ -77,7 +77,7 @@ For the bundled instrument at {{pk.tt}}° 2*θ*, a breadth ratio of {{c.DEFAULT_
 
 ## How good is the calibration?
 
-The Caglioti fit has its own uncertainty, which Völva carries into every sample breadth, with a floor of {{c.INST_REL_UNC_FLOOR_PCT}} % of the instrument's *G* and *L*. An error in the instrument profile is shared by every reflection, so it cannot average out over many peaks; [chapter 8](08-uncertainty.md) explains how Völva turns it into a systematic uncertainty on the final size and strain.
+The Caglioti fit has its own uncertainty, which Völva carries into every sample breadth, with a further {{c.INST_REL_UNC_FLOOR_PCT}} % of the instrument's *G* and *L* added in quadrature in every case, for the errors the fit cannot see. An error in the instrument profile is shared by every reflection, so it cannot average out over many peaks; [chapter 8](08-uncertainty.md) explains how Völva turns it into a systematic uncertainty on the final size and strain.
 
 Völva also refuses to correct a pattern with a profile made for different radiation, or with a different choice about fitting Kα<sub>2</sub>: the widths would not be comparable, and no values are reported.
 

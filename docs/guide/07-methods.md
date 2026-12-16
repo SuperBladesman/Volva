@@ -58,6 +58,8 @@ and fit a straight line through all the reflections, so that every one contribut
 
 ![Monshi plot of the strained CeO2 example](../../volva/guide/fig/ex_monshi.png)
 
+*The Monshi plot for the strained example: the slope is well above 1.*
+
 <a id="tab-wh"></a>
 <a id="williamson-hall"></a>
 
@@ -75,7 +77,7 @@ A plot of *β* cos *θ* against 4 sin *θ* is a straight line with intercept *K�
 
 *Williamson–Hall plot for the strained example: slope 8.65 × 10<sup>−4</sup>, intercept 3.95 × 10<sup>−3</sup> rad.*
 
-The catch is the addition. Breadths add linearly only when both profiles are Lorentzian. When size broadening is Lorentzian and strain broadening Gaussian, the breadth of their convolution is *less* than the sum, so the fitted slope usually comes out too small and the intercept too large: here a size of 39.0 ± 1.2 nm and a strain of 0.086 ± 0.005 %, against the 34 nm and 0.106 % the pattern was made with. Völva shows the plot because everyone knows it, and compares it with the two methods below, which do not make this assumption.
+The catch is the addition. Breadths add linearly only when both profiles are Lorentzian. When size broadening is Lorentzian and strain broadening Gaussian, the breadth of their convolution is *less* than the sum. A straight line through such breadths usually has both its slope and its intercept too small, so the strain comes out too small and the size too large: here a size of 39.0 ± 1.2 nm and a strain of 0.086 ± 0.005 %, against the 34 nm and 0.106 % the pattern was made with. Völva shows the plot because everyone knows it, and compares it with the two methods below, which do not make this assumption.
 
 <a id="tab-vwh"></a>
 <a id="voigt-wh"></a>
@@ -90,9 +92,11 @@ $$
 \beta_G\cos\theta = e\cdot 4\sin\theta
 $$
 
-The Lorentzian line gives the size from its intercept; the Gaussian line, through the origin, gives the strain from its slope. Because each breadth goes with the profile it belongs to, nothing has to be assumed about how the two combine. On the example it gives 33.1 ± 1.3 nm and 0.110 ± 0.003 %, close to the values the pattern was made with. When strain is resolved and the profile shape is determined, this is the method Völva quotes in its headline.
+The Lorentzian line gives the size from its intercept; its slope, *m*<sub>L</sub>, is left free to take up any Lorentzian broadening that grows with angle, and is not reported. The Gaussian line, through the origin, gives the strain from its slope. (Here the subscript L means Lorentzian; *L* on its own is the size.) Because each breadth goes with the profile it belongs to, nothing has to be assumed about how the two combine. On the example it gives 33.1 ± 1.3 nm and 0.110 ± 0.003 %, close to the values the pattern was made with. When strain is resolved and the profile shape is determined, this is the method Völva quotes in its headline.
 
 ![Voigt Williamson–Hall plot of the strained CeO2 example](../../volva/guide/fig/ex_voigt_wh.png)
+
+*Voigt Williamson–Hall for the strained example: the Lorentzian line (size) and the Gaussian line through the origin (strain).*
 
 <a id="tab-hw"></a>
 <a id="halder-wagner"></a>
@@ -117,6 +121,8 @@ The *size–strain plot* (SSP) is sometimes presented as a separate method. Writ
 
 ![Halder–Wagner plot of the strained CeO2 example](../../volva/guide/fig/ex_hw.png)
 
+*Halder–Wagner for the strained example: slope 0.0294 nm, intercept 6.06 × 10<sup>−6</sup>.*
+
 > **Derivation.** Start from $`\beta^{*2} = \beta^*\beta^*_L + \beta^{*2}_G`$ and substitute $`\beta^*_L = K/L`$ and $`\beta^*_G = 2e\,d^*`$: $`\beta^{*2} = \beta^* K/L + 4e^2 d^{*2}`$. Divide every term by $`d^{*2}`$: $`(\beta^*/d^*)^2 = (K/L)(\beta^*/d^{*2}) + 4e^2`$, a straight line in the variables $`x = \beta^*/d^{*2}`$ and $`y = (\beta^*/d^*)^2`$.
 
 <a id="tab-comparison"></a>
@@ -132,6 +138,8 @@ The methods are not six attempts at one answer: each tests something. Völva's *
 - **Do the methods agree?** The *Comparison* tab plots every method's size and strain with their uncertainties.
 
 ![Comparison of the six methods for the strained CeO2 example](../../volva/guide/fig/ex_comparison.png)
+
+*The* Comparison *tab for the strained example: each method's size and strain with its uncertainty.*
 
 On the strained example the verdict is "Size and strain resolved", and the headline reads: *L_vol = 33.1 ± 1.3 nm, strain e = 0.110 ± 0.003 % (Voigt Williamson-Hall, 13 reflections). Halder-Wagner: 34.0 nm, 0.123 %. Across methods: 26.1–39.0 nm. Instrument-calibration systematic: ± 0.3 nm, ± 0.00033 % strain.*
 

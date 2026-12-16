@@ -47,7 +47,7 @@
 <h2>The Kα doublet</h2>
 <p>A copper tube emits two lines close together, Kα<sub>1</sub> at 0.1540562 nm and Kα<sub>2</sub> at 0.1544390 nm, with Kα<sub>2</sub> about half as intense. Each reflection is therefore a pair of peaks, overlapping at low angle and separating at high angle. Völva fits both: the Kα<sub>2</sub> peak has the same shape and width as the Kα<sub>1</sub> peak, 0.5 times its area, and sits exactly where Bragg's law puts it,</p>
 <p align='center'><img src='eq/d17eb3835d2dc.png' width='261' height='67'></p>
-<p>so the doublet adds no free parameters. All breadths are then those of the Kα<sub>1</sub> line. With a monochromated beam, a synchrotron or a file that records a single wavelength, Völva fits one peak.</p>
+<p>so the doublet adds no free parameters. All breadths are then those of the Kα<sub>1</sub> line. When the file records a single wavelength (synchrotron, monochromated or neutron data), Völva fits one peak by itself; with a Kα<sub>1</sub> monochromator on a laboratory instrument and <em>Cu Ka</em> selected, untick <em>Fit the Kα<sub>2</sub> component</em> in Settings.</p>
 <p><a id='asymmetry' name='asymmetry'></a></p>
 <h2>Asymmetry</h2>
 <p>At low angle, axial divergence of the beam gives peaks a tail on their low-angle side. A symmetric function fitted to an asymmetric peak returns the wrong width. Völva fits a <em>split</em> pseudo-Voigt, whose half widths on the two sides are σ(1 + <i>s</i>) and σ(1 − <i>s</i>) for a skew <em>s</em>. The split leaves the height, the FWHM and the integral breadth unchanged, so asymmetry is absorbed without biasing the breadth.</p>
