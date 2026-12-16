@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
+
 ## 4.3.0: 16th December 2026
 
 Völva 4.3.0 adds a guide to the theory behind every step, which opens beside the results from inside the application, and follows up the first use of 4.2.1: residuals in units of the counting noise, real subscripts, clearer instrument and phases steps, and peaks left out by hand that stay out when the pattern is analysed again. No computed number changes for an analysis without such choices; the 4.1.3 regression test still checks every one.

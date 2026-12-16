@@ -26,7 +26,7 @@ Open an issue. If you are not sure whether something is a bug, open one anyway a
 4. Run `python -m pytest`, and `QT_QPA_PLATFORM=offscreen python tests/gui_smoke.py` if you changed the application.
 5. A new threshold or default goes in `volva/constants.py`, marked as sourced (with its reference) or unsourced (with what it was set on), and in the README table. A threshold you change keeps its mark up to date.
 6. Describe the change in `CHANGELOG.md` under *Unreleased*: what was wrong, what changed, and what it does to results.
-7. Open a pull request that names the issue. Continuous integration runs the tests on Linux, Windows and macOS.
+7. Open a pull request that names the issue. Continuous integration runs the tests on Linux and Windows; macOS is tested weekly, because GitHub's hosted macOS runners are often too busy to take a job.
 
 Never commit data that cannot be redistributed: measured patterns from other people's samples, or files from commercial databases. Synthetic patterns are fine.
 
