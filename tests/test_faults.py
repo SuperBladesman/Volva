@@ -111,9 +111,9 @@ def test_no_control_line_gives_not_separated(profile):
     assert fr.verdict_key == "not separated" and res.interpretation.verdict_level == "warning"
     assert "≤" in res.interpretation.headline
     # #71: 110 is the only in-plane line and no control line tests it, so the bounds are not offered as bounds
-    assert fr.inplane_untested == ["110"] and any("110" in c and "lowers the fault probabilities" in c for c in fr.cautions)
-    assert "cannot be bounded" in res.interpretation.headline and "only if 110 is broadened by size alone" in \
-        res.interpretation.headline
+    assert fr.inplane_untested == ["110"] and any("110" in c and "smaller L_ab" in c for c in fr.cautions)
+    assert "if 110 is broadened by size alone" in res.interpretation.headline
+    assert "conditional" in res.interpretation.verdict
 
 
 def test_joint_fit_separates_faults_without_a_control_line(profile):
@@ -125,8 +125,8 @@ def test_joint_fit_separates_faults_without_a_control_line(profile):
     assert fr.control["status"] == "none"
     assert fr.joint.get("separates") and fr.joint.get("used")
     assert fr.verdict_key == "faulted"
-    # #71: only 110 sets the in-plane size, so broadening of it other than size would lower the probabilities
-    assert fr.inplane_untested == ["110"] and "lowers the fault probabilities" in res.interpretation.headline
+    # #71: only 110 sets the in-plane size, so the probabilities hold only if it is broadened by size alone
+    assert fr.inplane_untested == ["110"] and "if 110 is broadened by size alone" in res.interpretation.headline
     assert abs(fr.B_rod - 0.04) < 3 * fr.B_rod_err + 0.004
 
 
@@ -212,10 +212,10 @@ def test_control_lines_of_the_same_in_plane_spacing_do_not_test_the_in_plane_siz
     """#71: 110 and 116 share one in-plane spacing, so an in-plane strain and L_ab scale alike across them."""
     st = _p3(profile, 0.02).stacking
     fr = st.faults
-    assert fr.control["status"] == "agree" and "110" in fr.inplane_untested
+    assert fr.control["status"] == "agree" and fr.inplane_untested == ["110"] and fr.inplane_controls
     spacing = {r.label: r.hkl[0] ** 2 + r.hkl[0] * r.hkl[1] + r.hkl[1] ** 2 for r in st.lines}
-    assert {spacing[lab] for lab in fr.inplane_untested} == {3}
-    assert any("lowers the fault probabilities" in c for c in fr.cautions)
+    assert {spacing[lab] for lab in fr.inplane_untested + fr.inplane_controls} == {3}
+    assert any("test" in c and "only weakly" in c for c in fr.cautions)
 
 
 def test_a_second_in_plane_spacing_tests_the_in_plane_size(profile):
