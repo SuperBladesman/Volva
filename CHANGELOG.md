@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.2.1: 16th December 2026
+
+Völva 4.2.1 follows the first use of 4.2.0 on real data. The desktop application says each thing once and plainly; monochromatic radiation and nominal instrument profiles are described as what they are; and the stacking-fault analysis says when the in-plane size rests on lines of one in-plane spacing, which cannot tell it from an in-plane strain. No computed number changes: only text, the display and that caution do, and the 4.1.3 regression test still checks every number.
 
 ### Changed
 - **Desktop application, from first use on real data:**
