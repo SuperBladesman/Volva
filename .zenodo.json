@@ -1,6 +1,6 @@
 {
   "title": "Völva: crystallite size and microstrain from powder X-ray diffraction line broadening",
-  "version": "4.2.1",
+  "version": "4.3.0",
   "upload_type": "software",
   "description": "<p>Völva measures crystallite size and microstrain from powder X-ray diffraction line broadening. It fits each reflection as a pseudo-Voigt Kα<sub>1</sub> + Kα<sub>2</sub> doublet, removes a measured instrument profile component by component (Gaussian widths in quadrature, Lorentzian widths linearly), and runs six methods (Scherrer, single-line Voigt, Monshi–Scherrer, Williamson–Hall, Voigt Williamson–Hall and Halder–Wagner) with Monte Carlo uncertainties. It reports where the methods agree, which of their assumptions the data contradict, and when a size is only a bound.</p><p>From 4.2 it indexes peaks against a CIF or a cell and, for layered structures (ABC and two-layer stacking), separates crystallite size from stacking faults: it fits reflection families, tests the fault model against control lines, and reports fault probabilities with a verdict that says when faults cannot be told from strain. It is checked against NIST SRM 1979 and SRM 660c and on synthetic explicit-stack patterns.</p><p>It is a PySide6 desktop application, a command line and a Python package. CHANGELOG.md describes every version and VALIDATION.md how it was tested.</p>",
   "creators": [

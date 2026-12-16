@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## 4.3.0: 16th December 2026
+
+Völva 4.3.0 adds a guide to the theory behind every step, which opens beside the results from inside the application, and follows up the first use of 4.2.1: residuals in units of the counting noise, real subscripts, clearer instrument and phases steps, and peaks left out by hand that stay out when the pattern is analysed again. No computed number changes for an analysis without such choices; the 4.1.3 regression test still checks every one.
 
 ### Added
 - **A guide to the theory, inside the app** (#77). `docs/guide` explains, for final-year undergraduate and MSc students, where peak breadth comes from, peak shapes and integral breadths, counting noise, background and fitting, the instrument correction, crystallite size and the constant *K*, microstrain and its conventions, the six methods, uncertainties and verdicts, indexing, and stacking faults in layered structures, with the equations, derivations in optional boxes, worked examples on the bundled data and a table of symbols. *Help ▸ Explain this tab* (F1), or the **?** beside the tabs, opens the section about the tab you are on in a pane beside the results; *Help ▸ Völva guide* opens the contents. GitHub shows the same pages with their equations.
   - The pages are built by `tools/build_guide.py` from `docs/guide/src`; every number in the worked examples is computed from the bundled patterns by `tools/guide_values.py`, never typed, and a test checks that the committed guide matches its sources and that its numbers match a fresh analysis.
-  - A new example, `examples/SYNTHETIC_P3_faulted.xy`, a synthetic P3-type layered oxide with stacking faults, for the guide's fourth worked example.
+  - A new example, `examples/SYNTHETIC_P3_faulted.xy`, a synthetic ABC-stacked layered oxide with stacking faults, for the guide's fourth worked example.
 - The fault plot's legend sits beside the plot, clear of the 00l lines at *F* = 1.
 
 ### Changed
