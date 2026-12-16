@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .wording import count
 from . import constants as C
 
 if TYPE_CHECKING:  # gemmi is imported only where it is needed, so exclusions alone do not load it
@@ -336,7 +337,7 @@ def index_peaks(peaks: Sequence[Tuple[float, float, float]], phases: Sequence["P
         res.notes.append(f"Specimen displacement fitted from {n} lines, each the only line within reach of "
                          f"its peak: Δ2θ = p cos θ with p = {p:+.4f} ± {err:.4f}°.")
     else:
-        res.notes.append(f"No displacement correction: {n} peak(s) with a single line within reach, fewer "
+        res.notes.append(f"No displacement correction: {count(n, 'peak')} with a single line within reach, fewer "
                          f"than {C.MIN_DISPLACEMENT_LINES}.")
     res.assignments = _assign_all(peaks, lines, p if np.isfinite(p) else 0.0, excluded)
     return res

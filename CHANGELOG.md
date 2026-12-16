@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Desktop application, from first use on real data:**
+  - the reflections table is now the *Reflections* tab, second after *Results*, so the results and plots have the full height;
+  - *File ▸ New analysis* (Ctrl+N) clears the pattern, phases, stacking, excluded ranges, 2θ limit and results, and keeps the instrument profile and settings;
+  - typing a 2θ limit ticks *Limit 2θ to*, and opening a pattern sets the limit fields to its range;
+  - with radiation *From file*, the Kα₁ and Kα₂ fields show the file's wavelengths, and monochromatic radiation turns off and greys out the Kα₂ fit (the analysis already ignored it);
+  - the phases step says when its space group allows a stacking model that is switched off;
+  - the verdict chip above the tabs shows a short label, not the verdict's whole first sentence;
+  - the number boxes draw their arrows on Windows;
+  - the table's columns fit their contents; β/βᵢ shows "—", not "inf", without an instrument profile, and the "no instrument correction" flag is no longer repeated on every row (the verdict says it);
+  - the Results tiles no longer show the recommended method twice.
+- **Each thing said once, and plainly** (#70):
+  - the verdict and headline appear once, in the strip above the tabs (the full verdict is the chip's tooltip), instead of also in the *Results* tab, at the top of its details and in the status bar; *Open results* is hidden on the *Results* tab;
+  - without a stacking model the tiles give the size and strain quoted and the spread across methods, instead of repeating the method table below them; when the verdict quotes no single size (not reported, anisotropic, beyond the resolution) there are no tiles;
+  - with a stacking model, one families table (family fit, Williamson–Hall within the family, role), sized to show every family, replaces the two that differed, and the report's family table has the same columns; a Williamson–Hall fit with no size from its intercept still gives its strain; the per-family mean of the lines' Gaussian strains, which mixes size spread into strain when total breadths are fitted, stays in `_families.csv` only. The isotropic strain is given in %, as everywhere else;
+  - the stacking headline starts "Two-layer stacking faults in …" rather than repeating *Faulted*, and the *Faulted* verdict is that word alone, so that it no longer gives Λ_c rounded differently from the headline;
+  - with a stacking model, the findings open with the data warnings and what the stacking analysis found, then say that the six methods' sizes and findings are for comparison only (not reliable, when the broadening is not explained); those findings are shown at most as notes, not as OK, and the *Strain* finding no longer advises Scherrer or a size-strain method; the *Stacking faults* finding, the checklist and the report name each test by what it found, and a failed test reads as one ("affected lines depart from |l| / (c d*)");
+  - a mixed profile shape is no longer said to mean that size and strain both contribute, nor a mostly Gaussian one to mean strain: size broadening alone can give either;
+  - counts read naturally ("All 23 fitted peaks are single reflections of …"; "One … line missed by detection was fitted"; no "(s)" plurals left), a guided line that was not found is said to have been tried, and the CIF repair note lists only what it changed;
+  - a nominal instrument profile (such as the APS 11-BM one) is described as nominal parameters in the instrument card, the report, the profile summary, the headline's systematic and the Methods text, which no longer says it was measured with the same optics or fitted to a standard's reflections; its uncertainty is given as the assumed 3 % it is, which does not cover a difference between the nominal and the actual instrument;
+  - monochromatic radiation is shown as one wavelength, λ, in the settings, the pattern card, the log and the report; the profile name is not repeated on the instrument card, *Custom K* appears only when chosen, the start page is titled *Getting started*, and the status bar says the analysis finished, with its verdict;
+  - the report gives the control lines as "112 +0.4σ, …" rather than a Python list, and the family table's columns fit their contents; em dashes are gone from the window title, status messages and report header.
+
+### Added
+- `validation/profiles/APS_11-BM_nominal_profile.json`: the nominal APS 11-BM instrument profile used for SRM 1979, so that the validation can be repeated in the app (VALIDATION.md section 8).
+
 ## 4.2.0: 16th December 2026
 
 Völva 4.2 adds a stacking-fault analysis for layered structures (opt-in), indexing against a CIF or a cell, and a redesigned desktop application. It is checked against NIST's certified line-profile standard SRM 1979, against SRM 660c as a sample with no size broadening, and on a grid of synthetic explicit-stack patterns (VALIDATION.md, sections 7 and 8). Analyses without a phase still give exactly what 4.1.3 gave for the shipped examples, which a regression test checks; one fix to how overlapping peaks are grouped can change other patterns (under *Fixed*). This release also carries the changes prepared for 4.1.4, listed at the end of this section; there will be no separate 4.1.4.

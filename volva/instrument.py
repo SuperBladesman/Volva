@@ -40,9 +40,19 @@ import numpy as np
 from . import __version__
 from . import constants as C
 from .background import auto_half_width, local_noise, noise_sigma, snip
+from .wording import count
 from .io import Pattern
 from .peaks import PeakFit, detect_peaks, fit_all
 from .profiles import decompose, voigt_integral_breadth
+
+
+def monochromatic(wl: dict) -> bool:
+    """No Kα2 line: a synchrotron or monochromated wavelength, as a pdCIF records it."""
+    return not (wl.get("ratio", 0) > 0 and abs(wl.get("ka2", 0) - wl.get("ka1", 0)) > 1e-7)
+
+
+def _signed(v: float) -> str:
+    return f"{'+' if v >= 0 else '−'} {abs(v):.3e}"
 
 
 @dataclass
@@ -84,6 +94,11 @@ class InstrumentProfile:
     warnings: list = field(default_factory=list)
 
     # ------------------------------------------------------------------
+    @property
+    def is_nominal(self) -> bool:
+        """Parameters typed in or taken from an instrument's defaults, with no calibration pattern behind them."""
+        return not self.peaks and not self.source_file
+
     def _theta(self, tt):
         return np.deg2rad(np.asarray(tt, float) / 2.0)
 
@@ -192,19 +207,28 @@ class InstrumentProfile:
         return prof
 
     def summary(self) -> str:
-        lines = [
-            f"Instrument profile: {self.name}",
-            f"  Standard: {self.standard}   file: {self.source_file}",
-            f"  Created: {self.created}   Völva {self.volva_version}",
-            f"  Wavelength Kα1 = {self.wavelength.get('ka1', float('nan')):.6f} nm, "
-            f"doublet {'fitted' if self.doublet else 'not fitted'}",
-            f"  Range: {self.two_theta_range[0]:.1f}–{self.two_theta_range[1]:.1f}° 2θ, "
-            f"{len(self.peaks)} peaks",
-        ]
+        if monochromatic(self.wavelength):
+            wl = f"  Wavelength {self.wavelength.get('ka1', float('nan')):.6f} nm (monochromatic)"
+        else:
+            wl = (f"  Wavelength Kα1 = {self.wavelength.get('ka1', float('nan')):.6f} nm, "
+                  f"doublet {'fitted' if self.doublet else 'not fitted'}")
+        if self.is_nominal:
+            lines = [f"Instrument profile: {self.name}",
+                     "  Nominal parameters, no calibration pattern",
+                     f"  Created: {self.created}   Völva {self.volva_version}",
+                     wl,
+                     f"  Range: {self.two_theta_range[0]:.1f}–{self.two_theta_range[1]:.1f}° 2θ"]
+        else:
+            lines = [f"Instrument profile: {self.name}",
+                     f"  Standard: {self.standard}   file: {self.source_file}",
+                     f"  Created: {self.created}   Völva {self.volva_version}",
+                     wl,
+                     f"  Range: {self.two_theta_range[0]:.1f}–{self.two_theta_range[1]:.1f}° 2θ, "
+                     f"{len(self.peaks)} peaks"]
+        fit = "" if self.is_nominal else f"  (R² = {self.r2_F:.3f}, RMS {self.rms_F:.4f}°)"
         if self.profile_model == "total":
             if self.f_model == "caglioti":
-                lines.append(f"  FWHM:  FWHM² = {self.FU:.3e} tan²θ + {self.FV:.3e} tanθ + {self.FW:.3e}  "
-                             f"(R² = {self.r2_F:.3f}, RMS {self.rms_F:.4f}°)")
+                lines.append(f"  FWHM:  FWHM² = {self.FU:.3e} tan²θ {_signed(self.FV)} tanθ {_signed(self.FW)}{fit}")
             else:
                 lines.append(f"  FWHM:  quadratic in 2θ (Caglioti not positive)  (R² = {self.r2_F:.3f}, "
                              f"RMS {self.rms_F:.4f}°)")
@@ -438,8 +462,8 @@ def calibrate_from_standard(pattern: Pattern, wl: dict, doublet: bool = True,
             "for the calibration scan.")
     if at_bound[keep].sum() >= 2 or eta_scatter > 0.08:
         prof.warnings.append(
-            f"Peak shape (η) of the standard is noisy (scatter {eta_scatter:.2f}; {int(at_bound[keep].sum())} "
-            f"peak(s) at η = 0 or 1). A constant or smoothed η is used, but a calibration scan with a finer "
+            f"Peak shape (η) of the standard is noisy (scatter {eta_scatter:.2f}; "
+            f"{count(int(at_bound[keep].sum()), 'peak')} at η = 0 or 1). A constant or smoothed η is used, but a calibration scan with a finer "
             f"step (≤ {np.median(F) / 5:.3f}°) and longer counting would define it better.")
     prof.position_check = _position_check(used, standard, wl)
     if prof.position_check.get("ok") is False:

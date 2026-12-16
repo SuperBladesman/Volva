@@ -13,6 +13,7 @@ from typing import Dict, List
 
 import numpy as np
 
+from .wording import count
 from . import constants as C
 from .correction import CorrectedPeak
 from .methods import MethodResult
@@ -37,6 +38,8 @@ class Interpretation:
     headline_key: str = ""
     headline_size_sys: float = np.nan
     size_range: tuple = (np.nan, np.nan)
+    size_range_n: int = 0    # how many methods' sizes the range spans
+    strain_upper: float = np.nan   # the 2σ bound the headline quotes when strain is not resolved
     strain_state: str = ""   # "resolved", "not_resolved", "inconsistent", "unknown"
     d_max: float = np.nan
     anisotropic: bool = False
@@ -57,6 +60,12 @@ def _t(val, err):
     return val / err
 
 
+# The six methods' advice on which size to quote; a stacking verdict, whose sizes come from the family fit,
+# takes these sentences out of the Strain finding (faults._comparison_only).
+SCHERRER_ADVICE = " Size-only analysis (Scherrer) is appropriate."
+SIZE_STRAIN_ADVICE = "; use a size-strain method"
+
+
 def interpret(methods: Dict[str, MethodResult], peaks: List[CorrectedPeak],
               has_profile: bool, size_label: str = "L_vol", setup_critical=None) -> Interpretation:
     out = Interpretation()
@@ -66,7 +75,7 @@ def interpret(methods: Dict[str, MethodResult], peaks: List[CorrectedPeak],
     for c in (setup_critical or []):
         out.findings.insert(0, Finding("critical", "Setup", c))
     if setup_critical:
-        out.headline = ("UNRELIABLE — setup mismatch (see findings). No size or strain is reported until the "
+        out.headline = ("UNRELIABLE: setup mismatch (see findings). No size or strain is reported until the "
                         "radiation / Kα2 setting matches the instrument profile.")
         out.headline_size = np.nan
         out.headline_key = ""
@@ -99,7 +108,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     n_near = sum("near_resolution_limit" in p.flags and not p.resolution_limited for p in used)
     if n_near:
         out.add("warning", "Resolution",
-                f"{n_near} reflection(s) are broadened by less than the resolution threshold relative to the "
+                f"{count(n_near, 'reflection is', 'reflections are')} broadened by less than the resolution threshold relative to the "
                 "instrument; their sizes are the least certain and most sensitive to the calibration.")
     if len(valid) >= 2:
         s = np.array([np.sin(p.theta) for p in valid])
@@ -109,7 +118,8 @@ def _interpret(out, methods, peaks, has_profile, size_label):
                     f"sin θ spans only {span:.2f}: intercepts and slopes of the linear plots are poorly constrained.")
     n_ov = sum("overlapped" in p.fit.flags for p in used)
     if n_ov:
-        out.add("info", "Overlap", f"{n_ov} reflection(s) were fitted as part of overlapping groups; their widths are less certain.")
+        out.add("info", "Overlap", f"{count(n_ov, 'reflection was', 'reflections were')} fitted as part of overlapping "
+                                   f"groups; {'its width is' if n_ov == 1 else 'their widths are'} less certain.")
 
     # ------------------------------------------------------------ all resolution-limited
     sch = methods.get("scherrer")
@@ -132,9 +142,11 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         if m > C.LORENTZ_FRACTION_HIGH:
             txt = f"Sample profiles are mostly Lorentzian (mean fraction {m:.2f}): typical of size broadening."
         elif m < C.LORENTZ_FRACTION_LOW:
-            txt = f"Sample profiles are mostly Gaussian (mean fraction {m:.2f}): typical of strain / defect broadening."
+            txt = (f"Sample profiles are mostly Gaussian (mean fraction {m:.2f}): strain or defect broadening gives "
+                   "this, and so can a narrow spread of crystallite sizes.")
         else:
-            txt = f"Sample profiles are mixed (mean Lorentzian fraction {m:.2f}): size and strain both contribute."
+            txt = (f"Sample profiles are mixed (mean Lorentzian fraction {m:.2f}): size broadening alone can give "
+                   "this, as can size and strain together, so the shape does not separate them.")
         out.add("info", "Profile shape", txt)
 
     # ------------------------------------------------------------ is the profile SHAPE determined?
@@ -210,18 +222,18 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         names_yes = ", ".join(n for n, e in evidence if e) or "none"
         if n_yes == 0:
             out.strain_state = "not_resolved"
-            out.add("ok", "Strain", "No method finds material strain. Size-only analysis (Scherrer) is appropriate.")
+            out.add("ok", "Strain", "No method finds material strain." + SCHERRER_ADVICE)
         elif n_yes / len(evidence) <= C.STRAIN_EVIDENCE_NONE:
             out.strain_state = "not_resolved"
             out.add("ok", "Strain",
                     f"Only {names_yes} indicates strain; the other {len(evidence) - n_yes} tests do not. "
                     "Treated as not resolved (a lone small strain is typical of the approximations in that "
-                    "method). Size-only analysis (Scherrer) is appropriate.")
+                    "method)." + SCHERRER_ADVICE)
         elif n_yes > C.STRAIN_EVIDENCE_RESOLVED * len(evidence):
             out.strain_state = "resolved"
             out.add("info", "Strain",
-                    f"Strain broadening is detected ({names_yes}). Scherrer sizes are therefore lower bounds; "
-                    "use a size-strain method.")
+                    f"Strain broadening is detected ({names_yes}). Scherrer sizes are therefore lower bounds"
+                    + SIZE_STRAIN_ADVICE + ".")
         else:
             out.strain_state = "inconsistent"
             out.add("warning", "Strain",
@@ -326,6 +338,7 @@ def _interpret(out, methods, peaks, has_profile, size_label):
     if sizes:
         v = np.array(list(sizes.values()))
         out.size_range = (float(v.min()), float(v.max()))
+        out.size_range_n = len(v)
         spread = (v.max() - v.min()) / np.median(v)
         if len(v) >= 3:
             if spread < C.METHODS_AGREE_SPREAD:
@@ -436,6 +449,8 @@ def _interpret(out, methods, peaks, has_profile, size_label):
         else:
             ul = [u for u in ul if np.isfinite(u) and u > 0]
             st = (f"; strain not resolved (< {100 * max(ul):.3f} %)" if ul else "; strain negligible")
+            if ul:
+                out.strain_upper = float(max(ul))
         n_txt = f"mean ± SD over {pick.n} reflections" if pick.n > 1 else "single reflection, ± propagated uncertainty"
         out.headline = (f"{size_label} = {pick.size_nm:.1f} ± {pick.size_err:.1f} nm "
                         f"(Scherrer, {n_txt}){st}.")

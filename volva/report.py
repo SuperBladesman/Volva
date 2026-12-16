@@ -22,7 +22,9 @@ from . import __version__
 from . import constants as C
 from .citation import citation, in_text
 from .methods import _bound
-from .pipeline import AnalysisResult, _effective_doublet
+from .pipeline import AnalysisResult, _effective_doublet, monochromatic
+from .faults import CONTROL_TEXT, projection_text, unaffected_text
+from .wording import count, verb
 
 LEVEL_MARK = {"critical": "✗✗", "warning": "⚠", "info": "·", "ok": "✓"}
 
@@ -62,17 +64,30 @@ def provenance(res: AnalysisResult) -> dict:
     }
 
 
+def _profile_line(res, ip) -> str:
+    if not ip:
+        return "Instrument profile: NONE (sizes are lower bounds)"
+    if res.profile is not None and res.profile.is_nominal:
+        return f"Instrument profile: {ip['name']}: nominal parameters, no calibration pattern"
+    return f"Instrument profile: {ip['name']} from {ip['source_file']} (SHA-256 {ip['source_sha256'][:16]}…)"
+
+
+def _wavelength_text(res) -> str:
+    wl = res.wavelength
+    if monochromatic(wl):
+        return f"λ = {wl['ka1']:.6f} nm (monochromatic)"
+    return f"λ(Kα1) = {wl['ka1']:.6f} nm; Kα2 {'fitted' if res.settings.doublet else 'not fitted'}"
+
+
 def _header_lines(res):
     pv = provenance(res)
     ip = pv["instrument_profile"]
     return [
-        f"Völva {__version__} — crystallite size and strain analysis",
+        f"Völva {__version__}: crystallite size and strain analysis",
         f"Run: {res.timestamp}",
         f"Sample: {res.pattern.name}  (SHA-256 {res.pattern.sha256[:16]}…)",
-        (f"Instrument profile: {ip['name']} from {ip['source_file']} (SHA-256 {ip['source_sha256'][:16]}…)"
-         if ip else "Instrument profile: NONE — sizes are lower bounds"),
-        f"λ(Kα1) = {res.wavelength['ka1']:.6f} nm; Kα2 {'fitted' if res.settings.doublet else 'not fitted'}; "
-        f"K = {res.settings.K:.4g} ({res.settings.size_label}); breadth = integral breadth",
+        _profile_line(res, ip),
+        f"{_wavelength_text(res)}; K = {res.settings.K:.4g} ({res.settings.size_label}); breadth = integral breadth",
     ]
 
 
@@ -211,14 +226,22 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
         S.append("No instrument profile was used, so instrumental broadening is included in the sample breadths "
                  "and every size is a lower bound.")
     else:
-        std = prof.standard if prof.standard and not prof.standard.startswith("Other") else "a line-profile standard"
-        S.append(f"The instrumental contribution was determined from {std} measured with the same optics.")
+        if prof.is_nominal:
+            name = prof.name.replace(" (", ", ").replace(")", "")      # no brackets inside brackets
+            S.append(f"The instrumental contribution was taken from nominal instrument parameters ({name}), "
+                     "not from a standard measured with the same optics.")
+        else:
+            std = (prof.standard if prof.standard and not prof.standard.startswith("Other")
+                   else "a line-profile standard")
+            S.append(f"The instrumental contribution was determined from {std} measured with the same optics.")
         if prof.profile_model == "total":
             fw = ("a Caglioti function, FWHM² = U tan²θ + V tan θ + W" if prof.f_model == "caglioti"
                   else "a quadratic in 2θ")
             c = list(prof.eta_coef or [])
             eta = "linear in 2θ" if len(c) > 1 and c[1] != 0 else "constant"
-            S.append(f"The full widths at half maximum of its reflections were fitted with {fw}, and the pseudo-Voigt "
+            what = ("The instrumental full width at half maximum was described by" if prof.is_nominal else
+                    "The full widths at half maximum of its reflections were fitted with")
+            S.append(f"{what} {fw}, and the pseudo-Voigt "
                      f"mixing parameter η was taken as {eta}; the instrumental Gaussian and Lorentzian widths at each "
                      "angle were obtained from these by the Thompson–Cox–Hastings relations.")
         else:
@@ -238,11 +261,20 @@ def methods_text(res: AnalysisResult, with_citation: bool = True) -> str:
     else:
         conv = "Sizes are volume-weighted column lengths (L_vol), from integral breadths with K = 1"
     S.append(f"{conv}, by {_ALL_METHODS}.")
-    src = "the peak fits and the instrument calibration" if prof is not None else "the peak fits"
+    if prof is None:
+        src = "the peak fits"
+    elif prof.is_nominal:
+        src = (f"the peak fits and the instrument parameters (an assumed {100 * C.INST_REL_UNC_FLOOR:g} % of the "
+               "instrumental Gaussian and Lorentzian widths, which does not cover any difference between the "
+               "nominal and the actual instrument)")
+    else:
+        src = "the peak fits and the instrument calibration"
     unc = f"Uncertainties from {src} were propagated by Monte Carlo ({s.mc_samples} draws, fixed seed)"
     if prof is not None:
-        unc += ("; the calibration was also treated as a systematic uncertainty, by repeating every method with the "
-                "instrument profile shifted by ±1σ, uniformly and as a tilt in tan θ")
+        what = "this uncertainty was also treated as systematic" if prof.is_nominal else \
+            "the calibration was also treated as a systematic uncertainty"
+        unc += (f"; {what}, by "
+                "repeating every method with the instrument profile shifted by ±1σ, uniformly and as a tilt in tan θ")
     S.append(unc + ".")
 
     if res.stacking is not None:
@@ -282,14 +314,19 @@ def _indexing_sentences(res: AnalysisResult, used) -> list:
         if tried:
             got = [a.hkl for a in tried if a.accepted]
             miss = [a.hkl for a in tried if not a.accepted]
-            t = (f"{len(tried)} {ix.primary} reflection(s) missed by detection were fitted at their calculated "
-                 f"positions, with the centre held within {C.GUIDED_CENTRE_FWHM:g} × the expected FWHM and "
-                 f"accepted at an area significance of {C.GUIDED_AREA_SIGMA:g}σ")
-            t += f": {_join(got)} accepted" if got else ": none accepted"
-            t += f"; {_join(miss)} not detected." if miss else "."
+            one = len(tried) == 1
+            t = (f"{count(len(tried), ix.primary + ' reflection', ix.primary + ' reflections', start=True)} missed "
+                 f"by detection {verb(len(tried))} tried at {'its' if one else 'their'} calculated "
+                 f"position{'' if one else 's'}, with the centre held within {C.GUIDED_CENTRE_FWHM:g} × the "
+                 f"expected FWHM and accepted at an area significance of {C.GUIDED_AREA_SIGMA:g}σ")
+            t += f": {_join(got)} accepted" if got else ": none was detected"
+            t += f"; {_join(miss)} not detected." if miss and got else "."
             S.append(t)
         if used:
-            S.append(f"Of the {len(res.peaks)} fitted peaks, {len(used)} were used: the {ix.primary} reflections "
+            which = (f"All {len(used)} fitted peaks were used" if len(used) == len(res.peaks) > 1 else
+                     "The one fitted peak was used" if len(used) == len(res.peaks) == 1 else
+                     f"Of the {count(len(res.peaks), 'fitted peak')}, {len(used)} {verb(len(used))} used")
+            S.append(f"{which}: the {ix.primary} reflection{'' if len(used) == 1 else 's'} "
                      + _join([p.hkl for p in used]) + ".")
         else:
             S.append(f"None of the {len(res.peaks)} fitted peaks was used.")
@@ -490,7 +527,7 @@ def stacking_lines(res: AnalysisResult) -> list:
                  f"{lab} along c {st.L_c:.1f} ± {st.L_c_err:.1f} nm, in-plane {st.L_ab:.1f} ± {st.L_ab_err:.1f} nm; "
                  + "; ".join(f"B_rod ({k}) {1000 * v:.2f} ± {1000 * st.B_rod_err[k]:.2f} × 10⁻³ nm⁻¹"
                              for k, v in st.B_rod.items())
-                 + (f"; strain e {st.strain_S / 2:.2e} ± {st.strain_S_err / 2:.1e}" if st.strain_in_fit else "")
+                 + (f"; strain e {50 * st.strain_S:.3f} ± {50 * st.strain_S_err:.3f} %" if st.strain_in_fit else "")
                  + (f"; cross strain s {1000 * st.cross_s:.2f} ± {1000 * st.cross_s_err:.2f} × 10⁻³" if st.cross_in_fit
                     else "")
                  + f"; χ² {st.chi2:.1f} for {st.dof} degrees of freedom")
@@ -508,14 +545,17 @@ def stacking_lines(res: AnalysisResult) -> list:
             for p in fr.probabilities:
                 L.append(f"    p ({p.model}) {p.value:.4f} ± {p.err:.4f}, {p.method}"
                          + ("" if p.in_range else ", OUT OF RANGE") + (f"; {p.note}" if p.note else ""))
-            for name, t in (("projection", fr.projection), ("unaffected", fr.unaffected)):
+            for name, t in (("affected lines (projection test)", fr.projection),
+                            ("unaffected lines", fr.unaffected)):
                 if t.get("tested"):
-                    L.append(f"    {name} test: χ² {t['chi2']:.1f} for {t['dof']} d.o.f., p = {t['p']:.3g}"
+                    say = (projection_text(fr) if t is fr.projection else unaffected_text(fr))
+                    L.append(f"    {say}: χ² {t['chi2']:.1f} for {t['dof']} d.o.f., p = {t['p']:.3g}"
                              f" ({'passed' if t['passed'] else 'FAILED'})")
                 else:
-                    L.append(f"    {name} test: {t.get('note', 'not run')}")
-            L.append(f"    control test: {fr.control.get('status')}"
-                     + (f" {fr.control.get('lines')}" if fr.control.get('lines') else "")
+                    L.append(f"    {name[0].upper() + name[1:]}: {t.get('note', 'not run')}")
+            L.append(f"    {CONTROL_TEXT.get(fr.control.get('status'), 'Control lines: ' + str(fr.control.get('status')))}"
+                     + (" (" + ", ".join(f"{a} {b:+.1f}σ" for a, b in fr.control["lines"]) + ")"
+                        if fr.control.get('lines') else "")
                      + (f"; {fr.control['note']}" if fr.control.get('note') else ""))
             j = fr.joint
             if j.get("tested"):
@@ -534,11 +574,13 @@ def stacking_lines(res: AnalysisResult) -> list:
                 L.append(f"    hand over: {h}")
             for c in getattr(fr, "cautions", []):
                 L.append(f"    caution: {c}")
-    L.append(f"  {'family':<18} {'lines':<28} {'size / nm':>14} {'strain / %':>16}  method")
+    wl = max([28] + [len(", ".join(f.lines)) for f in st.families])
+    wf = max([10] + [len(st.family_fit_text(f)) for f in st.families])
+    ww = max([33] + [len(f.wh_text) for f in st.families])
+    L.append(f"  {'family':<18} {'lines':<{wl}} {'family fit':<{wf}}  {'Williamson–Hall within the family':<{ww}}  role")
     for f in st.families:
-        sz = f"{f.size_nm:.1f} ± {f.size_err:.1f}" if np.isfinite(f.size_nm) else "—"
-        e = f"{100 * f.strain:.3f} ± {100 * f.strain_err:.3f}" if np.isfinite(f.strain) else "—"
-        L.append(f"  {f.family:<18} {', '.join(f.lines):<28} {sz:>14} {e:>16}  {f.method}")
+        L.append(f"  {f.family:<18} {', '.join(f.lines):<{wl}} {st.family_fit_text(f):<{wf}}  {f.wh_text:<{ww}}  "
+                 f"{st.family_role(f)}")
     L.append(f"  {'2θ':>8} {'hkl':<9} {'family':<18} {'F':>6} {'φ/°':>6} {'β*L/nm⁻¹':>11} {'model':>8} "
              f"{'excess':>9} {'±':>7}  fit")
     for r in st.lines:

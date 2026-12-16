@@ -37,7 +37,9 @@ w.copy_methods_text()
 assert QApplication.clipboard().text().startswith("Crystallite size and microstrain were determined"), "methods text not copied"
 assert "Methods text" in w.txt_result.toPlainText()
 # verdict above the headline, tooltips on every tab, keyboard and table stepping
-assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.txt_result.toPlainText()
+assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.strip_chip.toolTip()
+assert w.result.interpretation.headline not in w.txt_result.toPlainText(), "the headline is repeated in the details"
+assert not w.btn_open_results.isVisible(), "'Open results' shown on the Results tab"
 assert all(w.tabs.tabToolTip(i) for i in range(w.tabs.count())), "a tab has no tooltip"
 assert "Assumes" in w.tabs.tabToolTip([w.tabs.tabText(i) for i in range(w.tabs.count())].index("Voigt W-H"))
 w.peak_index = 0
@@ -98,6 +100,8 @@ assert st is not None and st.faults is not None and st.faults.verdict_key, "no s
 print("stacking:", st.faults.verdict_key, "|", w.result.interpretation.headline[:160])
 rv = w.results_view
 assert rv.tiles.count() >= 4, "the results dashboard has no tiles"
+assert rv.fam.horizontalHeaderItem(3).text().startswith("Williamson"), "families table columns"
+assert "Reflection families" not in w.txt_result.toPlainText(), "the families table is shown twice"
 assert "Control lines" in rv.tests.text() or "control" in rv.tests.text().lower()
 assert any(w.table.item(r, 4) and w.table.item(r, 4).text() for r in range(w.table.rowCount())), "no families in table"
 # an edit re-runs the fault analysis off the GUI thread, and the table and dashboard follow
@@ -108,6 +112,14 @@ while (w._rerun_timer.isActive() or w._thread is not None or getattr(w, "_rerun_
         and time.time() - t0 < 300:
     app.processEvents(); time.sleep(0.02)
 assert sum(p.use for p in w.result.peaks) == n_used - 1 and w.result.stacking is not None, "rerun lost"
+# a 2θ limit typed by hand applies it; monochromatic radiation from a file has no Kα2 to fit
+w._setting_range = False
+w.chk_range.setChecked(False); w.sp_tmax.setValue(100.0); assert w.chk_range.isChecked(), "typed limit not applied"
+w.pattern.wavelength = {"ka1": 0.041419, "ka2": 0.041419, "ratio": 0.0}
+w.cmb_wl.setCurrentText("From file"); w._show_file_wavelength()
+assert not w.chk_doublet.isChecked() and not w.chk_doublet.isEnabled() and abs(w.sp_ka1.value() - 0.041419) < 1e-9
+w.cmb_wl.setCurrentText("Cu Ka"); assert w.chk_doublet.isEnabled()
+w.chk_range.setChecked(False)
 # long names wrap or elide instead of widening the window
 long = "x" * 180 + ".xy"
 w.lbl_title.setText(long); w.lbl_sample.setText(soft(long)); app.processEvents()
@@ -116,5 +128,12 @@ if out:
     for name in ("Results", "Faults", "Pattern"):
         w.tabs.setCurrentIndex([w.tabs.tabText(i) for i in range(w.tabs.count())].index(name)); app.processEvents()
         w.grab().save(os.path.join(out, f"stacking_{name}.png"))
+    w.tabs.setCurrentWidget(w.refl_tab); app.processEvents()
+    w.grab().save(os.path.join(out, "stacking_Reflections.png"))
+# a new analysis clears everything but the instrument profile
+prof = w.profile
+w.new_analysis(confirm=False)
+assert w.result is None and w.pattern is None and not w.phases and w.stacking == "none" and w.profile is prof
+assert w.table.rowCount() == 0 and not w.strip.isVisible() and not w.chk_range.isChecked()
 print("GUI smoke test passed")
 w.close()

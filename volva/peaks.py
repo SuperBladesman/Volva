@@ -21,6 +21,7 @@ from scipy.signal import find_peaks, savgol_filter
 from . import constants as C
 from .background import noise_sigma
 from .profiles import pv_integral_breadth
+from .wording import count
 
 
 def split_pvoigt(x, amplitude=1.0, center=0.0, sigma=0.1, fraction=0.5, skew=0.0):
@@ -145,7 +146,7 @@ def detect_peaks(two_theta, y_sub, wl, doublet=True,
                                fwhm_est=max(fw, 2 * step),
                                prominence=float(props["prominences"][k]), snr=snr))
     if log is not None and (n_weak or n_narrow):
-        log.append(f"  Detection: {n_weak} feature(s) below the local noise threshold and {n_narrow} "
+        log.append(f"  Detection: {count(n_weak, 'feature')} below the local noise threshold and {n_narrow} "
                    "narrower than the instrument allows were ignored")
     cands = _merge_split(cands, log)
     if doublet and wl.get("ratio", 0) > 0 and wl["ka2"] != wl["ka1"]:

@@ -12,6 +12,9 @@ Nature Communications 11, 5444. https://doi.org/10.1038/s41467-020-19160-7
 
 from __future__ import annotations
 
+import os
+import tempfile
+
 DARK = dict(
     page="#0D1925", band="#0F2236", card="#0F2236", rule="#1A446D", divider="#122D48",
     text="#ECEDEE", body="#C5C9D2", label="#A3B1CA", quiet="#7494C9",
@@ -38,8 +41,24 @@ def chip_style(t: dict, level: str) -> str:
     return f"background:{t[bg]};color:{t[fg]};border-radius:6px;padding:4px 10px;font-weight:700"
 
 
+def _arrow(direction: str, colour: str) -> str:
+    """Path of a small SVG chevron in this colour, written once to the temporary folder: Qt style sheets take
+    an arrow only as an image, and a styled spin box otherwise shows blank buttons on Windows."""
+    folder = os.path.join(tempfile.gettempdir(), "volva_gui")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"arrow_{direction}_{colour.lstrip('#')}.svg")
+    if not os.path.exists(path):
+        pts = "2,7 6,3 10,7" if direction == "up" else "2,3 6,7 10,3"
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(f'<svg xmlns="http://www.w3.org/2000/svg" width="12" height="10" viewBox="0 0 12 10">'
+                    f'<polyline points="{pts}" fill="none" stroke="{colour}" stroke-width="1.6" '
+                    f'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return path.replace("\\", "/")
+
+
 def stylesheet(name: str = "dark") -> str:
     t = THEMES.get(name, DARK)
+    up, down = _arrow("up", t["label"]), _arrow("down", t["label"])
     return f"""
 * {{ font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }}
 QMainWindow, QDialog, QWidget#page {{ background: {t['page']}; color: {t['body']}; }}
@@ -69,6 +88,15 @@ QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; }}
 QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox {{ background: {t['input']}; color: {t['text']};
     border: 1px solid {t['rule']}; border-radius: 6px; padding: 4px 6px; min-height: 22px; }}
 QLineEdit:disabled, QDoubleSpinBox:disabled {{ color: {t['label']}; }}
+QAbstractSpinBox {{ padding-right: 20px; }}
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ subcontrol-origin: border; width: 18px;
+    background: transparent; border: none; border-left: 1px solid {t['divider']}; }}
+QAbstractSpinBox::up-button {{ subcontrol-position: top right; }}
+QAbstractSpinBox::down-button {{ subcontrol-position: bottom right; }}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{ background: {t['selection']}; }}
+QAbstractSpinBox::up-arrow {{ image: url("{up}"); width: 10px; height: 8px; }}
+QAbstractSpinBox::down-arrow {{ image: url("{down}"); width: 10px; height: 8px; }}
+QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::down-arrow:disabled {{ image: none; }}
 QComboBox QAbstractItemView {{ background: {t['band']}; color: {t['text']}; selection-background-color: {t['selection']}; }}
 QPushButton {{ background: transparent; color: {t['text']}; border: 1px solid {t['rule']}; border-radius: 8px;
                padding: 6px 12px; min-height: 22px; }}

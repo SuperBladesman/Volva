@@ -1,0 +1,46 @@
+{
+  "name": "APS 11-BM nominal (GSAS-II default)",
+  "created": "2026-12-16",
+  "volva_version": "4.2.0",
+  "wavelength": {
+    "ka1": 0.041419,
+    "ka2": 0.041419,
+    "ratio": 0.0
+  },
+  "doublet": false,
+  "standard": "none (nominal parameters)",
+  "source_file": "",
+  "source_sha256": "",
+  "note": "GSAS-II defaultIparms.py, APS 30keV 11BM; not a run-specific calibration.",
+  "two_theta_range": [
+    1.0,
+    50.0
+  ],
+  "U": 0.0,
+  "V": 0.0,
+  "W": 0.0,
+  "X": 0.0,
+  "Y": 0.0,
+  "profile_model": "total",
+  "FU": 0.0006449041367929731,
+  "FV": -6.986923580044249e-05,
+  "FW": 3.4934617900221245e-05,
+  "f_model": "caglioti",
+  "f_poly": [],
+  "eta_coef": [
+    0.0
+  ],
+  "rms_F": 0.0,
+  "rms_eta": 0.0,
+  "r2_F": 0.0,
+  "r2_eta": 0.0,
+  "g_model": "caglioti",
+  "l_model": "tan_sec",
+  "rms_G": 0.0,
+  "rms_L": 0.0,
+  "r2_G": 0.0,
+  "r2_L": 0.0,
+  "peaks": [],
+  "position_check": {},
+  "warnings": []
+}
