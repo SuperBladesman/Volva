@@ -1,0 +1,25 @@
+instrument,L_vol_true,seed,verdict,headline_size
+NIST 660c lab,10,0,Size resolved; no strain resolved,10.0709
+NIST 660c lab,10,1,Size resolved; no strain resolved,10.0552
+NIST 660c lab,10,2,Size resolved; no strain resolved,10.0668
+NIST 660c lab,20,0,Size resolved; no strain resolved,20.0278
+NIST 660c lab,20,1,Size resolved; no strain resolved,20.028
+NIST 660c lab,20,2,Size resolved; no strain resolved,20.0638
+NIST 660c lab,50,0,Size resolved; no strain resolved,49.9631
+NIST 660c lab,50,1,Size resolved; no strain resolved,50.0631
+NIST 660c lab,50,2,Size resolved; no strain resolved,50.0211
+NIST 660c lab,100,0,Size resolved; no strain resolved,99.83
+NIST 660c lab,100,1,Size resolved; no strain resolved,100.128
+NIST 660c lab,100,2,Size resolved; no strain resolved,99.1642
+Shipped synthetic,10,0,Size resolved; no strain resolved,10.0648
+Shipped synthetic,10,1,Size resolved; no strain resolved,10.0525
+Shipped synthetic,10,2,Size resolved; no strain resolved,10.0615
+Shipped synthetic,20,0,Size resolved; no strain resolved,20.0132
+Shipped synthetic,20,1,Size resolved; no strain resolved,20.0244
+Shipped synthetic,20,2,Size resolved; no strain resolved,20.027
+Shipped synthetic,50,0,Size resolved; no strain resolved,49.9109
+Shipped synthetic,50,1,Size resolved; no strain resolved,49.9741
+Shipped synthetic,50,2,Size resolved; no strain resolved,50.0529
+Shipped synthetic,100,0,Size resolved; no strain resolved,99.6707
+Shipped synthetic,100,1,Size resolved; no strain resolved,100.16
+Shipped synthetic,100,2,Size resolved; no strain resolved,99.9888
