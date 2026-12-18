@@ -9,6 +9,19 @@ description = "XRD crystallite size and microstrain analysis with Voigt-based in
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "N. Reeves-McLaren, University of Sheffield" }]
+keywords = [
+    "X-ray diffraction",
+    "powder diffraction",
+    "crystallite size",
+    "microstrain",
+    "line profile analysis",
+    "Scherrer equation",
+    "Williamson-Hall",
+    "Halder-Wagner",
+    "stacking faults",
+    "layered oxides",
+    "indexing",
+]
 dependencies = [
     "numpy>=1.22",
     "scipy>=1.9",

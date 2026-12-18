@@ -191,10 +191,10 @@
     "5864_60_nm_025.cif"
    ],
    "headlines": [
-    "Faulted (two-layer stacking of ZnO): L_vol along c 192.6 \u00b1 10.6 nm, in-plane 213.2 \u00b1 13.6 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 190.1 \u00b1 16.2 nm; fault probability 0.00155 \u00b1 0.00022 if persistent (growth) faults or 0.00027 \u00b1 0.00015 if isolated (deformation) faults.",
-    "Faulted (two-layer stacking of ZnO): L_vol along c 188.3 \u00b1 10.6 nm, in-plane 206.6 \u00b1 13.2 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 192.8 \u00b1 17.4 nm; fault probability 0.00164 \u00b1 0.00022 if persistent (growth) faults or 0.00016 \u00b1 0.00015 if isolated (deformation) faults.",
-    "Faulted (two-layer stacking of ZnO): L_vol along c 177.4 \u00b1 9.4 nm, in-plane 195.8 \u00b1 11.8 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 177.6 \u00b1 14.8 nm; fault probability 0.00173 \u00b1 0.00021 if persistent (growth) faults or 0.00022 \u00b1 0.00015 if isolated (deformation) faults.",
-    "Faulted (two-layer stacking of ZnO): L_vol along c 182.8 \u00b1 9.9 nm, in-plane 199.7 \u00b1 12.3 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 181.6 \u00b1 15.4 nm; fault probability 0.00163 \u00b1 0.00021 if persistent (growth) faults or 0.00029 \u00b1 0.00015 if isolated (deformation) faults."
+    "Two-layer stacking faults in ZnO: L_vol along c 192.6 \u00b1 10.6 nm, in-plane 213.2 \u00b1 13.6 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 190.1 \u00b1 16.2 nm; fault probability 0.00155 \u00b1 0.00022 if persistent (growth) faults or 0.00027 \u00b1 0.00015 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 188.3 \u00b1 10.6 nm, in-plane 206.6 \u00b1 13.2 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 192.8 \u00b1 17.4 nm; fault probability 0.00164 \u00b1 0.00022 if persistent (growth) faults or 0.00016 \u00b1 0.00015 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 177.4 \u00b1 9.4 nm, in-plane 195.8 \u00b1 11.8 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 177.6 \u00b1 14.8 nm; fault probability 0.00173 \u00b1 0.00021 if persistent (growth) faults or 0.00022 \u00b1 0.00015 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 182.8 \u00b1 9.9 nm, in-plane 199.7 \u00b1 12.3 nm (fitted to 3 00l, 3 hk0 and 22 affected lines); stacking coherence length \u039b_c = 181.6 \u00b1 15.4 nm; fault probability 0.00163 \u00b1 0.00021 if persistent (growth) faults or 0.00029 \u00b1 0.00015 if isolated (deformation) faults."
    ],
    "faults": [
     {
