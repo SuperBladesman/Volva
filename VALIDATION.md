@@ -54,9 +54,9 @@ Re-run the SRM 1979 check after any of the following:
 - a new instrument profile made with a different standard lot;
 - any Völva release that changes `profiles.py`, `peaks.py`, `correction.py` or `methods.py`.
 
-## 7. Stacking faults (4.2): validation against DIFFaX — first run, not yet passed
+## 7. Stacking faults (4.2): validation on synthetic patterns
 
-**Status, 15th December 2026: in progress. The fault analysis is not yet validated, and the results below are reported as found.**
+**Status, 18th December 2026: for ABC stacking on laboratory Cu Kα data, the validation grid (#65, below) sets a working range. Faults are detected from a twin probability of about 0.025; reported probabilities carry an offset of about +0.01, which Völva does not subtract; between 0.05 and 0.10 the value less that offset is within 5 % of the truth; sizes come back 2–8 % low. Two-layer stacking was tested on a small synthetic sample and on NIST's SRM 1979 ZnO, against information values only (§8). The fault analysis has not yet been tested on measured patterns of a layered oxide. The earlier runs below are kept as found.**
 
 ### Generator
 Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of a typical laboratory scan over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
@@ -214,7 +214,7 @@ This is a count of in-plane spacings, not a threshold, and every pattern here ge
 
 ## 8. Certified data: NIST SRM 1979 and SRM 660c (15th December 2026)
 
-**Status: per-line ⟨L⟩vol passed for both powders; ⟨L⟩area passed for the 15 nm powder and is 15 % low for the 60 nm powder, for the reason given below.** Development version on branch `srm1979-validation` (after 4.1.3).
+**Status: per-line ⟨L⟩vol passed for both powders; ⟨L⟩area passed for the 15 nm powder and is 15 % low for the 60 nm powder, for the reason given below.** First run on a development version after 4.1.3; rerun with 4.3.0 on 18th December 2026, with identical per-line results (only the wording of the 60 nm headlines changed).
 
 ### Data
 NIST released the data behind both certificates (data release mds2-2269, https://doi.org/10.18434/M32269):

@@ -1,4 +1,4 @@
-"""Diagnose 'DLL load failed while importing QtCore'. Run inside the volva41 env:
+"""Diagnose 'DLL load failed while importing QtCore'. Run inside the volva env:
     python windows\\diagnose_qt.py
 and paste the output."""
 import ctypes

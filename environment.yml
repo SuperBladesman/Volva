@@ -1,8 +1,8 @@
-# Völva 4.1 environment. Versions pinned to those used for the 4.1.0 test run
+# Völva environment. Versions pinned to those used for the 4.1.0 test run
 # (the test suite also passes with numpy 1.26 / scipy 1.11 / lmfit 1.2).
 #   conda env create -f environment.yml
-#   conda activate volva41
-name: volva41
+#   conda activate volva
+name: volva
 channels:
   - conda-forge
 dependencies:

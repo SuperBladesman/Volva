@@ -2,8 +2,8 @@
 setlocal
 REM =====================================================================
 REM  Build the stand-alone Windows version of Volva 4.1.
-REM  Run from Anaconda Prompt, inside the volva41 environment:
-REM      conda activate volva41
+REM  Run from Anaconda Prompt, inside the volva environment:
+REM      conda activate volva
 REM      build_windows.bat
 REM  Output goes to %USERPROFILE%\Volva_build (outside Google Drive):
 REM      dist\Volva\Volva.exe               the application folder

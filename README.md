@@ -20,7 +20,7 @@ Völva measures crystallite size and microstrain from the broadening of powder X
 
 It runs as a desktop application, as a command line for batches of patterns, and as a Python package, on Windows, macOS and Linux. It is written for anyone measuring crystallite size on a laboratory diffractometer who needs a number they can defend.
 
-> **Validation status.** On NIST's own certification data for SRM 1979 (ZnO, APS 11-BM), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder, with a median ratio of 0.996 and 0.999 (development version, with the nominal 11-BM instrument profile because the run-specific one is not published; details in [VALIDATION.md](VALIDATION.md)). A sharp LaB₆ standard (SRM 660c) analysed as a sample gives no size, only a lower bound. Validate it on your own diffractometer with the protocol in [VALIDATION.md](VALIDATION.md) before you report results.
+> **Validation status.** On NIST's own certification data for SRM 1979 (ZnO, APS 11-BM), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder, with a median ratio of 0.996 and 0.999 (4.3.0, with the nominal 11-BM instrument profile because the run-specific one is not published; details in [VALIDATION.md](VALIDATION.md)). A sharp LaB₆ standard (SRM 660c) analysed as a sample gives no size, only a lower bound. Validate it on your own diffractometer with the protocol in [VALIDATION.md](VALIDATION.md) before you report results.
 
 ## What Völva does, and why
 
@@ -127,7 +127,7 @@ With Anaconda, from Anaconda Prompt in a copy of the repository:
 
 ```bat
 conda env create -f environment.yml
-conda activate volva41
+conda activate volva
 python -m pytest -q
 python -m volva
 ```
@@ -137,7 +137,7 @@ python -m volva
 For PCs without Anaconda, build a stand-alone app once, on any Windows PC that has it:
 
 ```bat
-conda activate volva41
+conda activate volva
 build_windows.bat
 ```
 
@@ -338,7 +338,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 129 tests, in under a minute on a laptop:
+`python -m pytest` runs 163 tests, in a minute or two on a laptop (one needs GSAS-II with its DIFFaX binary and is skipped without it):
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength.
@@ -387,7 +387,7 @@ The current version is **4.3.0**. [CHANGELOG.md](CHANGELOG.md) describes each ch
 
 ## Citing Völva
 
-Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.1.3 is [10.5281/zenodo.24293732](https://doi.org/10.5281/zenodo.24293732). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) has the details in machine-readable form, and GitHub's "Cite this repository" button reads it.
+Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.3.0 is [10.5281/zenodo.25299091](https://doi.org/10.5281/zenodo.25299091). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) lists every release's DOI in machine-readable form, and GitHub's "Cite this repository" button reads it.
 
 ## Contributing
 
