@@ -1,7 +1,7 @@
 @echo off
 setlocal
 REM =====================================================================
-REM  Build the stand-alone Windows version of Volva 4.1.
+REM  Build the stand-alone Windows version of Volva.
 REM  Run from Anaconda Prompt, inside the volva environment:
 REM      conda activate volva
 REM      build_windows.bat

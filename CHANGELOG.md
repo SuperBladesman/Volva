@@ -4,9 +4,9 @@
 
 ### Changed
 - Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
-- The conda environment is now called `volva` (was `volva41`) in `environment.yml`, the README, `launch_volva.bat` and `build_windows.bat`. An environment made from the old file can be renamed with `conda rename -n volva41 volva`, or made again.
+- The conda environment is now called `volva` (was `volva41`) in `environment.yml`, the README, `launch_volva.bat`, `build_windows.bat` and `windows/diagnose_qt.py`; the two batch files no longer call it Völva 4.1. An environment made from the old file can be renamed with `conda rename -n volva41 volva`, or made again.
 - Keywords are the same in `.zenodo.json`, `CITATION.cff` and `pyproject.toml` (which had none), with "Scherrer equation" in place of "Scherrer".
-- VALIDATION.md §7 (#82): the status line and heading now follow the validation grid of 16th December, which sets a working range for ABC stacking on laboratory data; the earlier runs are kept as found. §8: the SRM 1979 and SRM 660c checks were rerun with 4.3.0, with identical per-line results.
+- VALIDATION.md §7 (#82): the status line and heading now follow the validation grid of 16th December, which sets a working range for ABC stacking on laboratory data; the earlier runs are kept as found. §8: the SRM 1979 and SRM 660c checks were rerun with 4.3.0, with identical per-line results. README: the validation grid's generator is named.
 
 ### Fixed
 - The Zenodo DOIs of 4.2.0, 4.2.1 and 4.3.0 were missing (#82) from `volva/citation.py` and `CITATION.cff`, so the Methods text of those versions gave the DOI for all versions and said the version had none of its own.
