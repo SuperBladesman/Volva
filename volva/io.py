@@ -171,10 +171,10 @@ def _load_xrdml(path: str) -> Pattern:
     dps = find_all(root, "dataPoints")
     if not dps:
         raise LoadError("XRDML contains no dataPoints block.")
-    tt_all, I_all = [], []
+    scans = []
     for dp in dps:
-        pos = None
-        counting_time = None
+        pos = time = inten = tag = None
+        att = 1.0
         for ch in dp:
             t = _strip_ns(ch.tag)
             if t == "positions" and ch.get("axis") == "2Theta":
@@ -187,30 +187,91 @@ def _load_xrdml(path: str) -> Pattern:
                     pos = (float(sp[0].text), float(ep[0].text))
             elif t == "commonCountingTime":
                 try:
-                    counting_time = float(ch.text)
+                    time = float(ch.text)
                 except (TypeError, ValueError):
                     pass
-        inten = None
-        for ch in dp:
-            t = _strip_ns(ch.tag)
-            if t in ("counts", "intensities"):
-                inten = np.array(ch.text.split(), float)
+            elif t in ("beamAttenuationFactors", "commonBeamAttenuationFactor"):
+                att = np.array((ch.text or "1").split(), float)
+            elif t in ("counts", "intensities") and inten is None:
+                tag, inten = t, np.array(ch.text.split(), float)
                 unit = (ch.get("unit") or "").lower()
-                if t == "intensities" and counting_time and ("cps" in unit or "per second" in unit):
-                    inten = inten * counting_time   # cps -> counts (SNIP works in counting statistics)
-                break
         if inten is None or pos is None:
             continue
+        if tag == "intensities" and time and ("cps" in unit or "per second" in unit):
+            inten = inten * time   # cps -> counts (SNIP works in counting statistics)
         if isinstance(pos, tuple):
             pos = np.linspace(pos[0], pos[1], len(inten))
-        tt_all.append(pos)
-        I_all.append(inten)
-    if not tt_all:
+        if len(pos) != len(inten):
+            raise LoadError(f"XRDML scan has {len(pos)} positions but {len(inten)} intensities.")
+        if tag == "intensities":
+            att = 1.0
+        elif np.size(att) not in (1, len(inten)):
+            raise LoadError(f"XRDML scan has {np.size(att)} attenuation factors but {len(inten)} intensities.")
+        order = np.argsort(pos, kind="stable")
+        scans.append(dict(tt=pos[order], I=inten[order], att=np.broadcast_to(att, len(inten))[order], time=time))
+    if not scans:
         raise LoadError("XRDML has no 2Theta scan with counts.")
-    tt = np.concatenate(tt_all)
-    I = np.concatenate(I_all)
-    return Pattern(two_theta=tt, intensity=I, wavelength=wl,
-                   meta={"format": "xrdml"})
+    meta = {"format": "xrdml"}
+    # <counts> are what the detector saw behind the attenuator, <intensities> are already corrected for it; real
+    # files of schema 2.1 and 1.0 with an automatic attenuator show both. One factor for every point changes nothing.
+    factors = np.unique(np.concatenate([s["att"] for s in scans]))
+    if len(factors) > 1:
+        for s in scans:
+            s["I"] = s["I"] * s["att"]
+        meta["note_attenuator"] = ("XRDML: counts multiplied by the beam attenuator's factors in the file ("
+                                   + ", ".join(f"{f:g}" for f in factors) + ").")
+    tt, I = _join_scans(scans, meta)
+    return Pattern(two_theta=tt, intensity=I, wavelength=wl, meta=meta)
+
+
+def _join_scans(scans, meta):
+    """One pattern from an XRDML file's scans: repeats on one grid are added, and ranges that follow on are joined.
+    Scans are never interleaved: two scans of different counts, sorted together by angle, would read as noise."""
+    groups = []
+    for s in scans:
+        for g in groups:
+            if len(g["tt"]) == len(s["tt"]) and np.allclose(g["tt"], s["tt"], rtol=0, atol=0.1 * _step(s["tt"])):
+                g["I"], g["n"] = g["I"] + s["I"], g["n"] + 1
+                g["time"] = g["time"] + s["time"] if g["time"] and s["time"] else None
+                break
+        else:
+            groups.append(dict(s, n=1))
+    repeats = [g for g in groups if g["n"] > 1]
+    if repeats:
+        meta["warning_repeats"] = (
+            f"The file holds {count(max(g['n'] for g in repeats), 'repeat scan')} of one range, which were added "
+            "together. If they were measured under different conditions (a temperature or time series, say), export "
+            "each scan and analyse it separately.")
+    groups.sort(key=lambda g: (g["tt"][0], g["tt"][-1]))
+    out = groups[0]
+    tt, I = out["tt"], out["I"]
+    for a, g in zip(groups, groups[1:]):
+        lo, hi = g["tt"][0], tt[-1]
+        if g["tt"][-1] <= hi:
+            raise LoadError(
+                "Two scans in this XRDML file cover the same angles on different grids "
+                f"({_span(a)} and {_span(g)}), so they cannot be added. Export the scan you want on its own.")
+        if lo < hi:                                     # a short overlap: change over in the middle of it
+            mid = (lo + hi) / 2
+            tt, I = tt[tt <= mid], I[tt <= mid]
+            k = g["tt"] > mid
+            g = dict(g, tt=g["tt"][k], I=g["I"][k])
+        tt, I = np.concatenate([tt, g["tt"]]), np.concatenate([I, g["I"]])
+    times = {round(g["time"], 6) for g in groups if g["time"]}
+    if len(times) > 1:
+        meta["warning_join"] = (
+            "The file's scans have different counting times ("
+            + ", ".join(f"{_span(g)}: {g['time']:g} s" for g in groups if g["time"])
+            + "), so the intensity steps where they join. Limit 2θ to one of them, or export them on one scale.")
+    return tt, I
+
+
+def _step(tt):
+    return float(np.median(np.diff(tt))) if len(tt) > 1 else 0.0
+
+
+def _span(scan):
+    return f"{scan['tt'][0]:.2f}–{scan['tt'][-1]:.2f}°"
 
 
 # ---------------------------------------------------------------------------

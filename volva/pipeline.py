@@ -17,7 +17,7 @@ from .correction import CorrectedPeak, correct_peaks
 from .wording import count, verb
 from .diagnostics import Interpretation, interpret
 from .instrument import InstrumentProfile, monochromatic
-from .io import Pattern
+from .io import LoadError, Pattern
 from .methods import MethodResult, run_methods
 from .peaks import Candidate, PeakFit, detect_peaks, fit_all
 
@@ -165,6 +165,9 @@ def run_analysis(pattern: Pattern, profile: Optional[InstrumentProfile],
         m &= tt >= settings.two_theta_min
     if settings.two_theta_max is not None:
         m &= tt <= settings.two_theta_max
+    if m.sum() < 20:
+        raise LoadError(f"The 2θ limits leave {count(int(m.sum()), 'point')} of this pattern "
+                        f"({tt.min():.2f}–{tt.max():.2f}°): at least 20 are needed.")
     tt, I = tt[m], I[m]
     res.two_theta, res.intensity = tt, I
 

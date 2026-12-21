@@ -54,8 +54,11 @@ def provenance(res: AnalysisResult) -> dict:
         "instrument_profile": None if prof is None else {
             "name": prof.name, "standard": prof.standard, "source_file": prof.source_file,
             "source_sha256": prof.source_sha256, "created": prof.created,
-            "U": prof.U, "V": prof.V, "W": prof.W, "X": prof.X, "Y": prof.Y,
-            "g_model": prof.g_model, "l_model": prof.l_model, "note": prof.note},
+            "profile_model": prof.profile_model, "note": prof.note,
+            **({"f_model": prof.f_model, "FU": prof.FU, "FV": prof.FV, "FW": prof.FW, "f_poly": prof.f_poly,
+                "eta_coef": prof.eta_coef} if prof.profile_model == "total" else
+               {"g_model": prof.g_model, "l_model": prof.l_model, "U": prof.U, "V": prof.V, "W": prof.W,
+                "X": prof.X, "Y": prof.Y})},
         "wavelength_nm": res.wavelength,
         "settings": res.settings.to_dict(),
         "K": res.settings.K,
