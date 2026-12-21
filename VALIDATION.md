@@ -325,3 +325,37 @@ Scan 100a calibrated the instrument; the other 19 scans were analysed as samples
 - The run-specific 11-BM instrument profile, to settle the 60 nm ⟨L⟩area.
 - The IUCr CPD ceria round robin (Balzar *et al.*, 2004): its data could not be fetched from here.
 - Laboratory data on SRM 1979 (the protocol in §§1–5) on the instruments Völva will be used on.
+
+## 9. Quadrature against component-wise removal of the instrument (18th December 2026)
+
+**Status: a benchmark, not a pass or fail test. Script `validation/quadrature_benchmark.py`; outputs in `validation/results_quadrature/` (`summary.json` and one CSV per part).**
+
+A common way to remove the instrument's contribution is to subtract the standard's total peak width from the observed one in quadrature, FWHM_s = (FWHM_obs² − FWHM_inst²)^½. That is exact only when both profiles are Gaussian. Völva removes the instrument component by component: Gaussian widths in quadrature, Lorentzian widths linearly. That is exact for Voigt profiles, because the convolution of two Voigt functions is a Voigt function whose Gaussian widths add in quadrature and whose Lorentzian widths add linearly. This section measures what the difference does to a size.
+
+**Instruments.** NIST's SRM 660c laboratory scan 100a (divergent beam, Cu Kα, graphite analyser; data release mds2-2269), calibrated by Völva: Gaussian FWHM 0.054°, 0.048° and 0.049° and Lorentzian FWHM 0.033°, 0.040° and 0.076° at 2θ = 25°, 60° and 120°. For comparison, the shipped synthetic profile (`examples/SYNTHETIC_LaB6_profile.json`).
+
+**Sample.** CeO₂, 13 reflections from 25° to 120° 2θ, size broadening only: a Lorentzian whose integral breadth gives the stated ⟨L⟩vol.
+
+**Three parts.**
+- **A, exact algebra.** Observed widths computed exactly, with no fit and no noise; both corrections applied. Component-wise removal recovers the sample width exactly by construction.
+- **B, through the fit.** Synthetic patterns with the same instrument (Cu Kα doublet, Poisson noise, three noise draws per size, 200 Monte Carlo draws) analysed by Völva. For each fitted line, the sample width from Völva's correction and the one from quadrature subtraction of the fitted total widths are compared with the truth. The patterns use Völva's own Voigt model, so this part shows that fitting does not change the conclusion of part A; it does not test the model.
+- **C, measured data.** NIST's SRM 1979 patterns (§8), nominal 11-BM profile; both corrections applied to the same fits.
+
+A size from either correction divided by the true size equals the true sample width divided by the corrected width, whatever constant then turns a width into a size.
+
+**Size from the correction / true size** (median over lines; in part B, range over 39 lines from three draws):
+
+| ⟨L⟩vol | A: NIST 660c lab, quadrature | A: shipped profile, quadrature | B: NIST 660c lab, quadrature | B: NIST 660c lab, component-wise | B: Völva's reported ⟨L⟩vol |
+|---|---|---|---|---|---|
+| 5 nm | 0.97 | 0.98 | | | |
+| 10 nm | 0.94 | 0.96 | 0.94 (0.93–0.95) | 1.00 (0.98–1.02) | 10.1 nm |
+| 20 nm | 0.89 | 0.92 | 0.89 (0.88–0.90) | 1.00 (0.97–1.01) | 20.0–20.1 nm |
+| 50 nm | 0.77 | 0.81 | 0.77 (0.75–0.79) | 1.00 (0.96–1.02) | 50.0–50.1 nm |
+| 100 nm | 0.64 | 0.68 | 0.64 (0.62–0.66) | 1.00 (0.92–1.04) | 99.2–100.1 nm |
+| 200 nm | 0.50 | 0.54 | | | |
+
+- **Quadrature makes sizes too small, by more as the crystallites grow.** On the NIST laboratory instrument the shortfall is 6 % at 10 nm, 23 % at 50 nm and 36 % at 100 nm. It grows as the instrument becomes a larger share of the observed width: mostly because the instrument's Lorentzian part should be subtracted linearly, and partly because a Lorentzian sample width does not add to a Gaussian one in quadrature (the cause of part C's 5.5 %). In part B Völva kept every line at every size fitted (10–100 nm); at 200 nm, which was not fitted, the observed FWHM is still 1.28–1.47 times the instrument's.
+- **The fit does not change this.** Part B's medians reproduce part A's to within 0.01 (single lines differ by up to 0.03). Völva's component-wise correction recovers the true width, per line within −8 % to +4 % as a size, and its reported ⟨L⟩vol within 1 %.
+- **On SRM 1979 the two corrections cannot be told apart by the certificate.** Quadrature gives sizes 0.2 % smaller than component-wise removal for the 15 nm powder and 5.5 % smaller for the 60 nm powder (medians over every fitted single line of every bottle; 0.1 % and 5.3 % over the certified lines alone), and both agree with the certified ⟨L⟩vol within its uncertainty for the same lines (21 of 22 and 22 of 22). The nominal 11-BM profile is narrow and has no Lorentzian part; the 5.5 % comes from the sample's own Lorentzian part, which quadrature on total widths also mishandles. A test that separates the two corrections on measured data needs a laboratory instrument and a certified powder (§§1–5).
+
+Not covered: sample profiles with a Gaussian part (strain, or a broad size distribution; parts A and B use a pure Lorentzian sample, so the percentages above hold for that case), asymmetric instrument profiles and instruments other than the two above. The comparison is of FWHM; the guide (docs/guide/04-instrument.md) also discusses quadrature on integral breadths. Rerun with `python validation/quadrature_benchmark.py --srm660c FOLDER --srm1979 FOLDER` on the unpacked zips of mds2-2269.

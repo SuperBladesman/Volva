@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- **Benchmark: quadrature against component-wise removal of the instrument** (#84). `validation/quadrature_benchmark.py` applies both corrections to exact widths, to Völva's fits of synthetic CeO₂ patterns and to NIST's SRM 1979 patterns, with a laboratory instrument profile calibrated from NIST's SRM 660c data. On that instrument, quadrature subtraction makes sizes 6 % too small at 10 nm, 23 % at 50 nm and 36 % at 100 nm; Völva's correction recovers them within 1 %. On SRM 1979 both corrections agree with the certificate (VALIDATION.md §9).
+
 ### Changed
 - Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
 - The conda environment is now called `volva` (was `volva41`) in `environment.yml`, the README, `launch_volva.bat`, `build_windows.bat` and `windows/diagnose_qt.py`; the two batch files no longer call it Völva 4.1. An environment made from the old file can be renamed with `conda rename -n volva41 volva`, or made again.
