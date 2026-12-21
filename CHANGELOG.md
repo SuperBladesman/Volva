@@ -5,6 +5,20 @@
 ### Changed
 - Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
 
+### Fixed
+Found in a code audit of 4.3.0 (#86). Each has a test that failed on 4.3.0.
+
+- **The fault verdict no longer replaces a safety stop.** With a stacking model on, a setup mismatch (*Not reported*) or a missing instrument profile (*Lower bound only*) was overwritten by *Faulted*, with sizes and fault probabilities. Those verdicts now stand, and faults are not assessed; the family fit stays in the report, marked for diagnosis only. **Results made with a stacking model on, and either no instrument profile or a radiation or Kα₂ setting that differs from the profile's, should be run again.**
+- **Repeat scans in one XRDML file are added together, with a warning,** not sorted into each other by angle. That needs the same grid, point for point: a scan inside another's range that does not match it, such as an aborted repeat, is left out with a warning, and one with a different step is refused. Partly overlapping ranges change over in the middle of the overlap, with a warning. **Results from XRDML files that hold repeat scans should be run again.**
+- XRDML `counts` recorded behind an automatic beam attenuator are multiplied by the file's attenuation factors. `intensities` are already corrected and are left alone.
+- A batch no longer overwrites one sample's results with another's of the same file name: the folder, then the extension, is added to the names that repeat.
+- In the application, a pattern or profile cannot be opened while an analysis runs. Before, the new sample's name could stand beside the old one's result, and a stacking re-run ended in an error.
+- The instrument curve is refitted after the last round of outlier rejection; before, it could still include the last peaks rejected. Profiles are unchanged unless peaks were rejected in the third round.
+- Calibrating with *From file* on a pattern that records no wavelength is refused; it used Cu Kα without saying so.
+- The Methods text quotes no method after a setup mismatch.
+- The session file holds the verdict, and its provenance records the instrument model in use (F_U, F_V, F_W and η), not the zeros of the 4.1.0 model.
+- On the command line, a missing standard, a file that is not a profile, *Custom* without `--ka1` and 2θ limits that leave no data give a message, not a traceback, and a damaged file no longer stops a batch.
+
 ## 4.3.0: 16th December 2026
 
 Völva 4.3.0 adds a guide to the theory behind every step, which opens beside the results from inside the application, and follows up the first use of 4.2.1: residuals in units of the counting noise, real subscripts, clearer instrument and phases steps, and peaks left out by hand that stay out when the pattern is analysed again. No computed number changes for an analysis without such choices; the 4.1.3 regression test still checks every one.

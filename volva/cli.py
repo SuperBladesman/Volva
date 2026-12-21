@@ -14,7 +14,9 @@ import glob
 import re
 import os
 import sys
+import traceback
 import warnings
+from collections import Counter
 
 from . import __version__
 from . import constants as C
@@ -30,10 +32,39 @@ def _wl(args, pattern=None):
     return resolve_wavelength(s, pattern)
 
 
+def _fail(message):
+    print(message, file=sys.stderr)
+    return 2
+
+
+def _result_names(files):
+    """The base name of each sample's results: its file name, with its folder or extension where names repeat."""
+    path = {f: os.path.splitext(os.path.abspath(f)) for f in files}
+    parts = {f: (os.path.basename(os.path.dirname(p)), os.path.basename(p), e.lstrip(".")) for f, (p, e) in path.items()}
+    names = {f: stem for f, (_, stem, _) in parts.items()}
+    for longer in (lambda d, s, e: f"{d}_{s}", lambda d, s, e: f"{d}_{s}_{e}"):
+        seen = Counter(n.lower() for n in names.values())          # Windows and macOS ignore case in file names
+        names = {f: longer(*parts[f]) if seen[n.lower()] > 1 else n for f, n in names.items()}
+    used, out = set(), {}
+    for f, n in names.items():
+        k, name = 2, n
+        while name.lower() in used:
+            name, k = f"{n}_{k}", k + 1
+        used.add(name.lower())
+        out[f] = name
+    return out
+
+
 def cmd_calibrate(args):
     from .instrument import calibrate_from_standard
-    from .io import load_pattern
-    pat = load_pattern(args.standard)
+    from .io import LoadError, load_pattern
+    try:
+        pat = load_pattern(args.standard)
+    except LoadError as e:
+        return _fail(str(e))
+    if args.wavelength == "From file" and not pat.wavelength:
+        return _fail(f"{pat.name} records no wavelength, and a profile must not rest on a guessed one: give "
+                     "--wavelength.")
     wl = _wl(args, pat)
     prof, log, fits, bg = calibrate_from_standard(
         pat, wl, doublet=not args.no_doublet, standard=args.standard_type, name=args.name or "",
@@ -97,7 +128,10 @@ def cmd_analyse(args):
     from .io import LoadError, load_pattern
     from .pipeline import AnalysisSettings, run_analysis
     from .report import write_bundle
-    prof = InstrumentProfile.load(args.profile) if args.profile else None
+    try:
+        prof = InstrumentProfile.load(args.profile) if args.profile else None
+    except (OSError, ValueError, TypeError) as e:
+        return _fail(f"Instrument profile not read ({args.profile}): {e}")
     if prof is None:
         print("WARNING: no instrument profile (--profile); sizes will be lower bounds.", file=sys.stderr)
     phases = _phases(args)
@@ -112,6 +146,11 @@ def cmd_analyse(args):
     files = []
     for pat in args.samples:
         files.extend(sorted(glob.glob(pat)) or [pat])
+    once = {}
+    for f in files:                                       # each file once, in the order given
+        once.setdefault(os.path.normcase(os.path.abspath(f)), f)
+    files = list(once.values())
+    names = _result_names(files)
     status = 0
     for fpath in files:
         try:
@@ -131,8 +170,17 @@ def cmd_analyse(args):
             s.custom_ka1 = args.ka1
             s.custom_ka2 = args.ka2 or args.ka1
             s.custom_ratio = args.ratio if args.ka2 else 0.0
-        res = run_analysis(pat, prof, s)
-        paths = write_bundle(res, args.output, figures=not args.no_figures)
+        try:
+            res = run_analysis(pat, prof, s)
+            paths = write_bundle(res, args.output, base=names[fpath], figures=not args.no_figures)
+        except LoadError as e:
+            print(f"{fpath}: {e}", file=sys.stderr)
+            status = 1
+            continue
+        except Exception:                       # a fault in Völva: show it in full, and go on to the next sample
+            print(f"{fpath}: the analysis failed.\n{traceback.format_exc()}", file=sys.stderr)
+            status = 1
+            continue
         print(f"{pat.name}: {res.interpretation.headline}")
         for w in res.warnings:
             print(f"   ⚠ {w}")
@@ -216,6 +264,8 @@ def main(argv=None):
         from .gui.app import main as gui_main
         return gui_main()
     args = build_parser().parse_args(argv)
+    if getattr(args, "wavelength", None) == "Custom" and not (args.ka1 or 0) > 0:
+        return _fail("--wavelength Custom needs --ka1, the wavelength in nm.")
     if args.cmd == "calibrate":
         return cmd_calibrate(args)
     if args.cmd in ("analyse", "analyze"):

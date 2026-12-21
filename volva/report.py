@@ -54,8 +54,11 @@ def provenance(res: AnalysisResult) -> dict:
         "instrument_profile": None if prof is None else {
             "name": prof.name, "standard": prof.standard, "source_file": prof.source_file,
             "source_sha256": prof.source_sha256, "created": prof.created,
-            "U": prof.U, "V": prof.V, "W": prof.W, "X": prof.X, "Y": prof.Y,
-            "g_model": prof.g_model, "l_model": prof.l_model, "note": prof.note},
+            "profile_model": prof.profile_model, "note": prof.note,
+            **({"f_model": prof.f_model, "FU": prof.FU, "FV": prof.FV, "FW": prof.FW, "f_poly": prof.f_poly,
+                "eta_coef": prof.eta_coef} if prof.profile_model == "total" else
+               {"g_model": prof.g_model, "l_model": prof.l_model, "U": prof.U, "V": prof.V, "W": prof.W,
+                "X": prof.X, "Y": prof.Y})},
         "wavelength_nm": res.wavelength,
         "settings": res.settings.to_dict(),
         "K": res.settings.K,
@@ -436,6 +439,8 @@ def session_dict(res: AnalysisResult) -> dict:
     it = res.interpretation
     d = {
         "provenance": provenance(res),
+        "verdict": it.verdict if it else "",
+        "verdict_level": it.verdict_level if it else "",
         "headline": it.headline if it else "",
         "findings": [dict(level=f.level, topic=f.topic, text=f.text) for f in (it.findings if it else [])],
         "warnings": res.warnings,
@@ -521,6 +526,8 @@ def stacking_lines(res: AnalysisResult) -> list:
     L = ["", "STACKING AND REFLECTION FAMILIES",
          f"  {st.phase}: {st.model} stacking, a = {10 * st.a_nm:.4f} Å, c = {10 * st.c_nm:.4f} Å, "
          f"layer spacing d = {10 * st.layer_nm:.4f} Å"]
+    if res.interpretation is not None and res.interpretation.verdict_level == "critical":
+        L.append(f"  FOR DIAGNOSIS ONLY, not to be quoted. {res.interpretation.verdict}.")
     if st.fit_ok:
         what = "isotropic" if st.isotropic else (f"{st.shape}" + (" about c" if st.shape != "cylinder" else ""))
         extra = (", with strain" if st.strain_in_fit else "") + (", with a–c cross strain" if st.cross_in_fit else "")
@@ -599,6 +606,8 @@ def write_families_csv(res: AnalysisResult, path: str):
         for h in _header_lines(res):
             f.write(f"# {h}\n")
         f.write(f"# Stacking model: {st.model}; phase {st.phase}; layer spacing {10 * st.layer_nm:.4f} Å\n")
+        if res.interpretation is not None:
+            f.write(f"# Verdict: {res.interpretation.verdict}\n")
         w = csv.writer(f)
         w.writerow(["family", "lines", "size_nm", "size_err_nm", "size_from", "strain", "strain_err", "method"])
         for s in st.families:

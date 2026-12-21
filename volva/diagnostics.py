@@ -77,8 +77,9 @@ def interpret(methods: Dict[str, MethodResult], peaks: List[CorrectedPeak],
     if setup_critical:
         out.headline = ("UNRELIABLE: setup mismatch (see findings). No size or strain is reported until the "
                         "radiation / Kα2 setting matches the instrument profile.")
-        out.headline_size = np.nan
-        out.headline_key = ""
+        out.headline_size = out.headline_size_err = np.nan
+        out.headline_strain = out.headline_strain_err = out.strain_upper = np.nan
+        out.headline_key = out.headline_method = ""
         out.set_verdict("Not reported: the settings do not match the instrument profile", "critical")
     return out
 

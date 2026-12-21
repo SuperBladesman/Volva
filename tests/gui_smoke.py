@@ -201,6 +201,41 @@ if out:
         w.show_guide(anchor); app.processEvents()
         w.dock_guide.grab().save(os.path.join(out, f"guide_{anchor}.png"))
 w.dock_guide.hide()
+# while an analysis runs, the pattern and profile stay as they were given to it (audit of 4.3.0)
+first, second = os.path.join(ex, "SYNTHETIC_CeO2_Lvol34nm.xy"), os.path.join(ex, "SYNTHETIC_CeO2_Lvol34nm_strain0.106pc.xy")
+
+
+def finish():
+    t0 = time.time()
+    while w._thread is not None and time.time() - t0 < 300:
+        app.processEvents(); time.sleep(0.02)
+    app.processEvents()
+
+
+w.new_analysis(confirm=False)
+w._load_pattern_file(first); w.analyse()
+held = w.profile
+w._load_pattern_file(second); w._load_profile_file(os.path.join(ex, "SYNTHETIC_LaB6_profile.json"))
+assert "running" in w.statusBar().currentMessage(), "no word of why the file was not opened"
+finish()
+assert w.pattern.path == w.result.pattern.path == os.path.abspath(first), "another sample's name beside the result"
+assert w.profile is held is w.result.profile
+w._load_pattern_file(second)
+assert w.pattern.path == os.path.abspath(second) and w.result is None, "loading stayed blocked after the analysis"
+w.analyse(); finish()
+stale = w.result
+w.result = None
+w._reran(stale)                                       # a re-run whose result was cleared changes nothing
+assert w.result is None
+# under a safety stop the tiles do not show the family fit's sizes or a fault probability
+w._load_pattern_file(tmp)
+w.phases, w.stacking = [P3], "auto"
+w.cmb_wl.setCurrentText("Cu Ka"); w.chk_doublet.setChecked(False)
+w.analyse(); finish()
+assert w.result.interpretation.verdict_level == "critical" and w.result.stacking.fit_ok, "not the case this tests"
+assert w.results_view.tiles.count() == 0, "sizes shown under a setup mismatch"
+assert "Not reported" in w.strip_chip.text(), w.strip_chip.text()
+w.chk_doublet.setChecked(True)
 # a new analysis clears everything but the instrument profile
 prof = w.profile
 w.new_analysis(confirm=False)

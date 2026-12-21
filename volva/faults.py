@@ -591,6 +591,13 @@ def apply_verdict(res) -> None:
     it = res.interpretation
     if st is None or it is None:
         return
+    if it.verdict_level == "critical":
+        # a setup mismatch or a missing instrument profile makes the breadths themselves wrong, and with them the
+        # family fit: that verdict and headline stand, and no fault probability is given
+        # (the record of a joint fit is kept: the Methods text describes the family fit from it)
+        st.faults = FaultResult(st.model, reason=f"{it.verdict[0].lower() + it.verdict[1:]}, so the breadths that "
+                                                 "the fault analysis and the family fit rest on are not the sample's "
+                                                 "own", joint=st.faults.joint if st.faults is not None else {})
     fr = st.faults
     model = f"{st.model} stacking of {st.phase}"
     faults_in = f"{st.model[0].upper() + st.model[1:]} stacking faults in {st.phase}"
@@ -598,9 +605,11 @@ def apply_verdict(res) -> None:
         reason = fr.reason if fr is not None else st.fit_note
         fr_key = "not assessed"
         it.add("info", "Stacking faults", f"Faults not assessed for {model}: {reason}. The family table is in the "
-                                          "report; the verdict is the six methods'.")
+                                          "report" + (", for diagnosis only." if it.verdict_level == "critical" else
+                                                      "; the verdict is the six methods'."))
         if fr is not None:
-            fr.verdict, fr.verdict_level, fr.verdict_key = "Faults not assessed: too few single lines", "info", fr_key
+            short = "Faults not assessed" + ("" if it.verdict_level == "critical" else ": too few single lines")
+            fr.verdict, fr.verdict_level, fr.verdict_key = short, "info", fr_key
         return
     tests = [f"{projection_text(fr).lower()} (p = {fr.projection['p']:.2g})" if fr.projection.get("tested")
              else "affected lines: not testable",

@@ -121,6 +121,8 @@ def test_no_cell_gives_the_4_1_3_numbers():
         want = _reword(json.load(f))
     got = _normal(rs.snapshot())
     assert got.keys() == want.keys()
+    for name in got:                       # added to the session file in 4.3.1; 4.1.3 had neither
+        assert {got[name]["session"].pop(k, None) for k in ("verdict", "verdict_level")} != {None}
     for name in want:
         for part in want[name]:
             d = close(got[name][part], want[name][part])

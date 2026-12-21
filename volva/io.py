@@ -54,6 +54,15 @@ def file_sha256(path: str) -> str:
 
 def load_pattern(path: str) -> Pattern:
     """Load a pattern from disk. Raises LoadError with a readable message."""
+    try:
+        return _load(path)
+    except LoadError:
+        raise
+    except (ValueError, TypeError, AttributeError, IndexError, OSError) as e:      # a damaged or unusual file
+        raise LoadError(f"{os.path.basename(path)} could not be read ({type(e).__name__}: {e}).") from e
+
+
+def _load(path: str) -> Pattern:
     if not os.path.isfile(path):
         raise LoadError(f"File not found: {path}")
     ext = os.path.splitext(path)[1].lower()
@@ -171,10 +180,10 @@ def _load_xrdml(path: str) -> Pattern:
     dps = find_all(root, "dataPoints")
     if not dps:
         raise LoadError("XRDML contains no dataPoints block.")
-    tt_all, I_all = [], []
+    scans = []
     for dp in dps:
-        pos = None
-        counting_time = None
+        pos = time = inten = tag = None
+        att = 1.0
         for ch in dp:
             t = _strip_ns(ch.tag)
             if t == "positions" and ch.get("axis") == "2Theta":
@@ -187,30 +196,114 @@ def _load_xrdml(path: str) -> Pattern:
                     pos = (float(sp[0].text), float(ep[0].text))
             elif t == "commonCountingTime":
                 try:
-                    counting_time = float(ch.text)
+                    time = float(ch.text)
                 except (TypeError, ValueError):
                     pass
-        inten = None
-        for ch in dp:
-            t = _strip_ns(ch.tag)
-            if t in ("counts", "intensities"):
-                inten = np.array(ch.text.split(), float)
+            elif t in ("beamAttenuationFactors", "commonBeamAttenuationFactor"):
+                att = np.array((ch.text or "").split() or [1.0], float)
+            elif t in ("counts", "intensities") and inten is None:
+                tag, inten = t, np.array((ch.text or "").split(), float)
                 unit = (ch.get("unit") or "").lower()
-                if t == "intensities" and counting_time and ("cps" in unit or "per second" in unit):
-                    inten = inten * counting_time   # cps -> counts (SNIP works in counting statistics)
-                break
-        if inten is None or pos is None:
+        if inten is None or pos is None or not len(inten):
             continue
+        if tag == "intensities" and time and ("cps" in unit or "per second" in unit):
+            inten = inten * time   # cps -> counts (SNIP works in counting statistics)
         if isinstance(pos, tuple):
             pos = np.linspace(pos[0], pos[1], len(inten))
-        tt_all.append(pos)
-        I_all.append(inten)
-    if not tt_all:
+        if len(pos) != len(inten):
+            raise LoadError(f"XRDML scan has {len(pos)} positions but {len(inten)} intensities.")
+        if tag == "intensities":
+            att = 1.0
+        elif np.size(att) not in (1, len(inten)):
+            raise LoadError(f"XRDML scan has {np.size(att)} attenuation factors but {len(inten)} intensities.")
+        order = np.argsort(pos, kind="stable")
+        scans.append(dict(tt=pos[order], I=inten[order], att=np.broadcast_to(att, len(inten))[order], time=time))
+    if not scans:
         raise LoadError("XRDML has no 2Theta scan with counts.")
-    tt = np.concatenate(tt_all)
-    I = np.concatenate(I_all)
-    return Pattern(two_theta=tt, intensity=I, wavelength=wl,
-                   meta={"format": "xrdml"})
+    meta = {"format": "xrdml"}
+    # <counts> are what the detector saw behind the attenuator, <intensities> are already corrected for it; real
+    # files of schema 2.1 and 1.0 with an automatic attenuator show both. One factor for every point changes nothing.
+    factors = np.unique(np.concatenate([s["att"] for s in scans]))
+    if len(factors) > 1:
+        for s in scans:
+            s["I"] = s["I"] * s["att"]
+        meta["note_attenuator"] = ("XRDML: counts multiplied by the beam attenuator's factors in the file ("
+                                   + ", ".join(f"{f:g}" for f in factors) + ").")
+    tt, I = _join_scans(scans, meta)
+    return Pattern(two_theta=tt, intensity=I, wavelength=wl, meta=meta)
+
+
+def _join_scans(scans, meta):
+    """One pattern from an XRDML file's scans. Repeats on one grid are added; ranges that follow on are joined; a scan
+    inside another's range (an aborted repeat, say) is left out. Scans are never interleaved: two scans of different
+    counts, sorted together by angle, would read as noise. Anything but a plain join is said in a warning."""
+    groups = []
+    for s in scans:
+        for g in groups:
+            if len(g["tt"]) == len(s["tt"]) and np.allclose(g["tt"], s["tt"], rtol=0, atol=0.1 * _step(s["tt"])):
+                g["I"], g["n"] = g["I"] + s["I"], g["n"] + 1
+                g["time"] = g["time"] + s["time"] if g["time"] and s["time"] else None
+                break
+        else:
+            groups.append(dict(s, n=1))
+    repeats = [g for g in groups if g["n"] > 1]
+    if repeats:
+        meta["warning_repeats"] = (
+            f"The file holds {count(max(g['n'] for g in repeats), 'repeat scan')} of one range, which were added "
+            "together. If they were measured under different conditions (a temperature or time series, say), export "
+            "each scan and analyse it separately.")
+    # widest first (then the most repeats), so that a scan inside another's range meets the one that covers it
+    kept, left = [], []
+    for g in sorted(groups, key=lambda g: (-round(g["tt"][-1] - g["tt"][0], 1), -g["n"])):
+        step = _step(g["tt"])
+        over = next((k for k in kept if g["tt"][0] >= k["tt"][0] - _step(k["tt"])
+                     and g["tt"][-1] <= k["tt"][-1] + 0.5 * _step(k["tt"]) and not _follows(k, g)), None)
+        if over is None:
+            kept.append(g)
+        elif step and abs(step - _step(over["tt"])) > 0.01 * step:
+            raise LoadError(
+                "Two scans in this XRDML file cover the same angles on different grids "
+                f"({_span(over)} in steps of {_step(over['tt']):.4f}° and {_span(g)} in steps of {step:.4f}°), so they "
+                "cannot be added. Export the scan you want on its own.")
+        else:
+            left.append(g)
+    if left:
+        meta["warning_left_out"] = (
+            f"{count(len(left), 'scan')} left out ({', '.join(_span(g) for g in left)}): another scan in the file "
+            "covers those angles, on a grid that does not match point for point (an aborted repeat, say).")
+    kept.sort(key=lambda g: g["tt"][0])
+    tt, I = kept[0]["tt"], kept[0]["I"]
+    joins = []
+    for g in kept[1:]:
+        lo, hi = g["tt"][0], tt[-1]
+        new_tt, new_I = g["tt"], g["I"]
+        if lo < hi:                                     # an overlap: change over in the middle of it
+            mid = (lo + hi) / 2
+            tt, I = tt[tt <= mid], I[tt <= mid]
+            new_tt, new_I = new_tt[new_tt > mid], new_I[new_tt > mid]
+            joins.append(f"{mid:.2f}°")
+        tt, I = np.concatenate([tt, new_tt]), np.concatenate([I, new_I])
+    if joins:
+        meta["warning_overlap"] = f"The file's scans overlap; Völva changes from one to the next at {', '.join(joins)}."
+    if len(kept) > 1 and len({round(g["time"], 6) if g["time"] else None for g in kept}) > 1:
+        meta["warning_join"] = (
+            "The file's scans have different counting times ("
+            + ", ".join(f"{_span(g)}: " + (f"{g['time']:g} s" if g["time"] else "not recorded") for g in kept)
+            + "), so the intensity may step where they join. Limit 2θ to one of them, or export them on one scale.")
+    return tt, I
+
+
+def _follows(a, b):
+    """b starts where a ends: they share an end point at most."""
+    return b["tt"][0] >= a["tt"][-1] or b["tt"][-1] <= a["tt"][0]
+
+
+def _step(tt):
+    return float(np.median(np.diff(tt))) if len(tt) > 1 else 0.0
+
+
+def _span(scan):
+    return f"{scan['tt'][0]:.2f}–{scan['tt'][-1]:.2f}°"
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +438,8 @@ def _validate(p: Pattern):
     tt, I = p.two_theta, p.intensity
     ok = np.isfinite(tt) & np.isfinite(I)
     tt, I = tt[ok], I[ok]
+    if len(tt) < 20:
+        raise LoadError("Fewer than 20 valid data points.")
     if np.any(tt <= 0) or np.any(tt >= 180):
         raise LoadError("First column does not look like 2θ in degrees (values outside 0–180).")
     order = np.argsort(tt)

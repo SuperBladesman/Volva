@@ -794,7 +794,7 @@ class ResultsView(QWidget):
         fr = st.faults if st is not None else None
 
         tiles = []
-        if st is not None and st.fit_ok:
+        if st is not None and st.fit_ok and it.verdict_level != "critical":
             lab = res.settings.size_label
             tiles.append((f"{lab} along c", f"{st.L_c:.1f} ± {st.L_c_err:.1f} nm", f"{st.shape} size model"))
             if not st.isotropic:

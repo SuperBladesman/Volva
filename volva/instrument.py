@@ -198,6 +198,8 @@ class InstrumentProfile:
     def load(cls, path: str) -> "InstrumentProfile":
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
+        if not isinstance(d, dict) or not {"FW", "W", "peaks"} & d.keys():
+            raise ValueError("this JSON file is not a Völva instrument profile")
         d["two_theta_range"] = tuple(d.get("two_theta_range", (0, 180)))
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         prof = cls(**known)
@@ -374,11 +376,11 @@ def calibrate_from_standard(pattern: Pattern, wl: dict, doublet: bool = True,
     # --- total FWHM: Caglioti with one round of outlier rejection ----------
     keep = np.ones(len(used), bool)
     cF = None
+    caglioti = np.column_stack([t**2, t, np.ones_like(t)])
     for _ in range(3):
         if keep.sum() < 3:
             break
-        A = np.column_stack([t**2, t, np.ones_like(t)])[keep]
-        cF = np.linalg.lstsq(A, (F**2)[keep], rcond=None)[0]
+        cF = np.linalg.lstsq(caglioti[keep], (F**2)[keep], rcond=None)[0]
         Fp = np.sqrt(np.clip(cF[0] * t**2 + cF[1] * t + cF[2], 1e-10, None))
         r = F - Fp
         mad = 1.4826 * np.median(np.abs(r[keep])) + 1e-5
@@ -388,6 +390,8 @@ def calibrate_from_standard(pattern: Pattern, wl: dict, doublet: bool = True,
         for i in np.where(keep & ~new_keep)[0]:
             log.append(f"  {ttp[i]:8.3f}°: excluded from profile model (outlier, FWHM residual {r[i]:+.4f}°)")
         keep = new_keep
+    else:                                         # the last round changed the peaks kept: fit the curve to those
+        cF = np.linalg.lstsq(caglioti[keep], (F**2)[keep], rcond=None)[0]
 
     prof.profile_model = "total"
     if cF is not None and np.all(cF[0] * tg**2 + cF[1] * tg + cF[2] > 0):

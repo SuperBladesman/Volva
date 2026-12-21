@@ -19,7 +19,7 @@ def test_bundle_and_provenance(tmp_path, profile):
     assert sum(n.endswith(".png") for n in names) == 7
     js = json.load(open([p for p in paths if p.endswith("_session.json")][0], encoding="utf-8"))
     assert js["provenance"]["software"] == f"Völva {__version__}"
-    assert js["provenance"]["instrument_profile"]["U"] == profile.U
+    assert js["provenance"]["instrument_profile"]["FU"] == profile.FU
     assert js["provenance"]["settings"]["seed"] == r.settings.seed
     csvp = [p for p in paths if p.endswith("_summary.csv")][0]
     head = open(csvp, encoding="utf-8").read().splitlines()[0]

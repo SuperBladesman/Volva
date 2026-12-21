@@ -613,11 +613,21 @@ class MainWindow(QMainWindow):
         QMessageBox.critical(self, "Völva", "The operation failed. Details are in the Log tab.\n\n"
                              + tb.strip().splitlines()[-1])
 
+    def _running(self) -> bool:
+        """While an analysis runs, the pattern and the instrument profile stay as it was given them, so that its
+        result is never shown beside another sample's name."""
+        if self._thread is None:
+            return False
+        self.statusBar().showMessage("An analysis is running; wait for it to finish.")
+        return True
+
     def _dir(self):
         return self.qs.value("last_dir", os.path.expanduser("~"))
 
     # ------------------------------------------------------------------ actions
     def open_pattern(self):
+        if self._running():
+            return
         fp, _ = QFileDialog.getOpenFileName(self, "Open sample pattern", self._dir(),
                                             "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
@@ -628,8 +638,7 @@ class MainWindow(QMainWindow):
     def new_analysis(self, confirm: bool = True):
         """Start again: clear the pattern, phases, stacking, excluded ranges, 2θ limit and results. The instrument
         profile and the settings stay, as a lab keeps them from one sample to the next."""
-        if self._thread is not None:
-            self.statusBar().showMessage("An analysis is running; wait for it to finish.")
+        if self._running():
             return
         if confirm and (self.result is not None or self.pattern is not None):
             if QMessageBox.question(self, "New analysis",
@@ -680,11 +689,15 @@ class MainWindow(QMainWindow):
         self.lbl_wl.setText("<i>λ</i> / nm:" if mono else rich("Kα1 / Kα2 / nm:"))
 
     def _load_pattern_file(self, fp):
+        if self._running():
+            return
         try:
             self.pattern = load_pattern(fp)
         except LoadError as e:
             QMessageBox.warning(self, "Could not load", str(e))
             return
+        self._rerun_timer.stop()             # an edit still waiting belongs to the pattern just replaced
+        self._rerun_pending = False
         p = self.pattern
         self.result = None
         self.peak_choices = []          # choices belong to the pattern they were made on
@@ -743,6 +756,8 @@ class MainWindow(QMainWindow):
         lay.addLayout(bb)
 
     def new_profile(self):
+        if self._running():
+            return
         self._prepare_new_profile()
         self.dlg_cal.exec()
 
@@ -762,12 +777,19 @@ class MainWindow(QMainWindow):
                                             "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
             return
+        if self._running():                  # a re-run can start behind the file dialog
+            return
         try:
             pat = load_pattern(fp)
         except LoadError as e:
             QMessageBox.warning(self, "Could not load", str(e))
             return
         s = self.settings()
+        if s.wavelength == "From file" and not pat.wavelength:
+            QMessageBox.warning(self, "No wavelength in the file",
+                                f"{pat.name} records no wavelength, and a profile must not rest on a guessed one. "
+                                "Choose the radiation under Settings first.")
+            return
         wl = resolve_wavelength(s, pat)
         self._busy(True, "Calibrating instrument profile…")
         self._start(calibrate_from_standard, self._calibrated, pat, wl, doublet=s.doublet,
@@ -799,11 +821,15 @@ class MainWindow(QMainWindow):
             self.save_profile()
 
     def load_profile(self):
+        if self._running():
+            return
         fp, _ = QFileDialog.getOpenFileName(self, "Load instrument profile", self._dir(), "Völva profile (*.json)")
         if fp:
             self._load_profile_file(fp)
 
     def _load_profile_file(self, fp, quiet=False):
+        if self._running():
+            return
         try:
             self.profile = InstrumentProfile.load(fp)
         except Exception as e:
@@ -865,6 +891,8 @@ class MainWindow(QMainWindow):
         self.lbl_profile.setText(rich(soft(t)).replace("\n", "<br>"))
 
     def analyse(self):
+        if self._running():
+            return
         if self.pattern is None:
             QMessageBox.information(self, "Völva", "Open a sample pattern first.")
             return
@@ -916,7 +944,9 @@ class MainWindow(QMainWindow):
         self._busy(True, "Updating the analysis…")
         self._start(rerun_methods, self._reran, self.result, use=use, hkl=hkl, settings=s)
 
-    def _reran(self, _):
+    def _reran(self, res):
+        if res is not self.result:           # the result it updated has been cleared
+            return
         self._fill_table(keep_state=True)
         self._refresh_all()
         if self.result.interpretation:
