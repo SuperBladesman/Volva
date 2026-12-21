@@ -1,20 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.3.1: 22nd December 2026
 
-### Added
-- **Benchmark: quadrature against component-wise removal of the instrument** (#84). `validation/quadrature_benchmark.py` applies both corrections to exact widths, to Völva's fits of synthetic CeO₂ patterns and to NIST's SRM 1979 patterns, with a laboratory instrument profile calibrated from NIST's SRM 660c data. On that instrument, quadrature subtraction makes sizes 6 % too small at 10 nm, 23 % at 50 nm and 36 % at 100 nm; Völva's correction recovers them within 1 %. On SRM 1979 both corrections agree with the certificate (VALIDATION.md §9).
-
-### Changed
-- Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
-- The conda environment is now called `volva` (was `volva41`) in `environment.yml`, the README, `launch_volva.bat`, `build_windows.bat` and `windows/diagnose_qt.py`; the two batch files no longer call it Völva 4.1. An environment made from the old file can be renamed with `conda rename -n volva41 volva`, or made again.
-- Keywords are the same in `.zenodo.json`, `CITATION.cff` and `pyproject.toml` (which had none), with "Scherrer equation" in place of "Scherrer".
-- VALIDATION.md §7 (#82): the status line and heading now follow the validation grid of 16th December, which sets a working range for ABC stacking on laboratory data; the earlier runs are kept as found. §8: the SRM 1979 and SRM 660c checks were rerun with 4.3.0, with identical per-line results. README: the validation grid's generator is named.
-
-### Fixed
-- The Zenodo DOIs of 4.2.0, 4.2.1 and 4.3.0 were missing (#82) from `volva/citation.py` and `CITATION.cff`, so the Methods text of those versions gave the DOI for all versions and said the version had none of its own.
-- README: the test count (163, one skipped without GSAS-II), the citation example (4.3.0) and the SRM 1979 summary (4.3.0, not a development version).
-- CHANGELOG, 4.2.0: the fault results in the desktop application were said to need phases that could not yet be given there; the redesigned application in the same release can.
+Völva 4.3.1 corrects faults found in a code audit of 4.3.0. Two of them could put a wrong result in front of a user, so results made with a stacking model but no matching instrument profile, or from XRDML files that hold repeat scans, should be run again (see *Fixed*). Peak fitting and the six methods are unchanged, and an instrument profile changes only if peaks were rejected as outliers in the last round of its calibration.
 
 ### Fixed
 Found in a code audit of 4.3.0 (#86). Each has a test that failed on 4.3.0.
@@ -29,6 +17,21 @@ Found in a code audit of 4.3.0 (#86). Each has a test that failed on 4.3.0.
 - The Methods text quotes no method after a setup mismatch.
 - The session file holds the verdict, and its provenance records the instrument model in use (F_U, F_V, F_W and η), not the zeros of the 4.1.0 model.
 - On the command line, a missing standard, a file that is not a profile, *Custom* without `--ka1` and 2θ limits that leave no data give a message, not a traceback, and a damaged file no longer stops a batch.
+
+Documentation:
+
+- The Zenodo DOIs of 4.2.0, 4.2.1 and 4.3.0 were missing (#82) from `volva/citation.py` and `CITATION.cff`, so the Methods text of those versions gave the DOI for all versions and said the version had none of its own.
+- README: the test count (191, one skipped without GSAS-II), the citation example (4.3.0) and the SRM 1979 summary (4.3.0, not a development version).
+- CHANGELOG, 4.2.0: the fault results in the desktop application were said to need phases that could not yet be given there; the redesigned application in the same release can.
+
+### Added
+- **Benchmark: quadrature against component-wise removal of the instrument** (#84). `validation/quadrature_benchmark.py` applies both corrections to exact widths, to Völva's fits of synthetic CeO₂ patterns and to NIST's SRM 1979 patterns, with a laboratory instrument profile calibrated from NIST's SRM 660c data. On that instrument, quadrature subtraction makes sizes 6 % too small at 10 nm, 23 % at 50 nm and 36 % at 100 nm; Völva's correction recovers them within 1 %. On SRM 1979 both corrections agree with the certificate (VALIDATION.md §9).
+
+### Changed
+- Continuous integration runs Linux and Windows on every pull request and every push to `main`, and the full matrix, macOS included, weekly and on demand (#80). GitHub's hosted macOS runners often left jobs unstarted, and each such job marked the whole run as failed. Branch pushes no longer start a second run beside the pull request's, and tags are not tested again.
+- The conda environment is now called `volva` (was `volva41`) in `environment.yml`, the README, `launch_volva.bat`, `build_windows.bat` and `windows/diagnose_qt.py`; the two batch files no longer call it Völva 4.1. An environment made from the old file can be renamed with `conda rename -n volva41 volva`, or made again.
+- Keywords are the same in `.zenodo.json`, `CITATION.cff` and `pyproject.toml` (which had none), with "Scherrer equation" in place of "Scherrer".
+- VALIDATION.md §7 (#82): the status line and heading now follow the validation grid of 16th December, which sets a working range for ABC stacking on laboratory data; the earlier runs are kept as found. §8: the SRM 1979 and SRM 660c checks were rerun with 4.3.0, with identical per-line results. README: the validation grid's generator is named.
 
 ## 4.3.0: 16th December 2026
 
