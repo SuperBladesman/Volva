@@ -20,6 +20,9 @@ FIRST_RELEASE_YEAR = 2026
 # version -> (Zenodo DOI of that release, year of release)
 VERSION_DOIS = {
     "4.1.3": ("10.5281/zenodo.24293732", 2026),
+    "4.2.0": ("10.5281/zenodo.25278159", 2026),
+    "4.2.1": ("10.5281/zenodo.25285685", 2026),
+    "4.3.0": ("10.5281/zenodo.25299091", 2026),
 }
 
 

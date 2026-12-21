@@ -20,7 +20,7 @@ Völva measures crystallite size and microstrain from the broadening of powder X
 
 It runs as a desktop application, as a command line for batches of patterns, and as a Python package, on Windows, macOS and Linux. It is written for anyone measuring crystallite size on a laboratory diffractometer who needs a number they can defend.
 
-> **Validation status.** On NIST's own certification data for SRM 1979 (ZnO, APS 11-BM), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder, with a median ratio of 0.996 and 0.999 (development version, with the nominal 11-BM instrument profile because the run-specific one is not published; details in [VALIDATION.md](VALIDATION.md)). A sharp LaB₆ standard (SRM 660c) analysed as a sample gives no size, only a lower bound. Validate it on your own diffractometer with the protocol in [VALIDATION.md](VALIDATION.md) before you report results.
+> **Validation status.** On NIST's own certification data for SRM 1979 (ZnO, APS 11-BM), Völva's per-reflection volume-weighted column lengths agree with the certified values within their uncertainty for 21 of 22 reflections of the 15 nm powder and 22 of 22 of the 60 nm powder, with a median ratio of 0.996 and 0.999 (4.3.0, with the nominal 11-BM instrument profile because the run-specific one is not published; details in [VALIDATION.md](VALIDATION.md)). A sharp LaB₆ standard (SRM 660c) analysed as a sample gives no size, only a lower bound. Validate it on your own diffractometer with the protocol in [VALIDATION.md](VALIDATION.md) before you report results.
 
 ## What Völva does, and why
 
@@ -127,7 +127,7 @@ With Anaconda, from Anaconda Prompt in a copy of the repository:
 
 ```bat
 conda env create -f environment.yml
-conda activate volva41
+conda activate volva
 python -m pytest -q
 python -m volva
 ```
@@ -137,7 +137,7 @@ python -m volva
 For PCs without Anaconda, build a stand-alone app once, on any Windows PC that has it:
 
 ```bat
-conda activate volva41
+conda activate volva
 build_windows.bat
 ```
 
@@ -239,7 +239,7 @@ Each line's standard deviation in the fit and tests is at least 5 % of its bread
 
 Völva ships its own stacking-fault model, a numpy Hendricks–Teller recursion for an infinite crystal (Hendricks & Teller, 1942, in the matrix form of Treacy, Newsam & Deem, 1991). Layers are MO₂ slabs in two orientations. It covers four fault models: in ABC stacking, twins (the orientation persists and reverses with probability p) and isolated inversions (each slab inverted independently with probability p); in two-layer stacking, persistent faults (the alternation skips a flip) and isolated faults (one slab has the wrong orientation). To first order the rod's integral breadth in L, in units of 1/d, is coeff × p/2, with coeff 1 for twins, 1.5 for inversions, 1.5 and 0.5 for persistent faults on l even and l odd, and 1.5 for isolated faults (Warren, 1969). The recursion reproduces these to within about 2 % at p = 0.02 (the test allows 3 %), and its departure from them at larger p gives the calibration curve Völva uses. It also gives the direction of the peak shifts that the shift test looks for (l ≡ 1 up, l ≡ 2 down, for isolated inversions); the test uses that direction, not the predicted size. A test checks that the h − k = 3n rods carry no intensity between their Bragg points.
 
-If GSAS-II is installed (Toby & Von Dreele, 2013), `volva.forward.GSASIIDiffax` calls its DIFFaX routines (Treacy et al., 1991) to simulate a full-structure powder pattern for the twin, inversion and persistent models; the validation uses it as an independent generator. The four-state isolated two-layer model is not offered through GSAS-II: in GSAS-II's DIFFaX it gave the 00l lines a quarter of the intensity the two-state models give, which is not yet understood. Any other package can offer a model by registering a callable under the entry-point group `volva.forward_models`; `volva.forward.registry()` lists what is available.
+If GSAS-II is installed (Toby & Von Dreele, 2013), `volva.forward.GSASIIDiffax` calls its DIFFaX routines (Treacy et al., 1991) to simulate a full-structure powder pattern for the twin, inversion and persistent models; the first validation runs used it as an independent generator, and the validation grid uses an explicit-stack generator (VALIDATION.md §7). The four-state isolated two-layer model is not offered through GSAS-II: in GSAS-II's DIFFaX it gave the 00l lines a quarter of the intensity the two-state models give, which is not yet understood. Any other package can offer a model by registering a callable under the entry-point group `volva.forward_models`; `volva.forward.registry()` lists what is available.
 
 CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a file, Völva repairs the faults that Eir's reading stage found in files from many programs, and records each change: non-ASCII and double-encoded spaces, `data_` followed by a space, repeated block names, unquoted multi-word space-group names, quoted numbers in the atom-site loop, loops of placeholders, several data blocks (the first may hold no atoms), and rhombohedral groups in the reverse setting (converted to obverse). When a file lists symmetry operators, they decide the group, because they fix the setting (rhombohedral or hexagonal axes, origin choice) that a symbol alone may not; a symbol naming a different group is reported. A file that gives only the space-group number is accepted when that number has a single setting, and refused otherwise. Cell parameters left out of a file are filled in only where the crystal system fixes them (b = a for hexagonal axes, for instance), with a note; gemmi itself would silently give such a block a 1 Å cubic cell. A cell within 0.1 % (lengths) and 0.1° (angles) of the space group's symmetry is made exact, with a note (γ = 119.99° becomes 120°); one further off is refused: NIST's own block for SRM 1979 gives γ = 90° for hexagonal ZnO. Monoclinic cells keep the angle of their unique axis, whichever it is. A cell given with a symbol uses the angles to choose rhombohedral or hexagonal axes.
 
@@ -338,7 +338,7 @@ The reference values in the same file are sourced: X-ray wavelengths from *Inter
 
 ## Tests
 
-`python -m pytest` runs 129 tests, in under a minute on a laptop:
+`python -m pytest` runs 163 tests, in a minute or two on a laptop (one needs GSAS-II with its DIFFaX binary and is skipped without it):
 
 - **Profile mathematics:** FWHM = 2σ for lmfit's pseudo-Voigt; TCH round trip; Voigt integral breadth against numerical integration; split pseudo-Voigt area and FWHM.
 - **File formats:** headers, comma decimals, delimiters, XRDML with wavelength, repeat and adjoining scans, and beam attenuation.
@@ -387,7 +387,7 @@ The current version is **4.3.0**. [CHANGELOG.md](CHANGELOG.md) describes each ch
 
 ## Citing Völva
 
-Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.1.3 is [10.5281/zenodo.24293732](https://doi.org/10.5281/zenodo.24293732). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) has the details in machine-readable form, and GitHub's "Cite this repository" button reads it.
+Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.3.0 is [10.5281/zenodo.25299091](https://doi.org/10.5281/zenodo.25299091). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) lists every release's DOI in machine-readable form, and GitHub's "Cite this repository" button reads it.
 
 ## Contributing
 

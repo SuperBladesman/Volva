@@ -17,6 +17,15 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.24293732
     description: "Version 4.1.3"
+  - type: doi
+    value: 10.5281/zenodo.25278159
+    description: "Version 4.2.0"
+  - type: doi
+    value: 10.5281/zenodo.25285685
+    description: "Version 4.2.1"
+  - type: doi
+    value: 10.5281/zenodo.25299091
+    description: "Version 4.3.0"
 abstract: >-
   Völva measures crystallite size and microstrain from powder X-ray
   diffraction line broadening. It fits each reflection as a pseudo-Voigt
@@ -35,6 +44,9 @@ keywords:
   - crystallite size
   - microstrain
   - line profile analysis
-  - Scherrer
+  - Scherrer equation
   - Williamson-Hall
   - Halder-Wagner
+  - stacking faults
+  - layered oxides
+  - indexing
