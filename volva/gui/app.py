@@ -691,13 +691,13 @@ class MainWindow(QMainWindow):
     def _load_pattern_file(self, fp):
         if self._running():
             return
-        self._rerun_timer.stop()             # an edit still waiting belongs to the pattern being replaced
-        self._rerun_pending = False
         try:
             self.pattern = load_pattern(fp)
         except LoadError as e:
             QMessageBox.warning(self, "Could not load", str(e))
             return
+        self._rerun_timer.stop()             # an edit still waiting belongs to the pattern just replaced
+        self._rerun_pending = False
         p = self.pattern
         self.result = None
         self.peak_choices = []          # choices belong to the pattern they were made on
@@ -776,6 +776,8 @@ class MainWindow(QMainWindow):
         fp, _ = QFileDialog.getOpenFileName(self, "Open line-profile standard pattern", self._dir(),
                                             "Diffraction data (*.xy *.xye *.txt *.dat *.csv *.asc *.xrdml *.cif);;All files (*)")
         if not fp:
+            return
+        if self._running():                  # a re-run can start behind the file dialog
             return
         try:
             pat = load_pattern(fp)

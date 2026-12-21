@@ -198,6 +198,8 @@ class InstrumentProfile:
     def load(cls, path: str) -> "InstrumentProfile":
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
+        if not isinstance(d, dict) or not {"FW", "W", "peaks"} & d.keys():
+            raise ValueError("this JSON file is not a Völva instrument profile")
         d["two_theta_range"] = tuple(d.get("two_theta_range", (0, 180)))
         known = {k: v for k, v in d.items() if k in cls.__dataclass_fields__}
         prof = cls(**known)

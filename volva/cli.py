@@ -146,7 +146,10 @@ def cmd_analyse(args):
     files = []
     for pat in args.samples:
         files.extend(sorted(glob.glob(pat)) or [pat])
-    files = list({os.path.normcase(os.path.realpath(f)): f for f in reversed(files)}.values())[::-1]   # each file once
+    once = {}
+    for f in files:                                       # each file once, in the order given
+        once.setdefault(os.path.normcase(os.path.abspath(f)), f)
+    files = list(once.values())
     names = _result_names(files)
     status = 0
     for fpath in files:
@@ -261,7 +264,7 @@ def main(argv=None):
         from .gui.app import main as gui_main
         return gui_main()
     args = build_parser().parse_args(argv)
-    if getattr(args, "wavelength", None) == "Custom" and args.ka1 is None:
+    if getattr(args, "wavelength", None) == "Custom" and not (args.ka1 or 0) > 0:
         return _fail("--wavelength Custom needs --ka1, the wavelength in nm.")
     if args.cmd == "calibrate":
         return cmd_calibrate(args)
