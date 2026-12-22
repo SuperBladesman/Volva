@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 4.3.2: 22nd December 2026
+
+Völva 4.3.2 corrects the uncertainties of fitted peak widths, which were too small, and two decisions that rested on them: whether broadening is faults or strain, and whether one odd reflection makes a sample anisotropic. **Some results change, though no fitted width does:** strain-free sizes moved by at most 0.3 % in tests, but verdicts on faint strain, stacking faults and anisotropy can differ from 4.3.1's. Quote the version used.
 
 ### Fixed
 - **The uncertainty of a fitted peak width was too small, by up to a factor of two for sharp peaks** (#91). The fit's covariance took the noise to be the same at every point; it now uses the counting noise of each. On synthetic CeO₂ and on NIST's SRM 660c the scatter between repeats is now 0.94–1.04 of the quoted uncertainty for the median reflection (it was 1.2–1.8). Fitted widths do not change, but decisions that rest on their uncertainties can: in tests strain-free sizes moved by at most 0.3 %, and a faint strain (0.03 %) was called resolved in 13 patterns of 24, not 21, with the size 1.1 % lower. A noise-weighted fit was tested too and not adopted (VALIDATION.md §10).
