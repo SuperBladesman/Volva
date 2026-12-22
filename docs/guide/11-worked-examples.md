@@ -24,12 +24,12 @@ The same profile is supplied ready-made as `SYNTHETIC_LaB6_profile.json`; load i
 1. Load the profile, then **Open pattern…** and choose `SYNTHETIC_CeO2_Lvol34nm.xy`.
 2. Press **Analyse**.
 
-The verdict is "Size resolved; no strain resolved", and the headline reads: *L_vol = 33.9 ± 0.2 nm (Scherrer, mean ± SD over 13 reflections); strain not resolved (< 0.028 %). Across methods: 33.9–34.3 nm. Instrument-calibration systematic: ± 0.3 nm.*
+The verdict is "Size resolved; no strain resolved", and the headline reads: *L_vol = 34.0 ± 0.3 nm (Scherrer, mean ± SD over 13 reflections); strain not resolved (< 0.028 %). Across methods: 34.0–34.1 nm. Instrument-calibration systematic: ± 0.3 nm.*
 
 Three things show that the broadening is all size:
 
-- the Monshi slope is 1.00 ± 0.01, consistent with 1;
-- the Williamson–Hall strain is < 0.003 % (not resolved) (the headline's looser limit is Halder–Wagner's, whose intercept is less tightly fixed);
+- the Monshi slope is 1.01 ± 0.01, consistent with 1;
+- the Williamson–Hall strain is < 0.004 % (not resolved) (the headline's looser limit is Halder–Wagner's, whose intercept is less tightly fixed);
 - the per-reflection Scherrer sizes scatter about one value instead of falling with angle.
 
 The pattern was made with *L*<sub>vol</sub> ≈ 34 nm, and the sizes from all six methods lie in the narrow range the headline gives.
@@ -76,7 +76,7 @@ Now look at one peak. Open the *Peak* tab and step to the 311 reflection at 56.3
 2. Open *Edit phases and stacking…*, choose *Or enter a cell and space group*, and enter *a* = *b* = 2.89, *c* = 16.8, *α* = *β* = 90, *γ* = 120 and the space group `R -3 m`. Press **Add phase**.
 3. Under *Stacking faults*, choose *From the space group*, then **Apply** and **Analyse**.
 
-The verdict is "Faulted", and the headline reads: *ABC stacking faults in P3: L_vol along c 20.2 ± 0.6 nm, in-plane 40.5 ± 1.6 nm (fitted to 3 00l, 1 hk0 and 13 affected lines); stacking coherence length Λ_c = 50.2 ± 6.2 nm; fault probability 0.0223 ± 0.0026 if twins or 0.0149 ± 0.0018 if isolated inversions. These hold if 110 is broadened by size alone, which these data cannot establish (see the cautions).*
+The verdict is "Faulted", and the headline reads: *ABC stacking faults in P3: L_vol along c 20.2 ± 0.6 nm, in-plane 40.6 ± 1.6 nm (fitted to 3 00l, 1 hk0 and 13 affected lines); stacking coherence length Λ_c = 50.2 ± 6.2 nm; fault probability 0.0223 ± 0.0026 if twins or 0.0149 ± 0.0017 if isolated inversions. These hold if 110 is broadened by size alone, which these data cannot establish (see the cautions).*
 
 ![The layered example's pattern](../../volva/guide/fig/ex_p3_pattern.png)
 
@@ -89,8 +89,8 @@ Compare the results with what the pattern was made from:
 | | Made with | Völva |
 |---|---|---|
 | *L*<sub>c</sub> / nm | 20 | 20.2 ± 0.6 |
-| *L*<sub>ab</sub> / nm | 40 | 40.5 ± 1.6 |
-| *B*<sub>rod</sub> / nm<sup>−1</sup> | 0.02 | 0.0199 ± 0.0024 |
+| *L*<sub>ab</sub> / nm | 40 | 40.6 ± 1.6 |
+| *B*<sub>rod</sub> / nm<sup>−1</sup> | 0.02 | 0.0199 ± 0.0023 |
 | Λ<sub>c</sub> / nm | 50 | 50.2 ± 6.2 |
 | twin probability | 2 × 0.560 × 0.02 | 0.0223 ± 0.0026 |
 

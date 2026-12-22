@@ -274,11 +274,17 @@ def _interpret(out, methods, peaks, has_profile, size_label):
             # so that one weak or overlapped peak cannot make a whole sample "anisotropic".
             single = None
             if cv > C.ANISOTROPY_CV_PCT and p < C.ANISOTROPY_P and len(D) >= 4:
-                k = int(np.argmax(np.abs(D - mw) / sD))
-                keep = np.arange(len(D)) != k
-                c2b, dofb, pb, cvb, _ = _test(D[keep], sD[keep])
-                if not (cvb > C.ANISOTROPY_CV_PCT and pb < C.ANISOTROPY_P):
-                    single = (rows[k], cvb, c2b / dofb)
+                # Each reflection is left out in turn. The deviation from the weighted mean does not find the odd one:
+                # a small size has a small absolute uncertainty, so one small odd size sets the mean by itself.
+                without = []
+                for k in range(len(D)):
+                    keep = np.arange(len(D)) != k
+                    c2b, dofb, pb, cvb, _ = _test(D[keep], sD[keep])
+                    if not (cvb > C.ANISOTROPY_CV_PCT and pb < C.ANISOTROPY_P):
+                        without.append((cvb, k, c2b / dofb))
+                if without:
+                    cvb, k, c2b_red = min(without)
+                    single = (rows[k], cvb, c2b_red)
             if cv > C.ANISOTROPY_CV_PCT and p < C.ANISOTROPY_P and single is None:
                 out.anisotropic = True
                 why = ("without a strain trend" if out.strain_state != "resolved" else "after separating strain")

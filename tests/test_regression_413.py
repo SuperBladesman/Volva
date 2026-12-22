@@ -11,6 +11,7 @@ import re
 
 import regression_snapshot as rs
 
+import pytest
 from volva.instrument import InstrumentProfile
 from volva.io import load_pattern
 from volva.pipeline import AnalysisSettings, run_analysis
@@ -113,6 +114,13 @@ def _reword(x):
     if isinstance(x, dict):
         return {k: _reword(v) for k, v in x.items()}
     return x
+
+
+@pytest.fixture(autouse=True)
+def _peak_uncertainties_as_in_4_1_3(monkeypatch):
+    """4.4 corrected the peak fits' uncertainties, which enter most later numbers. With the old formula put back,
+    everything else must still be as 4.1.3 wrote it."""
+    monkeypatch.setattr("volva.peaks.UNIFORM_NOISE", True)
 
 
 def test_no_cell_gives_the_4_1_3_numbers():

@@ -1,0 +1,4 @@
+way,scans,reflections,scatter_over_quoted_median,scatter_over_quoted_min,scatter_over_quoted_max,fwhm_scatter_pct,eta_scatter,rms_about_curve_deg
+old,20,24,1.805,0.686,2.429,1.37,0.0191,0.00104
+new,20,24,1.044,0.452,1.385,1.37,0.0191,0.00104
+weighted,20,24,1.179,0.512,1.776,1.447,0.0148,0.00134

@@ -390,13 +390,34 @@ def analyse(st: StackingResult, peaks_by_label, lam_nm) -> FaultResult:
     fr.unaffected = _residual_test(st, unaff, nsize)
     _control_test(st, fr, lam_nm)
     sol = None
-    if fr.control.get("status") in ("none", "broadened"):
+    agreed = ""
+    if fr.control.get("status") == "agree" and any(
+            st.B_rod[f] > C.FAULT_SIGNIFICANCE * st.B_rod_err.get(f, np.inf) for f in st.B_rod):
+        # A control line that could see the cross strain that would explain ALL of the excess can still miss one that
+        # explains half of it, and the fault term would then be quoted too large. The joint fit uses every line, so it
+        # sees less: a cross strain resolved there overturns the agreement.
+        sol = _joint_fit(st, fr, peaks_by_label)
+        j = fr.joint
+        if j.get("tested"):
+            s, e = j["cross_strain_per_nm"], j["cross_strain_err"]
+            found = np.isfinite(e) and s > C.FAULT_SIGNIFICANCE * e
+            agreed = f"a joint fit finds {'a' if found else 'no significant'} cross strain, " \
+                     f"s = {1000 * s:.1f} ± {1000 * e:.1f} × 10⁻³"
+            if found:
+                fr.control["status"] = "overturned"
+                fr.control["note"] = "; ".join(filter(None, [
+                    fr.control.get("note", ""), agreed]))
+        if fr.control["status"] == "agree":
+            sol = None
+            fr.joint = dict(tested=False, note="not needed: the control lines agree" + (f", and {agreed}" if agreed
+                                                                                       else ""))
+    elif fr.control.get("status") in ("none", "broadened"):
         # only when the control lines cannot decide, or are broadened too: otherwise the joint fit's result
         # would not be used, and its Monte Carlo refits cost seconds
         sol = _joint_fit(st, fr, peaks_by_label)
     else:
         fr.joint = dict(tested=False, note=f"not needed: the control lines {fr.control.get('status')}")
-    if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened"):
+    if fr.joint.get("separates") and fr.control.get("status") in ("none", "broadened", "overturned"):
         # The control lines either could not test the family fit (none) or are broader than it (broadened);
         # the joint fit separates the faults from a cross strain, so it becomes the family model: sizes,
         # strain, fault terms and their draws are taken from it, with the cross strain free.
@@ -517,6 +538,7 @@ def unaffected_text(fr) -> str:
 
 CONTROL_TEXT = {"agree": "Control lines agree: faults, not cross strain",
                 "broadened": "Control lines are broadened too",
+                "overturned": "Control lines agree, but a fit to every line finds a cross strain",
                 "narrower": "Control lines are narrower than the model",
                 "none": "No control line could decide"}
 
@@ -686,6 +708,7 @@ def apply_verdict(res) -> None:
     else:
         key, level = "not separated", "warning"
         why = {"none": "no usable control line", "broadened": "the control lines are broadened too",
+               "overturned": "a fit to every line finds a cross strain as well",
                "narrower": "the control lines are narrower than the size model"}.get(fr.control.get("status"),
                                                                                   "no usable control line")
         lo = 1.0 / (fr.B_rod + 2 * fr.B_rod_err) if fr.B_rod > 0 else np.inf

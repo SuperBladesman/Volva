@@ -651,6 +651,9 @@ def _stacking_sentences(res: AnalysisResult) -> list:
                 "available, so none served as a control")
     else:
         ctrl = "; reflections with h − k = 3n and l ≠ 0 were kept out of the fit as controls"
+        if fr is not None and fr.control.get("status") == "overturned":
+            ctrl += (", and agreed with it, but a further fit with a cross-strain term on every reflection resolved an "
+                     "a–c cross strain, so the broadening is not ascribed to faults alone")
     breadths = "total integral breadths" if st.breadth.startswith("total") else "Lorentzian integral breadths"
     S = [f"The {st.phase} reflections were sorted for {model} into families: {fams}.",
          f"The {breadths} of the single reflections were fitted together with {size}, plus a stacking-fault "

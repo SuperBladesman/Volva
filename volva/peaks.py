@@ -299,13 +299,36 @@ def _solve(model, x, y, v0, lo, hi, free):
     return v, res
 
 
-def _covariance(res, m):
-    """Covariance of the free parameters, scaled by the reduced chi-square (as lmfit does)."""
+# To 4.3.1 the covariance took the noise to be the same at every point. Only the test that compares today's numbers
+# with 4.1.3's sets this.
+UNIFORM_NOISE = False
+
+
+def _covariance(res, m, sw):
+    """
+    Covariance of the free parameters of an unweighted fit whose points have the noise ``sw``.
+
+    The fit gives every point the same weight, but counting noise grows with intensity, so the usual
+    s^2 (J'J)^-1 is wrong: it understates the uncertainty of a sharp peak's width by up to a factor of two. With
+    unequal noise the covariance of the same estimate is (J'J)^-1 J'SJ (J'J)^-1, S = diag(sw^2). It is scaled by the
+    residual sum of squares over the value S predicts for it, so that a misfit widens it. (The reduced chi-square would
+    do that too, but a few points whose estimated noise is near zero, as in weak data with the background already
+    subtracted, would then blow it up.) With equal noise this is s^2 (J'J)^-1 again. VALIDATION.md section 10.
+    """
     J = res.jac
     n = J.shape[1]
     dof = max(m - n, 1)
     try:
-        cov = np.linalg.inv(J.T @ J) * (2.0 * res.cost / dof)
+        inv = np.linalg.inv(J.T @ J)
+        if UNIFORM_NOISE:
+            cov = inv * (2.0 * res.cost / dof)
+        else:
+            var = np.asarray(sw, float) ** 2
+            JSJ = J.T @ (J * var[:, None])
+            expected = float(np.sum(var) - np.trace(inv @ JSJ))        # of the residual sum of squares, under S
+            if not expected > 0:
+                return None
+            cov = inv @ JSJ @ inv * (2.0 * res.cost / expected)
     except np.linalg.LinAlgError:
         return None
     if not np.all(np.isfinite(np.diag(cov))) or np.any(np.diag(cov) < 0):
@@ -424,7 +447,7 @@ def _fit_once(x, y, sw, group, step, use_d, r, ratio, group_id, min_r2, asymmetr
                 free2 = free
         except Exception:  # pragma: no cover
             free2 = free
-    cov = _covariance(res, len(x))
+    cov = _covariance(res, len(x), sw)
     names = np.where(free2)[0] if cov is not None and cov.shape[0] == free2.sum() else np.where(free)[0]
     if cov is not None and cov.shape[0] != len(names):
         cov = None

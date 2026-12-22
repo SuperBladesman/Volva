@@ -29,7 +29,7 @@ $$
 L_{hkl} = \frac{K\lambda}{\beta_{hkl}\cos\theta_{hkl}}
 $$
 
-Völva reports the mean and the standard deviation between reflections. This is the right answer when there is no strain: on the size-only example the Scherrer size is 33.9 ± 0.2 nm. With strain, every value is too small and they fall with angle (from 31.9 nm at 28.5° to 22.9 nm at 117.3° here), so Völva then reports them as lower bounds.
+Völva reports the mean and the standard deviation between reflections. This is the right answer when there is no strain: on the size-only example the Scherrer size is 34.0 ± 0.3 nm. With strain, every value is too small and they fall with angle (from 31.9 nm at 28.5° to 22.9 nm at 117.3° here), so Völva then reports them as lower bounds.
 
 <a id="single-line"></a>
 
@@ -54,7 +54,7 @@ $$
 \ln\beta = \ln\frac{K\lambda}{L} + \ln\frac{1}{\cos\theta}
 $$
 
-and fit a straight line through all the reflections, so that every one contributes to a single size, from the intercept. If the broadening really is all size, the slope is 1. On the size-only example it is 1.00 ± 0.01; on the strained one it is 1.52 ± 0.07, and the size from the intercept then means little. Völva uses the slope as a test for strain rather than as a source of size.
+and fit a straight line through all the reflections, so that every one contributes to a single size, from the intercept. If the broadening really is all size, the slope is 1. On the size-only example it is 1.01 ± 0.01; on the strained one it is 1.52 ± 0.07, and the size from the intercept then means little. Völva uses the slope as a test for strain rather than as a source of size.
 
 ![Monshi plot of the strained CeO2 example](../../volva/guide/fig/ex_monshi.png)
 

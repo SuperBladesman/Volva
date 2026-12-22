@@ -1,0 +1,21 @@
+way,case,draws,headline_over_truth,headline_sd_pct,anisotropic,strain_resolved,lines_within_2su_pct
+old,5 nm,24,0.9557,5.54,1,0,45.4
+old,10 nm,24,1.0133,1.77,0,0,71.7
+old,"20 nm, weak",24,1.0465,4.82,0,0,92.0
+old,50 nm,24,1.0036,0.44,0,0,86.5
+old,"50 nm, weak",24,1.0227,2.65,0,0,89.7
+old,150 nm,24,0.9977,0.61,0,0,96.8
+old,"50 nm, strain 0.1 %",24,0.9855,2.5,0,24,
+old,"50 nm, strain 0.03 %",24,0.9869,1.88,0,21,
+old,one odd line,24,,0.53,0,0,
+old,lines of 80 and 30 nm,24,,0.68,24,0,
+new,5 nm,24,0.9557,5.54,1,0,45.8
+new,10 nm,24,1.0134,1.78,0,0,74.0
+new,"20 nm, weak",24,1.0468,4.82,0,0,93.8
+new,50 nm,24,1.0049,0.44,0,0,92.3
+new,"50 nm, weak",24,1.0243,2.61,0,0,96.1
+new,150 nm,24,1.0005,0.55,0,0,98.1
+new,"50 nm, strain 0.1 %",24,0.9824,2.71,0,24,
+new,"50 nm, strain 0.03 %",24,0.976,1.99,0,13,
+new,one odd line,24,,0.48,0,0,
+new,lines of 80 and 30 nm,24,,0.66,24,0,
