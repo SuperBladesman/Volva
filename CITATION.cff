@@ -26,6 +26,9 @@ identifiers:
   - type: doi
     value: 10.5281/zenodo.25299091
     description: "Version 4.3.0"
+  - type: doi
+    value: 10.5281/zenodo.25520285
+    description: "Version 4.3.1"
 abstract: >-
   Völva measures crystallite size and microstrain from powder X-ray
   diffraction line broadening. It fits each reflection as a pseudo-Voigt

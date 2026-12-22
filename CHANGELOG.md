@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The Zenodo DOI of 4.3.1 is recorded in `volva/citation.py`, `CITATION.cff` and the README (#89).
+
 ## 4.3.1: 22nd December 2026
 
 Völva 4.3.1 corrects faults found in a code audit of 4.3.0. Two of them could put a wrong result in front of a user, so results made with a stacking model but no matching instrument profile, or from XRDML files that hold repeat scans, should be run again (see *Fixed*). Peak fitting and the six methods are unchanged, and an instrument profile changes only if peaks were rejected as outliers in the last round of its calibration.
