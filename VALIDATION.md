@@ -56,7 +56,7 @@ Re-run the SRM 1979 check after any of the following:
 
 ## 7. Stacking faults (4.2): validation on synthetic patterns
 
-**Status, 18th December 2026: for ABC stacking on synthetic laboratory Cu Kα patterns (10–100° 2θ, no strain), the validation grid (#65, below) sets a working range. Faults are detected from a twin probability of about 0.025. Reported probabilities carry an additive offset of about +0.01 for powders with a spread of crystallite shapes, which Völva does not subtract. Between 0.05 and 0.10, the mean value less that offset is within 5 % of the truth; single patterns scatter by 10–15 %. Median sizes come back 1–8 % low. The *Faulted* verdict is reached in 31 of 54 patterns at 0.05 and 8 of 54 at 0.10, most of the rest being reported as not separated from strain. An in-plane microstrain is read largely as a smaller L_ab and moved the probability by up to 0.015 on the line set tested (#71, below); cross strain and intergrowths are not covered. Two-layer stacking was tested on a small synthetic sample and on NIST's SRM 1979 ZnO, against information values only (§8). The fault analysis has not yet been tested on measured patterns of a layered oxide. The earlier runs below are kept as found.**
+**Status, 18th December 2026: for ABC stacking on synthetic laboratory Cu Kα patterns (10–100° 2θ, no strain), the validation grid (#65, below) sets a working range. Faults are detected from a twin probability of about 0.025. Reported probabilities carry an additive offset of about +0.01 for powders with a spread of crystallite shapes, which Völva does not subtract. Between 0.05 and 0.10, the mean value less that offset is within 5 % of the truth; single patterns scatter by 10–15 %. Median sizes come back 1–8 % low. The *Faulted* verdict is reached in 30 of 54 patterns at 0.05 and 7 of 54 at 0.10 (rerun of 22nd December, §10), most of the rest being reported as not separated from strain. An in-plane microstrain is read largely as a smaller L_ab and moved the probability by up to 0.015 on the line set tested (#71, below); cross strain and intergrowths are not covered. Two-layer stacking was tested on a small synthetic sample and on NIST's SRM 1979 ZnO, against information values only (§8). The fault analysis has not yet been tested on measured patterns of a layered oxide. The earlier runs below are kept as found.**
 
 ### Generator
 Patterns are made with GSAS-II's DIFFaX routines (Treacy, Newsam & Deem, 1991; Toby & Von Dreele, 2013) through `volva.forward.GSASIIDiffax`. The script is `validation/generate.py`, and the run used GSAS-II from its public GitHub repository with `pydiffax` compiled with f2py. The model is P3-like: an MO₂ slab (M = Mn, O at ±0.18 d, Na0.67 half-way between slabs above M), a = 2.89 Å, d = 5.6 Å, N slabs per crystal and a lateral width W. It is illustrative, not a refined structure. The faults are the twin and isolated-inversion models of `volva.forward`. Each sample pattern is convolved with the shipped synthetic instrument profile (`examples/SYNTHETIC_LaB6_profile.json`). Cu Kα₂ is added, the pattern is resampled to the 0.0217° step of a typical laboratory scan over 10–100°, scaled to 8000 counts at the strongest point over a background of about 200, and given Poisson noise. The noise-free DIFFaX output is kept in `validation/sample/`. The .xy patterns are not committed (the repository ignores *.xy): `validation/run.py` remakes them exactly from that output when they are missing, so the analysis can be rerun without GSAS-II. The table below is from patterns remade that way.
@@ -159,6 +159,8 @@ That is 88 cases and 264 patterns, plus 21 wrong-model analyses: 285 analyses, n
 | 0.10 | 8 | 26 | 14 | 0 | 0 | 6 |
 | 0.20 | 0 | 0 | 8 | 1 | 24 | 21 |
 
+The files in `validation/grid/` are now those of the rerun of 22nd December with corrected peak uncertainties (§10), which give *Faulted* in 12, 30, 7 and 0 of 54 patterns at p = 0.02, 0.05, 0.10 and 0.20; the text and tables here are the first run's.
+
 - **The control lines were rarely usable.** Across the 237 right-model analyses that reached the control test, the status was none in 173, agree in 51, narrower in 11 and broadened in 2. In P3 the controls (113, 116, 119) sit on the tails of affected lines or are too weak. The joint fit decided 44 analyses.
 - **The verdicts are cautious.** At p = 0.05 *Faulted* is reached in 31 of 54; at 0.10, in 8 of 54, because the lines broaden and crowd. The probability itself is reported under *not separated* as an upper bound.
 - **Unfaulted patterns, before the limit:** 1 of 27 was called *Faulted* and 15 *Faulting likely, not separated*. With the limit, none is. Three remain *not explained*: controls narrower than the model, at N = 20 and W = 50 nm.
@@ -185,7 +187,7 @@ That is 88 cases and 264 patterns, plus 21 wrong-model analyses: 285 analyses, n
 ### In-plane microstrain (#71): 16th December 2026
 **Question.** In a laboratory Cu Kα scan to 100° 2θ, a P3-like phase has one in-plane spacing among its unaffected lines: 110, with the control lines 113, 116 and 119, which share it (300 lies near 135° and overlaps 1 0 19). An in-plane strain broadens such lines almost as the in-plane size does (exactly so for 110; on 113, 116 and 119 the ellipsoid's c part leaves a few per cent of the strain breadth over). What does an in-plane strain do to the fault term?
 
-**Set.** `validation/grid_inplane.py`: the grid's ABC twin cases at p = 0.05 and 0.10, N = 40 slabs, W = 20 nm, with each crystal's in-plane lattice parameter spread by a relative SD e_ab = 0, 0.001 or 0.002 (`validation/explicit.py`). The 400 drawn crystals realise that spread to within 7 % (volume-weighted, in the table). Each strained pattern shares its unstrained twin's sample seed and noise draws, so the pair differs by the strain alone; the unstrained samples are identical to the main grid's (checked). Three noise draws each: 18 analyses, none dropped, total breadths, with the code of this change.
+**Set.** `validation/grid_inplane.py`: the grid's ABC twin cases at p = 0.05 and 0.10, N = 40 slabs, W = 20 nm, with each crystal's in-plane lattice parameter spread by a relative SD e_ab = 0, 0.001 or 0.002 (`validation/explicit.py`). The 400 drawn crystals realise that spread to within 7 % (volume-weighted, in the table). Each strained pattern shares its unstrained twin's sample seed and noise draws, so the pair differs by the strain alone; the unstrained samples are identical to the main grid's (checked). Three noise draws each: 18 analyses, none dropped, total breadths, with the code of this change. The files in `validation/grid_inplane/` are those of the rerun of 22nd December (§10): the shifts agree with this table to 0.0006, and two patterns went from *Faulted* to *not separated*.
 
 | p | e_ab | realised | e_WH / % | n | L_ab / true | twin p recovered | Δp | B_rod / 10⁻³ nm⁻¹ | ΔB_rod | strain in fit | in-plane caution | verdicts |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -294,6 +296,7 @@ NIST's TOPAS fits (Table 2 of Cline *et al.*; Warren model, spherical log-normal
 - The ellipsoid is kept for every bottle: the cylinder is taken only when its Akaike criterion is lower by more than 2, and on these data it never is.
 - Over the full range the 15 nm verdict is *not explained*: the lines beyond d* ≈ 12 nm⁻¹ crowd together, their residuals are large (214, 321) and the control lines are broadened too. NIST found the same limit with whole-pattern fitting: beyond d* = 13 nm⁻¹ the Warren model's hkl dependence no longer matched their ⟨L⟩area values (Cline *et al.*, 2020, §7). Limiting the range to the resolved lines is the user's decision, and the verdict lists the lines with the largest residuals to help make it.
 - At 60 nm over the full range, no control line in three bottles was strong enough to detect the cross strain that would explain the faults. The joint fit (faults and cross strain refitted together over lines of more than one |hk|) rejects cross strain alone. Its growth-fault probability matches the certified range (0.0014); its deformation-fault probability is lower (0.00015, SD 0.00010, against 0.0003), at the edge of what these data resolve.
+- **Rerun of 22nd December 2026** (corrected peak uncertainties, §10; the files in `validation/results_srm1979/` are this run's, the text and tables above the first run's). ⟨L⟩vol and ⟨L⟩area: the same counts and medians. Certified range: the same verdicts and probabilities, sizes within 0.2 nm. 60 nm, all 2θ: *Faulted* in 4/4, now all by the joint fit, growth 0.0014 as before, deformation 0.0001 (SD 0.00003), further below NIST's 0.0003, and L_c / L_ab 130.4 / 141.5 nm. With no instrument profile Völva no longer assesses faults (since 4.3.1). SRM 660c as a sample: still no size for any of the 19 scans, L_vol > 149–196 nm.
 - The numbers in this section rest on the nominal 11-BM instrument profile. The per-line ⟨L⟩vol at 60 nm depends on it (table above: 0/22 within U with the instrument widths doubled); the fault probabilities hardly do (60 nm growth 0.0014 with no instrument correction, 0.0016 with the widths doubled).
 
 ### Repeating it in the desktop application
@@ -358,4 +361,74 @@ A size from either correction divided by the true size equals the true sample wi
 - **The fit does not change this.** Part B's medians reproduce part A's to within 0.01 (single lines differ by up to 0.03). Völva's component-wise correction recovers the true width, per line within −8 % to +4 % as a size, and its reported ⟨L⟩vol within 1 %.
 - **On SRM 1979 the two corrections cannot be told apart by the certificate.** Quadrature gives sizes 0.2 % smaller than component-wise removal for the 15 nm powder and 5.5 % smaller for the 60 nm powder (medians over every fitted single line of every bottle; 0.1 % and 5.3 % over the certified lines alone), and both agree with the certified ⟨L⟩vol within its uncertainty for the same lines (21 of 22 and 22 of 22). The nominal 11-BM profile is narrow and has no Lorentzian part; the 5.5 % comes from the sample's own Lorentzian part, which quadrature on total widths also mishandles. A test that separates the two corrections on measured data needs a laboratory instrument and a certified powder (§§1–5).
 
+The files are those of a rerun on 22nd December (§10): part A's medians are unchanged to 0.001 and part B's to 0.01; Völva's reported sizes at 100 nm are 99.1–99.4 nm.
+
 Not covered: sample profiles with a Gaussian part (strain, or a broad size distribution; parts A and B use a pure Lorentzian sample, so the percentages above hold for that case), asymmetric instrument profiles and instruments other than the two above. The comparison is of FWHM; the guide (docs/guide/04-instrument.md) also discusses quadrature on integral breadths. Rerun with `python validation/quadrature_benchmark.py --srm660c FOLDER --srm1979 FOLDER` on the unpacked zips of mds2-2269.
+
+## 10. Uncertainties of the peak fits (22nd December 2026)
+
+**Status: the quoted uncertainty of a fitted width now matches the real scatter between repeated measurements, for peaks limited by counting noise. It does not for very broad, overlapping peaks. Scripts `validation/peak_uncertainties.py` and `validation/cross_strain.py`; outputs in `validation/results_peak_uncertainties/`.**
+
+**The fault.** Völva fits every point of a peak with the same weight. To 4.3.1 it also worked out the uncertainty of the result as if every point had the same noise. Counting noise grows with intensity, so the top of a sharp peak, which decides its width, is much noisier than its feet, and the quoted uncertainty was too small. The covariance is now (JᵀJ)⁻¹ JᵀSJ (JᵀJ)⁻¹, with S the noise variance of each point, scaled by the residual sum of squares over the value S predicts for it. The fit itself is unchanged, so no fitted width moves.
+
+**Why not a weighted fit?** Weighting each point by 1/noise is the obvious alternative, so it was run beside the other two.
+
+**A. Synthetic CeO₂** (13 reflections, 60 noise draws): SD of the fitted FWHM over its median quoted uncertainty; median over reflections (lowest–highest). 1 is right.
+
+| Size parameter, counts | To 4.3.1 | Now | Weighted fit |
+|---|---|---|---|
+| 10 nm, strong | 1.39 (0.96–16.3) | 1.00 (0.87–12.1) | 0.99 (0.80–11.6) |
+| 20 nm, strong | 1.32 (0.93–1.66) | 0.94 (0.76–1.08) | 0.90 (0.77–0.99) |
+| 20 nm, weak | 1.17 (1.03–1.47) | 1.01 (0.80–1.42) | 1.00 (0.78–1.42) |
+| 60 nm, strong | 1.78 (1.36–2.02) | 0.94 (0.71–1.15) | 0.99 (0.75–1.15) |
+| 60 nm, weak | 1.21 (0.95–1.54) | 0.96 (0.86–1.11) | 0.97 (0.86–1.06) |
+
+Weak is a tenth of the counts; 11 reflections were fitted often enough there at 20 nm. At 10 nm one overlapped reflection scatters by over ten times its uncertainty in all three. The weighted fit's widths scatter as much as the unweighted fit's: 5 % less at best (20 nm, strong), otherwise within 2 %.
+
+**B. What changes in an analysis** (24 noise draws per case, default settings, 4.3.1's uncertainties against the present ones). Fitted widths are the same, but Völva uses uncertainties to decide things, for example whether a peak's Gaussian part is real, so some later numbers move.
+
+| Case | Reported size / true | Lines within 2 s.u. of the truth | Strain called resolved |
+|---|---|---|---|
+| 5 nm | 0.956 → 0.956 | 45 % → 46 % | 0 → 0 |
+| 10 nm | 1.013 → 1.013 | 72 % → 74 % | 0 → 0 |
+| 20 nm, weak | 1.047 → 1.047 | 92 % → 94 % | 0 → 0 |
+| 50 nm | 1.004 → 1.005 | 87 % → 92 % | 0 → 0 |
+| 50 nm, weak | 1.023 → 1.024 | 90 % → 96 % | 0 → 0 |
+| 150 nm | 0.998 → 1.001 | 97 % → 98 % | 0 → 0 |
+| 50 nm, strain 0.1 % | 0.986 → 0.982 | | 24 → 24 |
+| 50 nm, strain 0.03 % | 0.987 → 0.976 | | 21 → 13 |
+
+- **Strain-free sizes** move by at most 0.3 %.
+- **A faint strain is found less often.** At 0.03 % it was called resolved in 21 of 24 and now in 13, and the mean size is 1.1 % lower for it. No strain-free pattern was called strained by either.
+- **Peaks of 5–10 nm.** Their errors come from overlap and background, which a counting-noise uncertainty does not contain, before or after this change.
+- **Very few counts.** Where most points hold no counts the local noise cannot be estimated; Völva then takes it as uniform, and the uncertainties are still too small, as they were.
+
+**C. SRM 660c** (NIST, the same LaB₆ in 20 scans, 24 reflections): the ratio of part A is 1.81 (0.69–2.43) to 4.3.1, 1.04 (0.45–1.39) now and 1.18 (0.51–1.78) with weights. The weighted widths scatter slightly more between scans (1.45 % against 1.37 %) and lie further from the smooth instrument curve (0.0013° against 0.0010°), but η scatters less (0.015 against 0.019).
+
+**D. SRM 1979** (NIST, certified): lines within the certified uncertainty, and the median ratio to the certificate.
+
+| | To 4.3.1 | Now | Weighted fit |
+|---|---|---|---|
+| 15 nm, ⟨L⟩vol | 21 of 22, 0.996 | 21 of 22, 0.996 | 21 of 22, 0.997 |
+| 60 nm, ⟨L⟩vol | 22 of 22, 0.999 | 22 of 22, 0.999 | 22 of 22, 1.001 |
+| 15 nm, ⟨L⟩area | 20 of 22, 0.979 | 20 of 22, 0.979 | 20 of 22, 0.987 |
+| 60 nm, ⟨L⟩area | 13 of 22, 0.856 | 13 of 22, 0.856 | **19 of 22, 0.887** |
+
+- **Decision: correct the uncertainties, keep the unweighted fit.** Weights make the widths no more precise and leave ⟨L⟩vol, the size Völva reports, where it was.
+- **What that gives up.** Weights do improve ⟨L⟩area on the 60 nm powder, which rests on the Lorentzian tails, though the 15 nm powder's deviations grow (r.m.s. 14 % against 12 %). If area-weighted sizes become a headline result, this should be looked at again.
+
+**E. Faults or cross strain?** Larger uncertainties let a control line agree with the fault-free model more easily, so its word alone is no longer taken: if a joint fit of faults and an a–c cross strain to every line finds a cross strain above 2σ, the agreement is overturned. ABC-stacked patterns, 40 noise draws each; *Faulted* verdicts, with the range of B_rod they give:
+
+| True B_rod, cross strain s | 4.3.1 | Now |
+|---|---|---|
+| 0, 0.0075 | **3** (0.030–0.031) | 0 |
+| 0.020, 0.0075 | 6 (0.025–0.052) | 7 (0.027–0.042) |
+| 0.020, 0.004 | 11 (0.022–0.038) | 11 (0.021–0.038) |
+| 0.020, 0 | 38 (0.017–0.022) | 38 (0.018–0.022) |
+| 0, 0 | 0 | 0 |
+
+- **Cross strain alone is no longer called faulting** in these patterns.
+- **With both present the fault term is still overstated.** At s = 0.004, seven of the eleven give about 0.037 for a true 0.020: a small cross strain can be read as faults, in this version as in the last.
+- On the grid of §7, *Faulted* is reached in 12, 30, 7 and 0 of 54 patterns at p = 0.02, 0.05, 0.10 and 0.20 (12, 30, 8 and 0 with 4.3.1), and in none of the 27 unfaulted ones; 10 of 243 verdicts changed.
+
+**One odd reflection.** A single small size among larger ones could make a whole sample "anisotropic", depending on the noise. A small size has a small absolute uncertainty, so it set the weighted mean and the others looked like the outliers. Each reflection is now left out in turn. With one line of 13 at 8 nm and the rest at 50 nm, 7 of 24 patterns were called anisotropic by 4.3.1 and none is now; with alternate lines at 80 and 30 nm, all 24 still are.

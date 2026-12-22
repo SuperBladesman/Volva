@@ -21,7 +21,7 @@ def test_calibrate_and_analyse(tmp_path, encoding):
     ana = run("analyse", str(EX / "SYNTHETIC_CeO2_Lvol34nm.xy"), "--profile", "profile.json", "-o", "out")
     assert ana.returncode == 0, ana.stderr.decode("utf-8", "replace")
     assert (tmp_path / "out" / "SYNTHETIC_CeO2_Lvol34nm_report.txt").stat().st_size > 0
-    assert "L_vol = 33.9" in ana.stdout.decode("utf-8")
+    assert "L_vol = 34.0" in ana.stdout.decode("utf-8")
 
 
 def test_analyse_with_a_cell_and_an_excluded_range(tmp_path):

@@ -65,10 +65,11 @@ def test_step_size_invariance_broad_peaks():
     common = set.intersection(*(set(d) for d in per_step)) - merged
     assert len(common) >= 5
     for k in common:
-        # each step is a different noise realisation: agreement within 3 combined standard errors
+        # Each step is a different noise realisation. The lines are not compared in standard uncertainties: at this
+        # size those cover the counting noise but not the overlap and background errors, which are several times
+        # larger (VALIDATION.md section 10).
         v = np.array([d[k][0] for d in per_step])
-        e = np.array([d[k][1] for d in per_step])
-        assert np.ptp(v) < 3 * np.sqrt(2) * np.max(e) and np.ptp(v) / np.mean(v) < 0.15, (k, v, e)
+        assert np.ptp(v) / np.mean(v) < 0.15, (k, v)
     isolated = [k for k in (29, 33, 47, 88, 95) if k in common]
     assert len(isolated) >= 4
     means = [np.mean([d[k][0] for k in isolated]) for d in per_step]
@@ -203,14 +204,17 @@ def test_split_pvoigt_keeps_area_and_fwhm():
         assert above.max() - above.min() == pytest.approx(0.2, abs=2e-3)
 
 
-def test_single_outlier_reflection_does_not_make_sample_anisotropic(profile):
+@pytest.mark.parametrize("seed", [30, 31, 32, 33, 34, 35])
+def test_single_outlier_reflection_does_not_make_sample_anisotropic(profile, seed):
+    """Whatever the noise. To 4.3.1 this passed or failed by the seed: one small size has a small absolute
+    uncertainty, so it set the weighted mean and every other reflection looked like the odd one."""
     refl = synth.CEO2()
     odd = round(refl[3][0], 3)
-    t, y, _ = synth.pattern(refl, lambda pos: 8 if round(pos, 3) == odd else 50, 0, tt=TT, seed=33)
+    t, y, _ = synth.pattern(refl, lambda pos: 8 if round(pos, 3) == odd else 50, 0, tt=TT, seed=seed)
     r = run_analysis(Pattern(t, y, path="one_odd.xy"), profile)
     it = r.interpretation
     assert not it.anisotropic
-    assert any(f.topic == "Anisotropy" and "only because of" in f.text for f in it.findings)
+    assert any(f.topic == "Anisotropy" and "only because of" in f.text and "56.3" in f.text for f in it.findings)
 
 
 def test_low_detection_threshold_does_not_fit_noise(profile):

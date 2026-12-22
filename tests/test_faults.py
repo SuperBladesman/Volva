@@ -5,6 +5,7 @@ import pytest
 import synth
 from volva.io import Pattern
 from volva.pipeline import AnalysisSettings, run_analysis
+from volva.report import methods_text, text_report
 
 P3CELL = [2.89, 2.89, 16.8, 90, 90, 120]
 P3 = {"cell": P3CELL, "space_group": "R -3 m", "name": "P3"}
@@ -229,3 +230,20 @@ def test_a_second_in_plane_spacing_tests_the_in_plane_size(profile):
     fr = res.stacking.faults
     assert {"110", "300"} <= {r.label for r in res.stacking.lines if r.in_fit}
     assert fr.inplane_untested == [] and not any("in-plane size rests" in c for c in fr.cautions)
+
+
+def test_a_cross_strain_found_by_the_joint_fit_overturns_an_agreeing_control_line(profile):
+    """Half faults, half cross strain: 116 is within 2σ of the fault-free model, but every line together shows the
+    cross strain. Taking 116's word would quote faults 2.5 times too strong (B_rod 0.051 for 0.020)."""
+    t, y, _ = synth.layered_pattern(P3CELL, "R -3 m", Lc=20, Lab=40, B_rod=0.02, seed=138, cross=0.0075)
+    res = run_analysis(Pattern(t, y, path="p3.xy"), profile,
+                       AnalysisSettings(phases=[P3], stacking="auto", mc_samples=200))
+    fr = res.stacking.faults
+    assert abs(dict(fr.control["lines"])["116"]) < 2 and fr.control["status"] == "overturned"
+    assert "a joint fit finds a cross strain" in fr.control["note"]
+    assert fr.verdict_key == "not separated"
+    text = text_report(res)
+    assert "finds a cross strain as well" in res.interpretation.headline and "broadened too" not in text
+    assert "resolved an a–c cross strain" in methods_text(res)
+    assert "finds a cross strain as well" in res.interpretation.headline and "broadened too" not in text_report(res)
+    assert "cross strain" in methods_text(res)

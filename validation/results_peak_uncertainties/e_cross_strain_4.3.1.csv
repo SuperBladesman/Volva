@@ -1,0 +1,201 @@
+B_rod_true,cross_strain_true,seed,verdict,control,joint_used,B_rod,B_rod_err
+0.02,0.0075,100,not separated,broadened,False,0.05047,0.00283
+0.02,0.0075,101,not separated,broadened,False,0.05026,0.00316
+0.02,0.0075,102,not separated,broadened,False,0.05014,0.0029
+0.02,0.0075,103,faulted,none,True,0.03729,0.00995
+0.02,0.0075,104,faulted,broadened,True,0.03273,0.00616
+0.02,0.0075,105,not separated,broadened,False,0.05127,0.00294
+0.02,0.0075,106,not separated,broadened,False,0.04949,0.00316
+0.02,0.0075,107,faulted,broadened,True,0.0419,0.00362
+0.02,0.0075,108,no faulting,broadened,True,0.02056,0.00423
+0.02,0.0075,109,faulted,agree,False,0.05245,0.00294
+0.02,0.0075,110,not separated,broadened,False,0.05018,0.00295
+0.02,0.0075,111,not separated,broadened,False,0.05075,0.00283
+0.02,0.0075,112,not separated,broadened,False,0.0512,0.00294
+0.02,0.0075,113,no faulting,broadened,True,0.02118,0.00456
+0.02,0.0075,114,not separated,broadened,False,0.05053,0.0029
+0.02,0.0075,115,not separated,broadened,False,0.05094,0.00297
+0.02,0.0075,116,not separated,broadened,False,0.05025,0.00296
+0.02,0.0075,117,not separated,broadened,False,0.05068,0.00291
+0.02,0.0075,118,no faulting,broadened,True,0.01793,0.00435
+0.02,0.0075,119,not separated,broadened,False,0.04953,0.00289
+0.02,0.0075,120,faulted,broadened,True,0.02477,0.00819
+0.02,0.0075,121,no faulting,broadened,True,0.02079,0.00423
+0.02,0.0075,122,not separated,broadened,False,0.04951,0.00297
+0.02,0.0075,123,not separated,broadened,False,0.05004,0.00297
+0.02,0.0075,124,not separated,broadened,False,0.05044,0.00297
+0.02,0.0075,125,not separated,broadened,False,0.04858,0.00281
+0.02,0.0075,126,not separated,broadened,False,0.05122,0.00286
+0.02,0.0075,127,no faulting,broadened,True,0.01954,0.00423
+0.02,0.0075,128,no faulting,broadened,True,0.0178,0.00427
+0.02,0.0075,129,not separated,broadened,False,0.05096,0.00289
+0.02,0.0075,130,not separated,broadened,False,0.04908,0.00291
+0.02,0.0075,131,not separated,broadened,False,0.04983,0.00285
+0.02,0.0075,132,not separated,broadened,False,0.05013,0.0029
+0.02,0.0075,133,not separated,broadened,False,0.05029,0.00277
+0.02,0.0075,134,not separated,broadened,False,0.04932,0.00284
+0.02,0.0075,135,not separated,broadened,False,0.05107,0.00293
+0.02,0.0075,136,faulted,agree,False,0.04981,0.00296
+0.02,0.0075,137,no faulting,broadened,True,0.01646,0.00434
+0.02,0.0075,138,not separated,broadened,False,0.05071,0.00347
+0.02,0.0075,139,not separated,broadened,False,0.05119,0.00288
+0.02,0.004,100,not separated,broadened,False,0.03553,0.00254
+0.02,0.004,101,not separated,broadened,False,0.03632,0.0026
+0.02,0.004,102,no faulting,broadened,True,0.0207,0.00348
+0.02,0.004,103,no faulting,broadened,True,0.02108,0.00366
+0.02,0.004,104,not separated,broadened,False,0.0364,0.00264
+0.02,0.004,105,faulted,agree,False,0.03704,0.00271
+0.02,0.004,106,no faulting,broadened,True,0.01974,0.00357
+0.02,0.004,107,not separated,broadened,False,0.03698,0.0027
+0.02,0.004,108,faulted,agree,False,0.03625,0.00274
+0.02,0.004,109,not separated,broadened,False,0.03608,0.0026
+0.02,0.004,110,not separated,broadened,False,0.03636,0.00261
+0.02,0.004,111,no faulting,broadened,True,0.02105,0.00347
+0.02,0.004,112,not separated,broadened,False,0.0364,0.0025
+0.02,0.004,113,not explained,narrower,False,0.02195,0.00604
+0.02,0.004,114,no faulting,broadened,True,0.01786,0.00367
+0.02,0.004,115,faulted,agree,False,0.03769,0.00267
+0.02,0.004,116,no faulting,broadened,True,0.02014,0.00346
+0.02,0.004,117,no faulting,broadened,True,0.02033,0.00355
+0.02,0.004,118,not separated,broadened,False,0.03776,0.00263
+0.02,0.004,119,not separated,broadened,False,0.03532,0.00265
+0.02,0.004,120,faulted,none,True,0.02173,0.00644
+0.02,0.004,121,not separated,broadened,False,0.03538,0.00267
+0.02,0.004,122,faulted,agree,False,0.03685,0.00274
+0.02,0.004,123,not explained,narrower,False,0.02194,0.0061
+0.02,0.004,124,not separated,broadened,False,0.03687,0.00273
+0.02,0.004,125,no faulting,broadened,True,0.01996,0.00357
+0.02,0.004,126,not separated,broadened,False,0.03734,0.00261
+0.02,0.004,127,no faulting,broadened,True,0.02009,0.00353
+0.02,0.004,128,faulted,agree,False,0.03604,0.00273
+0.02,0.004,129,not separated,broadened,False,0.0364,0.00259
+0.02,0.004,130,no faulting,broadened,True,0.01987,0.00352
+0.02,0.004,131,faulted,agree,False,0.03612,0.00268
+0.02,0.004,132,no faulting,broadened,True,0.01936,0.00357
+0.02,0.004,133,no faulting,broadened,True,0.02003,0.00353
+0.02,0.004,134,faulted,broadened,True,0.02282,0.00345
+0.02,0.004,135,faulted,agree,False,0.03749,0.0027
+0.02,0.004,136,faulted,broadened,True,0.02488,0.00458
+0.02,0.004,137,no faulting,broadened,True,0.01718,0.0035
+0.02,0.004,138,faulted,broadened,True,0.02161,0.00351
+0.02,0.004,139,not separated,broadened,False,0.03669,0.00258
+0.0,0.0075,100,not separated,broadened,False,0.02442,0.00256
+0.0,0.0075,101,not separated,broadened,False,0.02604,0.00259
+0.0,0.0075,102,not separated,broadened,False,0.03043,0.00253
+0.0,0.0075,103,not separated,broadened,False,0.03031,0.00258
+0.0,0.0075,104,not separated,broadened,False,0.0319,0.00279
+0.0,0.0075,105,faulted,agree,False,0.0312,0.00284
+0.0,0.0075,106,not separated,broadened,False,0.0295,0.00251
+0.0,0.0075,107,not separated,broadened,False,0.0286,0.00255
+0.0,0.0075,108,not separated,broadened,False,0.0304,0.00248
+0.0,0.0075,109,not separated,broadened,False,0.03173,0.00251
+0.0,0.0075,110,not separated,broadened,False,0.03141,0.00269
+0.0,0.0075,111,not separated,broadened,False,0.0253,0.00254
+0.0,0.0075,112,not separated,none,False,0.03108,0.00244
+0.0,0.0075,113,not separated,broadened,False,0.03031,0.00256
+0.0,0.0075,114,not separated,broadened,False,0.03082,0.00251
+0.0,0.0075,115,not separated,broadened,False,0.02654,0.00257
+0.0,0.0075,116,not separated,broadened,False,0.02618,0.00331
+0.0,0.0075,117,not separated,broadened,False,0.02867,0.00273
+0.0,0.0075,118,not separated,broadened,False,0.02709,0.00255
+0.0,0.0075,119,not separated,broadened,False,0.02996,0.0025
+0.0,0.0075,120,not separated,broadened,False,0.03022,0.00265
+0.0,0.0075,121,not separated,broadened,False,0.02503,0.00264
+0.0,0.0075,122,not separated,none,False,0.03174,0.00259
+0.0,0.0075,123,faulted,agree,False,0.03016,0.00282
+0.0,0.0075,124,not separated,broadened,False,0.03109,0.00262
+0.0,0.0075,125,not separated,broadened,False,0.03042,0.00245
+0.0,0.0075,126,not separated,broadened,False,0.03081,0.00255
+0.0,0.0075,127,not separated,broadened,False,0.02566,0.00261
+0.0,0.0075,128,not separated,broadened,False,0.02403,0.0027
+0.0,0.0075,129,not separated,none,False,0.0312,0.00257
+0.0,0.0075,130,not separated,broadened,False,0.02985,0.00272
+0.0,0.0075,131,faulted,agree,False,0.02999,0.00259
+0.0,0.0075,132,not separated,broadened,False,0.03056,0.00268
+0.0,0.0075,133,not separated,broadened,False,0.03035,0.00243
+0.0,0.0075,134,not separated,broadened,False,0.02615,0.0026
+0.0,0.0075,135,not separated,broadened,False,0.03049,0.00252
+0.0,0.0075,136,not separated,broadened,False,0.03039,0.00249
+0.0,0.0075,137,not separated,broadened,False,0.02412,0.0028
+0.0,0.0075,138,not separated,broadened,False,0.0283,0.00277
+0.0,0.0075,139,not separated,broadened,False,0.0322,0.00265
+0.02,0.0,100,faulted,agree,False,0.01901,0.00235
+0.02,0.0,101,faulted,agree,False,0.01944,0.0024
+0.02,0.0,102,faulted,agree,False,0.0184,0.00229
+0.02,0.0,103,faulted,agree,False,0.02019,0.00235
+0.02,0.0,104,faulted,agree,False,0.02049,0.00231
+0.02,0.0,105,faulted,agree,False,0.01873,0.00232
+0.02,0.0,106,faulted,agree,False,0.01873,0.00218
+0.02,0.0,107,faulted,agree,False,0.01889,0.00222
+0.02,0.0,108,faulted,agree,False,0.02032,0.00237
+0.02,0.0,109,faulted,agree,False,0.02047,0.00237
+0.02,0.0,110,faulted,agree,False,0.01962,0.0023
+0.02,0.0,111,faulted,agree,False,0.0203,0.00221
+0.02,0.0,112,faulted,agree,False,0.02012,0.00229
+0.02,0.0,113,faulted,agree,False,0.01964,0.00225
+0.02,0.0,114,faulted,agree,False,0.02079,0.00219
+0.02,0.0,115,faulted,agree,False,0.02169,0.00219
+0.02,0.0,116,faulted,agree,False,0.02075,0.00235
+0.02,0.0,117,faulted,agree,False,0.01895,0.00233
+0.02,0.0,118,faulted,agree,False,0.01861,0.0023
+0.02,0.0,119,faulted,agree,False,0.01853,0.00236
+0.02,0.0,120,faulted,agree,False,0.01981,0.00233
+0.02,0.0,121,not explained,none,False,0.00863,0.00396
+0.02,0.0,122,faulted,agree,False,0.01747,0.00219
+0.02,0.0,123,not explained,narrower,False,0.00868,0.00458
+0.02,0.0,124,faulted,agree,False,0.021,0.00244
+0.02,0.0,125,faulted,agree,False,0.01854,0.00227
+0.02,0.0,126,faulted,agree,False,0.02079,0.00234
+0.02,0.0,127,faulted,agree,False,0.01894,0.00231
+0.02,0.0,128,faulted,agree,False,0.01971,0.00234
+0.02,0.0,129,faulted,agree,False,0.01997,0.00236
+0.02,0.0,130,faulted,agree,False,0.01977,0.00233
+0.02,0.0,131,faulted,agree,False,0.02,0.0023
+0.02,0.0,132,faulted,agree,False,0.0206,0.00218
+0.02,0.0,133,faulted,agree,False,0.01895,0.00233
+0.02,0.0,134,faulted,agree,False,0.01976,0.00222
+0.02,0.0,135,faulted,agree,False,0.01979,0.00224
+0.02,0.0,136,faulted,agree,False,0.02045,0.00237
+0.02,0.0,137,faulted,agree,False,0.01984,0.00243
+0.02,0.0,138,faulted,agree,False,0.0198,0.0023
+0.02,0.0,139,faulted,agree,False,0.02105,0.0025
+0.0,0.0,100,no faulting,agree,False,0.00134,0.00189
+0.0,0.0,101,no faulting,agree,False,0.0,0.00189
+0.0,0.0,102,no faulting,agree,False,0.0,0.00184
+0.0,0.0,103,no faulting,agree,False,0.00092,0.00189
+0.0,0.0,104,no faulting,agree,False,0.00069,0.002
+0.0,0.0,105,no faulting,agree,False,0.0,0.00192
+0.0,0.0,106,no faulting,agree,False,0.00023,0.00198
+0.0,0.0,107,no faulting,agree,False,0.0,0.00194
+0.0,0.0,108,no faulting,agree,False,0.0,0.00188
+0.0,0.0,109,no faulting,agree,False,0.0,0.0018
+0.0,0.0,110,no faulting,agree,False,0.00023,0.00189
+0.0,0.0,111,no faulting,agree,False,8e-05,0.00182
+0.0,0.0,112,no faulting,agree,False,0.00069,0.00185
+0.0,0.0,113,no faulting,agree,False,1e-05,0.00246
+0.0,0.0,114,no faulting,agree,False,0.00045,0.00184
+0.0,0.0,115,no faulting,agree,False,0.0,0.00198
+0.0,0.0,116,no faulting,agree,False,0.00054,0.00198
+0.0,0.0,117,not explained,agree,False,0.0,0.00545
+0.0,0.0,118,no faulting,agree,False,0.0,0.00189
+0.0,0.0,119,no faulting,agree,False,0.0,0.00195
+0.0,0.0,120,no faulting,agree,False,0.0,0.00198
+0.0,0.0,121,not explained,agree,False,0.0,0.00495
+0.0,0.0,122,no faulting,agree,False,0.0,0.00191
+0.0,0.0,123,no faulting,agree,False,0.0,0.00187
+0.0,0.0,124,no faulting,agree,False,0.0,0.00199
+0.0,0.0,125,not explained,agree,False,0.0,0.00553
+0.0,0.0,126,not explained,agree,False,0.0,0.00683
+0.0,0.0,127,not explained,agree,False,0.0,0.00595
+0.0,0.0,128,not explained,agree,False,0.0,0.00611
+0.0,0.0,129,no faulting,agree,False,0.00033,0.00191
+0.0,0.0,130,no faulting,agree,False,0.0,0.00197
+0.0,0.0,131,no faulting,agree,False,0.0,0.00182
+0.0,0.0,132,no faulting,agree,False,0.00033,0.00194
+0.0,0.0,133,no faulting,agree,False,0.00016,0.0019
+0.0,0.0,134,no faulting,agree,False,0.00011,0.00187
+0.0,0.0,135,no faulting,agree,False,0.0,0.00196
+0.0,0.0,136,no faulting,agree,False,0.00037,0.00197
+0.0,0.0,137,no faulting,agree,False,0.0,0.00192
+0.0,0.0,138,no faulting,agree,False,0.0,0.00189
+0.0,0.0,139,not explained,agree,False,0.0,0.00476

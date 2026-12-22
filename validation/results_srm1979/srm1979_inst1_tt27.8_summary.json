@@ -17,23 +17,23 @@
     "5866_15_nm_022.cif"
    ],
    "headlines": [
-    "Two-layer stacking faults in ZnO: L_vol along c 32.8 \u00b1 2.2 nm, in-plane 30.8 \u00b1 2.1 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.0 \u00b1 2.3 nm; fault probability 0.0101 \u00b1 0.0015 if persistent (growth) faults or 0.0023 \u00b1 0.0011 if isolated (deformation) faults.",
-    "Two-layer stacking faults in ZnO: L_vol along c 33.0 \u00b1 2.2 nm, in-plane 30.5 \u00b1 2.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 29.9 \u00b1 2.6 nm; fault probability 0.0088 \u00b1 0.0015 if persistent (growth) faults or 0.0028 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 32.8 \u00b1 2.2 nm, in-plane 30.8 \u00b1 2.1 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.1 \u00b1 2.3 nm; fault probability 0.0100 \u00b1 0.0015 if persistent (growth) faults or 0.0023 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 33.0 \u00b1 2.2 nm, in-plane 30.5 \u00b1 2.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 30.0 \u00b1 2.6 nm; fault probability 0.0088 \u00b1 0.0015 if persistent (growth) faults or 0.0028 \u00b1 0.0011 if isolated (deformation) faults.",
     "Two-layer stacking faults in ZnO: L_vol along c 33.4 \u00b1 2.2 nm, in-plane 32.2 \u00b1 2.2 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.9 \u00b1 2.5 nm; fault probability 0.0098 \u00b1 0.0013 if persistent (growth) faults or 0.0022 \u00b1 0.0010 if isolated (deformation) faults.",
-    "Two-layer stacking faults in ZnO: L_vol along c 32.8 \u00b1 2.2 nm, in-plane 30.5 \u00b1 2.1 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.9 \u00b1 2.4 nm; fault probability 0.0098 \u00b1 0.0015 if persistent (growth) faults or 0.0023 \u00b1 0.0011 if isolated (deformation) faults.",
-    "Two-layer stacking faults in ZnO: L_vol along c 32.2 \u00b1 2.1 nm, in-plane 30.0 \u00b1 2.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.1 \u00b1 2.3 nm; fault probability 0.0095 \u00b1 0.0016 if persistent (growth) faults or 0.0029 \u00b1 0.0012 if isolated (deformation) faults."
+    "Two-layer stacking faults in ZnO: L_vol along c 32.8 \u00b1 2.2 nm, in-plane 30.4 \u00b1 2.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 29.0 \u00b1 2.4 nm; fault probability 0.0097 \u00b1 0.0015 if persistent (growth) faults or 0.0023 \u00b1 0.0011 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 32.2 \u00b1 2.1 nm, in-plane 30.0 \u00b1 2.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 28.2 \u00b1 2.3 nm; fault probability 0.0095 \u00b1 0.0016 if persistent (growth) faults or 0.0029 \u00b1 0.0012 if isolated (deformation) faults."
    ],
    "faults": [
     {
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.010076449290423341,
-       0.0015469817990514227
+       0.010037625301202998,
+       0.0015097598125588933
       ],
       "isolated": [
-       0.002323508554208526,
-       0.0011190513403798272
+       0.0023321083190666766,
+       0.0011015062417357236
       ]
      },
      "control": "agree"
@@ -42,12 +42,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.008787622498875413,
-       0.0015182065570914236
+       0.00877825474394668,
+       0.0015103427052650348
       ],
       "isolated": [
-       0.0028092163430125778,
-       0.0011050607611118339
+       0.002812051301640905,
+       0.0011006433284005289
       ]
      },
      "control": "agree"
@@ -56,12 +56,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.009779148269642875,
-       0.001346556806104363
+       0.009759645131434496,
+       0.0013494712194727513
       ],
       "isolated": [
-       0.002222975088955057,
-       0.0010284394776095666
+       0.002237086566780068,
+       0.0010308378146517483
       ]
      },
      "control": "agree"
@@ -70,12 +70,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.009750515137794255,
-       0.0015331185721211855
+       0.00969899620798219,
+       0.0015226092245624804
       ],
       "isolated": [
-       0.0022752215677953485,
-       0.0011192722290257746
+       0.002292108300506357,
+       0.0011145998146370314
       ]
      },
      "control": "agree"
@@ -84,12 +84,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.009485538885467017,
-       0.0016355421252374723
+       0.009458719716619898,
+       0.0016085050361624002
       ],
       "isolated": [
-       0.0028544850426067865,
-       0.0011713942688328035
+       0.002859385191110351,
+       0.0011582166894322026
       ]
      },
      "control": "agree"
@@ -98,57 +98,57 @@
    "stacking": [
     {
      "shape": "ellipsoid",
-     "L_c_nm": 32.838778121520626,
-     "L_c_err_nm": 2.1722449178511916,
-     "L_ab_nm": 30.77056362349909,
-     "L_ab_err_nm": 2.1115143110536363,
+     "L_c_nm": 32.825427906167,
+     "L_c_err_nm": 2.168858586732408,
+     "L_ab_nm": 30.76722493954382,
+     "L_ab_err_nm": 2.099922149397268,
      "strain_in_fit": true,
-     "strain_e": 0.0005461743867142917,
-     "strain_e_err": 0.00012353962991920806,
+     "strain_e": 0.0005461585639715404,
+     "strain_e_err": 0.0001226119271687509,
      "base_lorentzian_share": 0.8208052082331256
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 32.96206371418902,
-     "L_c_err_nm": 2.161415560205061,
-     "L_ab_nm": 30.51317541018664,
-     "L_ab_err_nm": 2.0360281273617673,
+     "L_c_nm": 32.9577709128044,
+     "L_c_err_nm": 2.15997915602373,
+     "L_ab_nm": 30.509441686392815,
+     "L_ab_err_nm": 2.028089061836215,
      "strain_in_fit": true,
-     "strain_e": 0.0004965995599642466,
-     "strain_e_err": 0.00012086785773817463,
+     "strain_e": 0.0004963841190135158,
+     "strain_e_err": 0.00012022664095217893,
      "base_lorentzian_share": 0.8116916190045769
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 33.432194067165014,
-     "L_c_err_nm": 2.232941078159906,
-     "L_ab_nm": 32.211224190086945,
-     "L_ab_err_nm": 2.2437636091274213,
+     "L_c_nm": 33.413566784042665,
+     "L_c_err_nm": 2.2307497358725525,
+     "L_ab_nm": 32.169357353602095,
+     "L_ab_err_nm": 2.24313273882374,
      "strain_in_fit": true,
-     "strain_e": 0.0006170078952830578,
-     "strain_e_err": 0.00011837270240543617,
+     "strain_e": 0.0006144224471394185,
+     "strain_e_err": 0.00011878677239601181,
      "base_lorentzian_share": 0.775183196706934
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 32.828425703820265,
-     "L_c_err_nm": 2.15873914424848,
-     "L_ab_nm": 30.453263523701892,
-     "L_ab_err_nm": 2.0597981983008427,
+     "L_c_nm": 32.80404462646478,
+     "L_c_err_nm": 2.1541595837259866,
+     "L_ab_nm": 30.42863634722092,
+     "L_ab_err_nm": 2.048964636123161,
      "strain_in_fit": true,
-     "strain_e": 0.0005174748569001852,
-     "strain_e_err": 0.0001235462516158894,
+     "strain_e": 0.0005159830973402397,
+     "strain_e_err": 0.0001229148411266576,
      "base_lorentzian_share": 0.797449138052727
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 32.238371421994685,
-     "L_c_err_nm": 2.0989344132667203,
-     "L_ab_nm": 29.99133017084059,
-     "L_ab_err_nm": 2.0257493541857716,
+     "L_c_nm": 32.23101330105098,
+     "L_c_err_nm": 2.0967457930105295,
+     "L_ab_nm": 29.993041747596347,
+     "L_ab_err_nm": 2.017079522309501,
      "strain_in_fit": true,
-     "strain_e": 0.0004920368616764485,
-     "strain_e_err": 0.00012503046010135807,
+     "strain_e": 0.0004923158454623598,
+     "strain_e_err": 0.0001242515366506845,
      "base_lorentzian_share": 0.7923036645637608
     }
    ],
@@ -172,12 +172,12 @@
      "faulted",
      "faulted"
     ],
-    "growth_mean": 0.00957585481644058,
-    "growth_sd": 0.0004878259006023909,
-    "deformation_mean": 0.0024970813193156594,
-    "deformation_sd": 0.0003080783886021243,
-    "L_c_mean": 32.859966605737924,
-    "L_ab_mean": 30.787911383663033,
+    "growth_mean": 0.009546648220237253,
+    "growth_sd": 0.00047639165707887894,
+    "deformation_mean": 0.0025065479358208713,
+    "deformation_sd": 0.00030284047027275717,
+    "L_c_mean": 32.846364706105966,
+    "L_ab_mean": 30.773540414871196,
     "nist_growth": 0.01259,
     "nist_deformation": 0.00121,
     "nist_L_vol_sphere": 31.39
@@ -191,9 +191,9 @@
     "5864_60_nm_025.cif"
    ],
    "headlines": [
-    "Two-layer stacking faults in ZnO: L_vol along c 134.1 \u00b1 9.0 nm, in-plane 146.2 \u00b1 11.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 211.4 \u00b1 29.4 nm; fault probability 0.00135 \u00b1 0.00030 if persistent (growth) faults or 0.00030 \u00b1 0.00024 if isolated (deformation) faults.",
-    "Two-layer stacking faults in ZnO: L_vol along c 133.5 \u00b1 9.0 nm, in-plane 147.2 \u00b1 11.3 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 214.3 \u00b1 27.6 nm; fault probability 0.00137 \u00b1 0.00026 if persistent (growth) faults or 0.00025 \u00b1 0.00023 if isolated (deformation) faults.",
-    "Two-layer stacking faults in ZnO: L_vol along c 128.3 \u00b1 8.5 nm, in-plane 140.3 \u00b1 10.4 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 195.4 \u00b1 23.5 nm; fault probability 0.00150 \u00b1 0.00028 if persistent (growth) faults or 0.00028 \u00b1 0.00024 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 134.1 \u00b1 9.0 nm, in-plane 146.2 \u00b1 11.0 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 211.4 \u00b1 28.4 nm; fault probability 0.00135 \u00b1 0.00030 if persistent (growth) faults or 0.00030 \u00b1 0.00024 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 133.5 \u00b1 9.0 nm, in-plane 147.2 \u00b1 11.3 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 214.3 \u00b1 28.1 nm; fault probability 0.00137 \u00b1 0.00028 if persistent (growth) faults or 0.00025 \u00b1 0.00024 if isolated (deformation) faults.",
+    "Two-layer stacking faults in ZnO: L_vol along c 128.3 \u00b1 8.5 nm, in-plane 139.7 \u00b1 10.3 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 194.4 \u00b1 23.1 nm; fault probability 0.00150 \u00b1 0.00028 if persistent (growth) faults or 0.00029 \u00b1 0.00024 if isolated (deformation) faults.",
     "Two-layer stacking faults in ZnO: L_vol along c 129.9 \u00b1 8.7 nm, in-plane 141.1 \u00b1 10.5 nm (fitted to 3 00l, 2 hk0 and 12 affected lines); stacking coherence length \u039b_c = 200.5 \u00b1 24.5 nm; fault probability 0.00137 \u00b1 0.00027 if persistent (growth) faults or 0.00036 \u00b1 0.00023 if isolated (deformation) faults."
    ],
    "faults": [
@@ -201,12 +201,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.0013455062422658458,
-       0.0003038136009288452
+       0.0013455062423396386,
+       0.00029624673992921323
       ],
       "isolated": [
-       0.0002965389290259382,
-       0.00024355884121884838
+       0.0002965389308606118,
+       0.0002404316633317032
       ]
      },
      "control": "agree"
@@ -215,12 +215,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.0013740218072727114,
-       0.00026269221957905245
+       0.0013740218069492258,
+       0.0002790827371138224
       ],
       "isolated": [
-       0.0002460558720706223,
-       0.00022920219077134102
+       0.00024605586373907296,
+       0.0002355708703641286
       ]
      },
      "control": "agree"
@@ -229,12 +229,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.0015002854267058352,
-       0.0002782153270794638
+       0.0015005116916834928,
+       0.00028263426639229026
       ],
       "isolated": [
-       0.00027662592867232216,
-       0.00023616482967994833
+       0.00028547257178514196,
+       0.00023778286799852014
       ]
      },
      "control": "agree"
@@ -243,12 +243,12 @@
      "verdict": "faulted",
      "probabilities": {
       "persistent": [
-       0.001372969303779054,
-       0.00027083121386256814
+       0.0013729693036815557,
+       0.0002734513869624458
       ],
       "isolated": [
-       0.0003582177601490746,
-       0.00023339862486109692
+       0.00035821775582856995,
+       0.00023441478123742304
       ]
      },
      "control": "agree"
@@ -257,46 +257,46 @@
    "stacking": [
     {
      "shape": "ellipsoid",
-     "L_c_nm": 134.0620606214719,
-     "L_c_err_nm": 8.992703437094866,
-     "L_ab_nm": 146.20376646910617,
-     "L_ab_err_nm": 11.019446233375142,
+     "L_c_nm": 134.06206060625092,
+     "L_c_err_nm": 8.992703435083378,
+     "L_ab_nm": 146.20376633549006,
+     "L_ab_err_nm": 11.019446210727317,
      "strain_in_fit": true,
-     "strain_e": 0.00020184459048940614,
-     "strain_e_err": 2.859825016725082e-05,
+     "strain_e": 0.0002018445900551608,
+     "strain_e_err": 2.859825015500442e-05,
      "base_lorentzian_share": 0.9348571745089872
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 133.45251789001958,
-     "L_c_err_nm": 8.986413212579542,
-     "L_ab_nm": 147.1632198237958,
-     "L_ab_err_nm": 11.30268148265936,
+     "L_c_nm": 133.4525179692427,
+     "L_c_err_nm": 8.986413223220383,
+     "L_ab_nm": 147.16322044790476,
+     "L_ab_err_nm": 11.302681589879192,
      "strain_in_fit": true,
-     "strain_e": 0.00021239629009577805,
-     "strain_e_err": 2.9005879776434742e-05,
+     "strain_e": 0.00021239629209035167,
+     "strain_e_err": 2.9005879819115363e-05,
      "base_lorentzian_share": 0.9314623303733638
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 128.33097449565824,
-     "L_c_err_nm": 8.488434683607332,
-     "L_ab_nm": 140.2952866617727,
-     "L_ab_err_nm": 10.435502945019087,
+     "L_c_nm": 128.2603322420094,
+     "L_c_err_nm": 8.4790312487629,
+     "L_ab_nm": 139.69923540040267,
+     "L_ab_err_nm": 10.336103191299951,
      "strain_in_fit": true,
-     "strain_e": 0.0001977515847625062,
-     "strain_e_err": 2.936230072344735e-05,
+     "strain_e": 0.00019565730576524517,
+     "strain_e_err": 2.9317646986093603e-05,
      "base_lorentzian_share": 0.9293201355247933
     },
     {
      "shape": "ellipsoid",
-     "L_c_nm": 129.85876437930744,
-     "L_c_err_nm": 8.656134308564965,
-     "L_ab_nm": 141.0517893100465,
-     "L_ab_err_nm": 10.495284244649307,
+     "L_c_nm": 129.85876441523044,
+     "L_c_err_nm": 8.656134314236077,
+     "L_ab_nm": 141.051789608236,
+     "L_ab_err_nm": 10.49528429513925,
      "strain_in_fit": true,
-     "strain_e": 0.00019963943924648385,
-     "strain_e_err": 2.9178934951337427e-05,
+     "strain_e": 0.00019963944027944825,
+     "strain_e_err": 2.917893497659666e-05,
      "base_lorentzian_share": 0.9362310723616385
     }
    ],
@@ -318,12 +318,12 @@
      "faulted",
      "faulted"
     ],
-    "growth_mean": 0.0013981956950058615,
-    "growth_sd": 6.932829968364979e-05,
-    "deformation_mean": 0.0002943596224794893,
-    "deformation_sd": 4.736506210017246e-05,
-    "L_c_mean": 131.42607934661427,
-    "L_ab_mean": 143.6785155661803,
+    "growth_mean": 0.0013982522611634782,
+    "growth_sd": 6.943936559451036e-05,
+    "deformation_mean": 0.00029657128055334914,
+    "deformation_sd": 4.6458862206625217e-05,
+    "L_c_mean": 131.40841880818337,
+    "L_ab_mean": 143.52950294800837,
     "nist_growth": 0.00157,
     "nist_deformation": 0.00028,
     "nist_L_vol_sphere": 138.9

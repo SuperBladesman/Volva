@@ -8,11 +8,11 @@ A size without an uncertainty can't be compared with anything, and an uncertaint
 
 ## 1. The fit: Monte Carlo propagation
 
-Each fit gives the FWHM and *η* of a peak and their covariance: how uncertain each is, and how their errors are linked. The path from those two numbers to a sample breadth is non-linear (TCH decomposition, subtraction in quadrature, Langford's formula, a constraint at zero), so the usual first-order error formulae are unreliable, especially for breadths close to the instrument's.
+Each fit gives the FWHM and *η* of a peak and their covariance: how uncertain each is, and how their errors are linked. The points of a peak are not equally noisy: counting noise is largest at the top, where a small error moves the width most. The covariance therefore uses the noise *σ* of each point ([chapter 3](03-counts-to-peaks.md)); taking the noise to be the same everywhere would make the uncertainty of a sharp peak's width up to half what it should be. The path from those two numbers to a sample breadth is non-linear (TCH decomposition, subtraction in quadrature, Langford's formula, a constraint at zero), so the usual first-order error formulae are unreliable, especially for breadths close to the instrument's.
 
 Völva uses Monte Carlo propagation instead. For each peak it draws 2000 pairs of FWHM and *η* from a normal distribution with the fit's covariance, and the instrument's *G* and *L* at that angle from their calibration uncertainties, and runs the whole correction on every draw. The spread of the 2000 resulting sample breadths is the breadth's standard uncertainty, and the per-reflection methods carry the draws through to their sizes. The random numbers come from a fixed seed, so the same data and settings always give the same numbers.
 
-For the 311 reflection of [chapter 4](04-instrument.md), the sample breadth is 0.3636° with a standard uncertainty of 0.0025°.
+For the 311 reflection of [chapter 4](04-instrument.md), the sample breadth is 0.3636° with a standard uncertainty of 0.0033°.
 
 ## 2. The methods: regression errors and scatter
 

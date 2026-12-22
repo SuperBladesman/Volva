@@ -1,0 +1,13 @@
+way,powder,mean,lines,within_certified_U,median_ratio,rms_deviation
+old,15 nm,L_vol,22,21,0.996,0.04
+old,15 nm,L_area,22,20,0.979,0.125
+old,60 nm,L_vol,22,22,0.999,0.02
+old,60 nm,L_area,22,13,0.856,0.147
+new,15 nm,L_vol,22,21,0.996,0.04
+new,15 nm,L_area,22,20,0.979,0.125
+new,60 nm,L_vol,22,22,0.999,0.02
+new,60 nm,L_area,22,13,0.856,0.148
+weighted,15 nm,L_vol,22,21,0.997,0.041
+weighted,15 nm,L_area,22,20,0.987,0.144
+weighted,60 nm,L_vol,22,22,1.001,0.02
+weighted,60 nm,L_area,22,19,0.887,0.115

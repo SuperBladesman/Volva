@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+- **The uncertainty of a fitted peak width was too small, by up to a factor of two for sharp peaks** (#91). The fit's covariance took the noise to be the same at every point; it now uses the counting noise of each. On synthetic CeO₂ and on NIST's SRM 660c the scatter between repeats is now 0.94–1.04 of the quoted uncertainty for the median reflection (it was 1.2–1.8). Fitted widths do not change, but decisions that rest on their uncertainties can: in tests strain-free sizes moved by at most 0.3 %, and a faint strain (0.03 %) was called resolved in 13 patterns of 24, not 21, with the size 1.1 % lower. A noise-weighted fit was tested too and not adopted (VALIDATION.md §10).
+- **A control line that agrees with the fault-free model no longer settles alone that broadening is faults** (#91). A joint fit now checks for a cross strain, and one found there overturns the agreement. Of 40 synthetic patterns with a cross strain and no faults, 4.3.1 called 3 *Faulted*; none is now.
+- **One odd reflection no longer makes a sample "anisotropic"** (#91). The check that should have found it looked for the reflection furthest from the weighted mean, which one small size can set by itself. Each reflection is now left out in turn.
+
+### Added
+- `validation/peak_uncertainties.py` and `validation/cross_strain.py`, the tests behind VALIDATION.md §10. The validation grids and the NIST comparisons were rerun.
+- Tests that quoted uncertainties match the scatter, and that one odd reflection is found whatever the noise. The comparison with 4.1.3's numbers now runs with the old uncertainty formula put back; the comparison of step sizes at 5 nm no longer uses quoted uncertainties, which do not cover the errors of such broad peaks.
+
 ### Changed
 - The Zenodo DOI of 4.3.1 is recorded in `volva/citation.py`, `CITATION.cff` and the README (#89).
 

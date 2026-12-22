@@ -50,7 +50,7 @@ Völva smooths the background-subtracted data lightly and looks for maxima. A ca
 
 ## Fitting
 
-Peaks closer than a few widths are fitted together as a group, because the tail of one is under its neighbour. Each group is a straight-line background plus one split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair per peak ([chapter 2](02-peak-shapes.md)), fitted by non-linear least squares. Every point has the same weight in the fit; the noise *σ* is used afterwards to judge it.
+Peaks closer than a few widths are fitted together as a group, because the tail of one is under its neighbour. Each group is a straight-line background plus one split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair per peak ([chapter 2](02-peak-shapes.md)), fitted by non-linear least squares. Every point has the same weight in the fit; the noise *σ* is used afterwards, to judge the fit and to work out how uncertain its parameters are ([chapter 8](08-uncertainty.md)).
 
 Two numbers describe how good a fit is. The coefficient of determination, *R*<sup>2</sup>, is the fraction of the variation in the data that the model explains. The **reduced chi-squared** compares the misfit with the counting noise:
 
