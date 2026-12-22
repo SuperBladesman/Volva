@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The Zenodo DOI of 4.3.2 is recorded in `volva/citation.py`, `CITATION.cff` and the README (#94).
+
 ## 4.3.2: 22nd December 2026
 
 Völva 4.3.2 corrects the uncertainties of fitted peak widths, which were too small, and two decisions that rested on them: whether broadening is faults or strain, and whether one odd reflection makes a sample anisotropic. **Some results change, though no fitted width does:** strain-free sizes moved by at most 0.3 % in tests, but verdicts on faint strain, stacking faults and anisotropy can differ from 4.3.1's. Quote the version used.
