@@ -118,7 +118,7 @@ def _reword(x):
 
 @pytest.fixture(autouse=True)
 def _peak_uncertainties_as_in_4_1_3(monkeypatch):
-    """4.4 corrected the peak fits' uncertainties, which enter most later numbers. With the old formula put back,
+    """4.3.2 corrected the peak fits' uncertainties, which enter most later numbers. With the old formula put back,
     everything else must still be as 4.1.3 wrote it."""
     monkeypatch.setattr("volva.peaks.UNIFORM_NOISE", True)
 
