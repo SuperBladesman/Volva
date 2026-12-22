@@ -388,7 +388,7 @@ The current version is **4.3.2**. [CHANGELOG.md](CHANGELOG.md) describes each ch
 
 ## Citing Völva
 
-Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.3.1 is [10.5281/zenodo.25520285](https://doi.org/10.5281/zenodo.25520285). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) lists every release's DOI in machine-readable form, and GitHub's "Cite this repository" button reads it.
+Please cite the version you used (`volva-cli --version`). Each tagged release is archived on Zenodo with its own DOI; 4.3.2 is [10.5281/zenodo.25530481](https://doi.org/10.5281/zenodo.25530481). To cite Völva without a version, use the DOI for all versions, [10.5281/zenodo.24293731](https://doi.org/10.5281/zenodo.24293731), which always resolves to the latest. [CITATION.cff](CITATION.cff) lists every release's DOI in machine-readable form, and GitHub's "Cite this repository" button reads it.
 
 ## Contributing
 
