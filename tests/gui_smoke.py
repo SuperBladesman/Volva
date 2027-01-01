@@ -63,6 +63,38 @@ for name, view in w.views.items():
     assert w.current_view() == name and view.isVisible(), f"{name} cannot be shown"
     if name in w.plot_tabs:
         assert w.plot_tabs[name].fig.axes, f"{name} was not drawn when opened"
+# every plot saves as a printed figure, with the zoom on screen; bad names and folders are handled
+import tempfile
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+from longstone.gui import figure_dialog
+from longstone.gui.theme import THEMES
+_keep = figure_dialog.FigureDialog.exec, QFileDialog.getSaveFileName, QMessageBox.warning, QMessageBox.information
+figure_dialog.FigureDialog.exec = lambda self: QDialog.Accepted
+said = []
+QMessageBox.warning = staticmethod(lambda *a: said.append(a[2]))
+QMessageBox.information = staticmethod(lambda *a: said.append(a[2]))
+with tempfile.TemporaryDirectory() as tmp:
+    for name in w.plot_tabs:
+        w.show_view(name); app.processEvents()
+        target = os.path.join(tmp, f"run 0.5 {name}".replace(" ", "_"))       # a dot that is not an ending
+        QFileDialog.getSaveFileName = staticmethod(lambda *a, t=target, **k: (t, ""))
+        n = len(said)
+        w.save_figure()
+        assert os.path.exists(target + ".pdf") == w.can_print(name), name
+        assert (len(said) > n) != w.can_print(name), name
+    w.show_view("Williamson-Hall"); app.processEvents()
+    w.plot_tabs["Williamson-Hall"].fig.axes[0].set_xlim(0.5, 2.5)
+    assert w.printed_figure("Williamson-Hall", "rsc").axes[0].get_xlim() == (0.5, 2.5), "the zoom was not kept"
+    w.plot_tabs["Williamson-Hall"].redraw()
+    QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (os.path.join(tmp, "no such folder", "x.pdf"), ""))
+    w.save_figure()
+    assert "Could not save" in said[-1]
+figure_dialog.FigureDialog.exec, QFileDialog.getSaveFileName, QMessageBox.warning, QMessageBox.information = _keep
+theme = w.theme
+for name in THEMES:
+    w.act_themes[name].trigger(); app.processEvents()
+    assert w.theme == name and w.act_themes[name].isChecked()
+w.apply_theme(theme)
 assert "Assumes" in w.group_methods.tabToolTip(w.group_methods.indexOf(w.views["Voigt W-H"]))
 assert w.group_methods.tabText(0) == "Comparison"
 w.show_view("Monshi"); w.show_view("Results"); w.tabs.setCurrentWidget(w.group_methods); app.processEvents()

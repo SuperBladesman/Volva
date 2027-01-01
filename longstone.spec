@@ -7,7 +7,8 @@ import sys
 from PyInstaller.utils.hooks import collect_submodules
 
 hidden = collect_submodules("lmfit") + collect_submodules("asteval") + collect_submodules("uncertainties")
-hidden += ["matplotlib.backends.backend_qtagg"]
+# the window, then what each format of a saved figure is written with
+hidden += ["matplotlib.backends.backend_" + b for b in ("qtagg", "agg", "pdf", "ps", "svg")]
 hidden += collect_submodules("gemmi")
 
 # every bundled package's licence goes with the application; the build stops if one is missing

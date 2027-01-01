@@ -16,6 +16,7 @@ from .typeset import mt
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec
 from matplotlib.lines import Line2D
+from matplotlib.patheffects import withStroke
 
 from .methods import MethodResult
 
@@ -50,8 +51,11 @@ def _style(ax, xlabel=None, ylabel=None, title=None):
 def _note(ax, text, loc="upper left"):
     x, ha = (0.02, "left") if "left" in loc else (0.98, "right")
     y, va = (0.97, "top") if "upper" in loc else (0.03, "bottom")
-    ax.text(x, y, text, transform=ax.transAxes, ha=ha, va=va, fontsize=8, color=INK,
+    ax.text(x, y, text, transform=ax.transAxes, ha=ha, va=va, fontsize=8, color=INK, gid="note", zorder=6,
             bbox=dict(boxstyle="round,pad=0.35", facecolor="white", edgecolor="#cccccc", alpha=0.9))
+
+
+HALO = [withStroke(linewidth=2.5, foreground="white")]      # keeps a number legible over a line
 
 
 def _empty(fig, msg):
@@ -118,6 +122,37 @@ def _residual_panel(axr, pieces, fit_axis=False, hint=""):
     _style(axr, "2θ / °", "(obs − calc) / σ")
 
 
+def fit_owner(res, x):
+    """For each 2θ in x, the group_id of the fit that covers it, and whether several do. Fit windows can overlap:
+    the fit with the nearest reflection is then the one that describes the point."""
+    x = np.asarray(x, float)
+    best, owner, count = np.full(len(x), np.inf), np.full(len(x), -1, dtype=object), np.zeros(len(x), int)
+    groups = {}
+    for f in res.fits:
+        if f.residual is not None and len(f.data_x):
+            groups.setdefault(f.group_id, []).append(f)
+    for gid, fits in groups.items():
+        inside = (x >= fits[0].data_x[0] - 1e-9) & (x <= fits[0].data_x[-1] + 1e-9)
+        d = np.min([np.abs(x - f.center) for f in fits], axis=0)
+        nearer = inside & (d < best)
+        best[nearer], owner[nearer] = d[nearer], gid
+        count += inside
+    return owner, count > 1
+
+
+def _headroom(ax, rows, pt, share=1.0):
+    """The factor by which to raise an axis from zero so that a legend of this many rows clears the data, at the
+    figure's present size. share: the part of the axes' slot left after labels and title."""
+    h = ax.get_position().height * ax.figure.get_figheight() * share
+    return 1 / (1 - min(0.5, (rows * 1.5 + 0.6) * pt / 72 / max(h, 0.5)))
+
+
+def family_label(fam):
+    """Reflection families with their indices in italics: 00l, l = 1, hk0."""
+    return {"00l": "00$l$", "hk0": "$hk$0", "hk0, h − k ≠ 3n": "$hk$0, $h$ − $k$ ≠ 3$n$", "l = 1": "$l$ = 1",
+            "affected, l even": "affected, $l$ even", "affected, l odd": "affected, $l$ odd"}.get(fam, fam)
+
+
 def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
     """Whole pattern: data, background, fitted groups, peak ticks and residuals.
 
@@ -142,7 +177,10 @@ def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
         if f.fit_x is None or f.group_id in seen:
             continue
         seen.add(f.group_id)
-        ax.plot(f.fit_x, f.fit_total + np.interp(f.fit_x, tt, bg), color=VERM, lw=1.2)
+        y = f.fit_total + np.interp(f.fit_x, tt, bg)
+        if axr is None:
+            y = np.where(fit_owner(res, f.fit_x)[0] == f.group_id, y, np.nan)
+        ax.plot(f.fit_x, y, color=VERM, lw=1.2)
     use = {id(p.fit): p for p in res.peaks}
     ytop = I.max()
     for f in res.fits:
@@ -150,9 +188,9 @@ def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
         if not f.accepted:
             ax.plot(f.center, ytop * 1.04, marker="x", color=GREY, ms=6, mew=1.2)
         elif p is not None and p.resolution_limited:
-            ax.plot(f.center, ytop * 1.04, marker="^", color=ORANGE, ms=6, mec=INK, mew=0.4)
+            ax.plot(f.center, ytop * 1.04, marker="*", color=ORANGE, ms=8)
         elif p is not None and not p.use:
-            ax.plot(f.center, ytop * 1.04, marker="|", color=GREY, ms=10, mew=1.5)
+            ax.plot(f.center, ytop * 1.04, marker="|", color=GREY, ms=5, mew=1.2)
         else:
             ax.plot(f.center, ytop * 1.04, marker="|", color=BLUE, ms=10, mew=1.5)
     st = getattr(res, "stacking", None)
@@ -171,8 +209,10 @@ def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
                Line2D([], [], color=GREY, lw=1, ls="--", label="Background"),
                Line2D([], [], color=VERM, lw=1.2, label="Fitted profile"),
                Line2D([], [], color=BLUE, marker="|", ls="", ms=10, mew=1.5, label="Peak used"),
-               Line2D([], [], color=ORANGE, marker="^", ls="", ms=6, label="Resolution-limited"),
-               Line2D([], [], color=GREY, marker="x", ls="", ms=6, label="Rejected / unused")]
+               Line2D([], [], color=ORANGE, marker="*", ls="", ms=8, label="Resolution-limited"),
+               Line2D([], [], color=GREY, marker="x", ls="", ms=6, label="Fit rejected")]
+    if any(f.accepted and id(f) in use and not use[id(f)].use and not use[id(f)].resolution_limited for f in res.fits):
+        handles.insert(4, Line2D([], [], color=GREY, marker="|", ls="", ms=5, mew=1.2, label="Peak not used"))
     if st is not None and st.all_lines:
         fams = []
         for _, _, fam, _, _, _ in st.all_lines:
@@ -180,19 +220,25 @@ def plot_pattern(fig, res, residuals="sigma", fit_axis=False, hint=""):
                 fams.append(fam)
         for fam in fams:
             col, mk = _FAMILY_STYLE.get(fam, (GREY, "|"))
-            handles.append(Line2D([], [], color=col, marker=mk, ls="", ms=5, label=fam,
+            handles.append(Line2D([], [], color=col, marker=mk, ls="", ms=5, label=family_label(fam),
                                   mfc="white" if fam == "hk0, h − k ≠ 3n" else col))
     if axr is None:
         # the difference curve on the data's scale, offset below the lowest point of the pattern
-        diffs = [(f.data_x, -np.asarray(f.residual, float)) for f in res.fits if f.residual is not None]
-        span = max((float(np.max(np.abs(d))) for _, d in diffs if len(d)), default=0.0)
+        diffs = [(f.data_x, np.where(fit_owner(res, f.data_x)[0] == f.group_id, -np.asarray(f.residual, float), np.nan))
+                 for f in {g.group_id: g for g in res.fits if g.residual is not None}.values()]
+        span = max((float(np.nanmax(np.abs(d))) for _, d in diffs if np.isfinite(d).any()), default=0.0)
         off = float(np.min(I)) - 0.05 * ytop - span
         for x, d in diffs:
             ax.plot(x, d + off, color=MUTED, lw=0.5)
         ax.axhline(off, color=INK, lw=0.4)
         handles.append(Line2D([], [], color=MUTED, lw=0.8, label="Difference (obs − calc)"))
-    ax.legend(handles=handles, frameon=False, fontsize=8, ncol=3, loc="upper right")
-    ax.set_ylim(top=ytop * 1.35)
+    wide = ax.figure.get_figwidth()
+    ncol = min(3 if len(handles) <= 7 else 4, max(2, int(wide / 1.65)))
+    rows = -(-len(handles) // ncol)
+    top = 1.18 if (st is not None and st.all_lines) or getattr(res, "indexing", None) is not None else 1.1
+    ax.set_ylim(top=ytop * top * _headroom(ax, rows, 8, 0.85))      # the legend goes above the ticks, never over them
+    ax.legend(handles=handles, frameon=False, fontsize=8, ncol=ncol, loc="upper right", columnspacing=1.2,
+              borderaxespad=0.2)
     if axr is None:
         _style(ax, "2θ / °", "Intensity / counts", res.pattern.name)
     else:
@@ -248,7 +294,7 @@ def plot_peak(fig, res, index, fit_axis=False, hint=""):
     if f.flags:
         lines.append("flags: " + ", ".join(f.flags))
     _note(ax, "\n".join(mt(x) for x in lines))
-    _style(ax, None, "Intensity", f"Peak {index + 1} of {len(res.peaks)}")
+    _style(ax, None, "Intensity / counts", f"Peak {index + 1} of {len(res.peaks)}")
     ax.tick_params(labelbottom=False)
     z = _normalised(f)
     if z is not None:
@@ -284,6 +330,29 @@ def plot_gallery(fig, res):
     return fig
 
 
+def near_limit(res):
+    """Which reflections are at or near the resolution limit."""
+    return np.array([bool(p.resolution_limited or "near_resolution_limit" in p.flags) for p in res.peaks], bool)
+
+
+def size_bounds(res):
+    """2θ and lower bound of each reflection too narrow to measure."""
+    sch = res.methods.get("scherrer")
+    rows = [r for r in (sch.per_peak if sch else []) if r.get("size") is None and r.get("size_bound")]
+    return [r["two_theta"] for r in rows], [r["size_bound"] for r in rows]
+
+
+def headline_line(res):
+    """The size that the comparison marks, and what it is; (None, "") when no one size describes the sample."""
+    it = res.interpretation
+    if it is None or it.headline_size is None or not np.isfinite(it.headline_size) or it.headline.startswith("Anisotropic"):
+        return None, ""
+    if it.headline_method == "resolution bound":
+        return it.headline_size, "the lower bound on the size"
+    return it.headline_size, ("the size along the c axis from the fit to the reflection families"
+                              if it.headline_method == "family fit" else "the size reported")
+
+
 def plot_instrument(fig, profile, res=None):
     """
     Instrument profile: total FWHM (Caglioti) with the derived G and L components, the
@@ -317,21 +386,23 @@ def plot_instrument(fig, profile, res=None):
 
     # --- widths ----------------------------------------------------------------
     ax = fig.add_subplot(gs[0])
-    ax.axvspan(lo, hi, color="#f3f3f3", zorder=0)
+    ax.axvspan(lo, hi, color="#f3f3f3", zorder=0, label="Calibrated range")
     total = (profile.fwhm_at(x) if profile.profile_model == "total"
              else np.atleast_1d(compose(profile.G_at(x), profile.L_at(x))[0]))
     ax.plot(x, total, color=INK, lw=1.8, label="Total FWHM (model)")
-    ax.plot(x, profile.G_at(x), color=BLUE, lw=1.3, label="Gaussian part G")
-    ax.plot(x, profile.L_at(x), color=VERM, lw=1.3, ls="--", label="Lorentzian part L")
+    ax.plot(x, profile.G_at(x), color=BLUE, lw=1.3, ls="-.", label="Gaussian part G")
+    ax.plot(x, profile.L_at(x), color=ORANGE, lw=1.3, ls="--", label="Lorentzian part L")
     ax.plot(arr("two_theta", used), Fu, "o", color=INK, ms=5, mfc="white", label="Standard peaks")
     if out:
         ax.plot(arr("two_theta", out), Fo, "x", color=GREY, ms=6, label="Excluded")
     if res is not None and res.peaks:
         Fs = np.array([compose(p.G_obs, p.L_obs)[0] for p in res.peaks], float).ravel()
         ax.plot([p.two_theta for p in res.peaks], Fs, "^", color=GREEN, ms=5, label="Sample FWHM")
-    ax.set_ylim(bottom=0)
-    ax.legend(frameon=False, fontsize=7)
-    _style(ax, "2θ / °", "FWHM / °", "Instrument width (shaded: calibrated range)")
+    h, _ = ax.get_legend_handles_labels()
+    cols = 2 if ax.get_position().width * ax.figure.get_figwidth() > 2.0 else 1
+    ax.set_ylim(0, ax.get_ylim()[1] * _headroom(ax, -(-len(h) // cols), 7, 0.9))      # room for the legend
+    ax.legend(frameon=False, fontsize=7, ncol=cols, loc="upper left", columnspacing=1.0, handlelength=1.6)
+    _style(ax, "2θ / °", "FWHM / °", "Instrument width")
 
     # --- shape ------------------------------------------------------------------
     ax2 = fig.add_subplot(gs[1])
@@ -347,22 +418,24 @@ def plot_instrument(fig, profile, res=None):
                  label="Asymmetry (skew)")
     ax2.axhline(0, color=INK, lw=0.5)
     ax2.set_ylim(-0.1, 1.1)
-    ax2.legend(frameon=False, fontsize=7, loc="lower left")
+    ax2.legend(frameon=False, fontsize=7, loc="upper left")
     _style(ax2, "2θ / °", "η and skew", "Peak shape")
 
     # --- sample / instrument ------------------------------------------------------
     if ncol == 3:
         ax3 = fig.add_subplot(gs[2])
         thr = res.settings.resolution_ratio
-        xs = [p.two_theta for p in res.peaks]
-        ys = [p.ratio for p in res.peaks]
-        cols = [ORANGE if (p.resolution_limited or "near_resolution_limit" in p.flags) else BLUE for p in res.peaks]
-        ax3.scatter(xs, ys, c=cols, s=30, edgecolors=INK, linewidths=0.4)
+        xs = np.array([p.two_theta for p in res.peaks], float)
+        ys = np.array([p.ratio for p in res.peaks], float)
+        near = near_limit(res)
+        ax3.plot(xs[~near], ys[~near], "o", color=BLUE, ms=5.5)
+        if near.any():
+            ax3.plot(xs[near], ys[near], "^", color=ORANGE, ms=6.5)
         ax3.axhline(thr, color=VERM, ls="--", lw=1)
         ax3.text(0.98, thr, f" limit {thr:g}", transform=ax3.get_yaxis_transform(), ha="right", va="bottom",
                  fontsize=8, color=VERM)
         ax3.set_ylim(bottom=0.8)
-        _style(ax3, "2θ / °", mt("β_obs / β_inst"), "Sample / instrument breadth")
+        _style(ax3, "2θ / °", mt("β_obs / β_inst"), "Sample / instrument")
     _tight(fig)
     return fig
 
@@ -374,42 +447,48 @@ def plot_sizes(fig, res):
     sch = res.methods.get("scherrer")
     sl = res.methods.get("single_line")
     fig.clear()
-    gs = GridSpec(2, 1, height_ratios=[3, 2], hspace=0.12, figure=fig)
-    ax = fig.add_subplot(gs[0])
+    strain = bool(sl and sl.plot.get("xs"))
+    gs = GridSpec(2, 1, height_ratios=[3, 2], hspace=0.22, figure=fig)
+    ax = fig.add_subplot(gs[0] if strain else gs[:])
     lab = res.settings.size_label
     if sch and sch.plot:
         ax.errorbar(sch.plot["x"], sch.plot["y"], yerr=sch.plot["yerr"], fmt="o", color=BLUE, ms=6,
                     capsize=2, lw=1, label="Scherrer (all breadth = size)")
-        if sch.plot.get("xb"):
-            yb = [v for v in sch.plot["yb"]]
-            ax.plot(sch.plot["xb"], yb, "^", color=ORANGE, ms=8, mec=INK, mew=0.4,
-                    label="Resolution-limited (lower bound)")
         if sch.size_nm:
             ax.axhline(sch.size_nm, color=BLUE, lw=0.8, ls=":")
+    xb, yb = size_bounds(res)
+    if xb:
+        ax.plot(xb, yb, "^", color=NAVY, ms=8, label="Resolution-limited (lower bound)")
     if sl and sl.plot.get("x"):
-        ax.errorbar(np.array(sl.plot["x"]) + 0.3, sl.plot["y"], yerr=sl.plot["yerr"], fmt="s", color=VERM,
+        ax.errorbar(np.array(sl.plot["x"]) + 0.3, sl.plot["y"], yerr=sl.plot["yerr"], fmt="s", color=ORANGE,
                     ms=5, mfc="white", capsize=2, lw=1, label="Single-line (Lorentzian part)")
     for p in res.peaks:
         if p.hkl and p.use:
-            ax.annotate(p.hkl, (p.two_theta, 0), xycoords=("data", "axes fraction"), xytext=(0, 3),
-                        textcoords="offset points", ha="center", fontsize=7, color=MUTED)
-    ax.legend(frameon=False, fontsize=8)
-    ax.set_ylim(bottom=0)
+            ax.annotate(p.hkl, (p.two_theta, 0), xycoords=("data", "axes fraction"), xytext=(0, 3), rotation=90,
+                        va="bottom", textcoords="offset points", ha="center", fontsize=7, color=MUTED, path_effects=HALO,
+                        gid="hkl")
+    h, _ = ax.get_legend_handles_labels()
+    if h:
+        ax.set_ylim(0, ax.get_ylim()[1] * _headroom(ax, len(h), 8, 0.9))
+        ax.legend(frameon=False, fontsize=8, loc="upper right")
     _style(ax, None, mt(f"{lab} / nm"), "Size by reflection")
+    if not strain:
+        ax.set_xlabel("2θ / °")
+        _tight(fig)
+        return fig
     ax.tick_params(labelbottom=False)
     ax2 = fig.add_subplot(gs[1], sharex=ax)
-    if sl and sl.plot.get("xs"):
+    if strain:
         ax2.errorbar(sl.plot["xs"], sl.plot["ys"], yerr=sl.plot["yserr"], fmt="D", color=GREEN, ms=5,
                      capsize=2, lw=1, label="Single-line strain (Gaussian part)")
         ax2.axhline(0, color=INK, lw=0.5)
-        ax2.legend(frameon=False, fontsize=8)
-    _style(ax2, "2θ / °", "Strain e / %")
+    _style(ax2, "2θ / °", "Strain $e$ / %", "Strain by reflection (single-line, Gaussian part)")
     _tight(fig)
     return fig
 
 
 # the linear plots' axis labels in mathtext where the plain form has nested superscripts
-_LABELS = {"(β*/d*²) / nm": r"$\beta^*/d^{*2}$ / nm",
+_LABELS = {"(β*/d*²) / nm": r"$\beta^*/d^{*2}$ / $10^{-3}$ nm",
            "(β*/d*)² / 10⁻³": r"$(\beta^*/d^*)^2$ / $10^{-3}$"}
 
 
@@ -417,8 +496,8 @@ def _axis_label(text):
     return _LABELS.get(text, mt(text))
 
 
-_LIN_TITLES = {"monshi": "Monshi-Scherrer", "wh": "Williamson-Hall (UDM)",
-               "voigt_wh": "Voigt Williamson-Hall", "hw": "Halder-Wagner"}
+_LIN_TITLES = {"monshi": "Monshi–Scherrer", "wh": "Williamson–Hall (UDM)",
+               "voigt_wh": "Voigt Williamson–Hall", "hw": "Halder–Wagner"}
 
 
 def _band(ax, x, y, m, b, color):
@@ -452,20 +531,24 @@ def plot_linear(fig, res, key):
     sc = r.plot.get("scale", 1.0)
     if key == "voigt_wh":
         y2 = np.array(r.plot["y2"])
-        ax.errorbar(x, y, yerr=r.plot["yerr"], fmt="o", color=VERM, ms=6, capsize=2, label=mt("Lorentzian β_L cos θ (size)"))
-        ax.errorbar(x, y2, yerr=r.plot["y2err"], fmt="s", color=BLUE, ms=6, mfc="white", capsize=2,
+        ax.errorbar(x, y, yerr=r.plot["yerr"], fmt="o", color=BLUE, ms=6, capsize=2, label=mt("Lorentzian β_L cos θ (size)"))
+        ax.errorbar(x, y2, yerr=r.plot["y2err"], fmt="s", color=ORANGE, ms=6, mfc="white", capsize=2,
                     label=mt("Gaussian β_G cos θ (strain)"))
         mL, bL = r.plot["fit1"]
-        _band(ax, x, y, mL * sc, bL * sc, VERM)
+        _band(ax, x, y, mL * sc, bL * sc, BLUE)
         xs = np.linspace(0, x.max() * 1.05, 50)
-        ax.plot(xs, r.plot["fit2"][0] * sc * xs, color=BLUE, lw=1.4, ls="--")
+        ax.plot(xs, r.plot["fit2"][0] * sc * xs, color=ORANGE, lw=1.4, ls="--")
+        ax.set_ylim(top=ax.get_ylim()[1] + 0.22 * np.ptp(ax.get_ylim()))      # room for the results
         ax.legend(frameon=False, fontsize=8, loc="lower right")
     else:
+        kx = 1e3 if key == "hw" else 1.0
+        x = kx * x
         ax.errorbar(x, y, yerr=r.plot.get("yerr"), fmt="o", color=BLUE, ms=6, capsize=2)
-        _band(ax, x, y, r.slope * sc, r.intercept * sc, VERM)
+        _band(ax, x, y, r.slope * sc / kx, r.intercept * sc, VERM)
         for p_x, p_y, p in zip(x, y, [q for q in res.peaks if q.use and not q.resolution_limited and q.beta_s > 0]):
             if p.hkl:
-                ax.annotate(p.hkl, (p_x, p_y), xytext=(4, 4), textcoords="offset points", fontsize=7, color=MUTED)
+                ax.annotate(p.hkl, (p_x, p_y), xytext=(4, 4), textcoords="offset points", fontsize=7, color=MUTED,
+                            gid="hkl")
     lines = [f"n = {r.n}"]
     if r.r2 is not None and np.isfinite(r.r2) and key != "voigt_wh":
         lines.append(f"R² = {r.r2:.3f}")
@@ -489,17 +572,18 @@ def plot_comparison(fig, res):
     order = ["scherrer", "single_line", "monshi", "wh", "voigt_wh", "hw"]
     rs = [res.methods[k] for k in order if k in res.methods]
     fig.clear()
+    strain = any(r.strain is not None or r.strain_upper is not None for r in rs)
     gs = GridSpec(1, 2, wspace=0.08, figure=fig)
-    ax = fig.add_subplot(gs[0])
-    ax2 = fig.add_subplot(gs[1], sharey=ax)
+    ax = fig.add_subplot(gs[0] if strain else gs[:])
     ypos = np.arange(len(rs))[::-1]
-    head = res.interpretation.headline_size if res.interpretation else np.nan
+    head, _ = headline_line(res)
     for yv, r in zip(ypos, rs):
         if r.size_nm is not None and np.isfinite(r.size_nm):
             ax.errorbar(r.size_nm, yv, xerr=r.size_err if r.size_err else None, fmt="o", color=BLUE, ms=7,
                         capsize=3, lw=1.2)
             ax.annotate(f"{r.size_nm:.1f}", (r.size_nm, yv), xytext=(0, 7), textcoords="offset points",
-                        ha="center", fontsize=8, color=INK)
+                        ha="center", fontsize=8, color=INK,
+                        path_effects=HALO)
         elif r.size_bound_nm:
             ax.plot(r.size_bound_nm, yv, marker=">", color=ORANGE, ms=8, mec=INK, mew=0.4)
             ax.annotate(f"> {r.size_bound_nm:.0f}", (r.size_bound_nm, yv), xytext=(0, 7),
@@ -507,10 +591,10 @@ def plot_comparison(fig, res):
         else:
             ax.annotate("not available", (0.02, yv), xycoords=("axes fraction", "data"), fontsize=8, color=MUTED,
                         va="center")
-    if np.isfinite(head):
+    if head is not None:
         ax.axvline(head, color=VERM, lw=0.8, ls="--")
     short = {"scherrer": "Scherrer", "single_line": "Single-line Voigt", "monshi": "Monshi",
-             "wh": "W-H (UDM)", "voigt_wh": "Voigt W-H", "hw": "Halder-Wagner"}
+             "wh": "W–H (UDM)", "voigt_wh": "Voigt W–H", "hw": "Halder–Wagner"}
     ax.set_yticks(ypos)
     ax.set_yticklabels([short.get(r.key, r.name) for r in rs], fontsize=9)
     it = res.interpretation
@@ -518,29 +602,37 @@ def plot_comparison(fig, res):
         for yv, r in zip(ypos, rs):
             if r.key == "scherrer" and r.size_nm:
                 ax.annotate("lower bound (strain present)", (r.size_nm, yv), xytext=(0, -12),
-                            textcoords="offset points", ha="center", fontsize=7, color=MUTED)
+                            textcoords="offset points", ha="center", fontsize=7, color=MUTED, path_effects=HALO,
+                            gid="note")
     ax.set_xlim(left=0)
+    ax.set_ylim(-0.6, len(rs) - 0.3)
     _style(ax, mt(f"{res.settings.size_label} / nm"), None, "Size")
+    if not strain:
+        fig.subplots_adjust(left=0.17, right=0.97, bottom=0.12, top=0.9)
+        return fig
+    ax2 = fig.add_subplot(gs[1], sharey=ax)
     for yv, r in zip(ypos, rs):
         if r.strain_significant is False and r.strain_upper is not None:
             ax2.plot([0, 100 * r.strain_upper], [yv, yv], color=GREY, lw=3, solid_capstyle="round")
-            ax2.annotate(f"< {100 * r.strain_upper:.3f}", (100 * r.strain_upper, yv), xytext=(4, 0),
+            none = r.strain_upper <= 1e-7
+            ax2.annotate("none detected" if none else f"< {100 * r.strain_upper:.3f}", (100 * r.strain_upper, yv), xytext=(4, 0),
                          textcoords="offset points", va="center", fontsize=8, color=MUTED)
         elif r.strain is not None and np.isfinite(r.strain):
             ax2.errorbar(100 * r.strain, yv, xerr=100 * r.strain_err if r.strain_err else None, fmt="s",
                          color=GREEN, ms=7, capsize=3, lw=1.2)
             ax2.annotate(f"{100 * r.strain:.3f}", (100 * r.strain, yv), xytext=(0, 7), textcoords="offset points",
-                         ha="center", fontsize=8, color=INK)
+                         ha="center", fontsize=8, color=INK,
+                        path_effects=HALO)
     ax2.axvline(0, color=INK, lw=0.5)
     ax2.tick_params(labelleft=False)
-    _style(ax2, "Strain e / %", None, "Strain (grey bar = upper limit)")
+    _style(ax2, "Strain $e$ / %", None, "Strain (grey bar = upper limit)")
     fig.subplots_adjust(left=0.17, right=0.97, bottom=0.12, top=0.9, wspace=0.08)
     return fig
 
 
 _FAMILY_STYLE = {"00l": (BLUE, "o"), "hk0": (ORANGE, "s"), "hk0, h − k ≠ 3n": (ORANGE, "<"), "control": (GREEN, "D"),
                  "affected": (PINK, "^"), "affected, l even": (PINK, "^"), "affected, l odd": (NAVY, "v"),
-                 "l = 1": (GREY, "x")}
+                 "l = 1": (GREY, "+")}
 
 
 def plot_faults(fig, res, single=False):
@@ -559,15 +651,16 @@ def plot_faults(fig, res, single=False):
     seen = set()
     for r in st.lines:
         col, mk = _FAMILY_STYLE.get(r.family, (GREY, "o"))
-        lab = r.family if r.family not in seen else None
-        seen.add(r.family)
+        lab = family_label(r.family)
+        lab = None if lab in seen else lab
+        seen.add(family_label(r.family))
         mfc = col if r.in_fit else "white"
         ex = r.excess - getattr(r, "cross", 0.0)          # less the cross-strain term, when it is in the model
         if np.isfinite(ex):
             ax.errorbar(r.F, 1000 * ex, yerr=1000 * r.excess_err, fmt=mk, color=col, mfc=mfc, ms=6,
-                        capsize=2, lw=1, label=lab)
+                        capsize=2, lw=1, label=lab, zorder=4)
             ax.annotate(r.label, (r.F, 1000 * ex), xytext=(3, 3), textcoords="offset points", fontsize=7,
-                        color=MUTED)
+                        color=MUTED, path_effects=HALO, gid="hkl")
         ax2.errorbar(r.phi_deg, 1000 * r.beta_L, yerr=1000 * r.beta_L_err, fmt=mk, color=col, mfc=mfc, ms=6,
                      capsize=2, lw=1, label=lab)
     if st.fit_ok:
@@ -590,9 +683,12 @@ def plot_faults(fig, res, single=False):
     _note(ax, "Faulting puts the affected lines on a line through the origin;\nopen symbols are not in the fit"
           + ("; the cross-strain\nterm s X is taken off each excess" if getattr(st, "cross_in_fit", False) else ""),
           loc="upper left")
-    ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.0, 0.5))   # clear of the 00l lines at F = 1
+    ax.legend(frameon=False, fontsize=7, loc="center left", bbox_to_anchor=(1.07, 0.5))   # clear of the 00l lines at F = 1
     ax2.set_ylim(bottom=0)
-    _style(ax2, mt("φ, angle between d* and c* / °"), mt("β*L / 10⁻³ nm⁻¹"), f"{st.phase}: {st.model} stacking")
-    ax2.legend(frameon=False, fontsize=7)
+    _style(ax2, r"φ, angle between $d^*$ and $c^*$ / °", (r"$\beta^*$" if st.breadth.startswith("total") else r"$\beta^*_\mathrm{L}$") + r" / $10^{-3}$ nm$^{-1}$", f"{st.phase}: {st.model} stacking")
+    h, l = ax2.get_legend_handles_labels()
+    keep = [(a, b) for a, b in zip(h, l) if b not in seen]        # the families are keyed beside the fault plot
+    if keep:
+        ax2.legend(*zip(*keep), frameon=False, fontsize=7)
     _tight(fig)
     return fig

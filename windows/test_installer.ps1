@@ -38,8 +38,11 @@ $released = (Get-FileHash $exe).Hash
 
 Write-Host '--- analyse a pattern with the installed application'
 $ex = "$app\examples"
-$p = Start-Process $exe -ArgumentList 'analyse', "`"$ex\SYNTHETIC_CeO2_Lvol34nm.xy`"", '--profile', "`"$ex\SYNTHETIC_LaB6_profile.json`"", '-o', "`"$PWD\installed_results`"" -PassThru -Wait
+$p = Start-Process $exe -ArgumentList 'analyse', "`"$ex\SYNTHETIC_CeO2_Lvol34nm.xy`"", '--profile', "`"$ex\SYNTHETIC_LaB6_profile.json`"", '-o', "`"$PWD\installed_results`"", '--figure-formats', 'pdf', 'tiff', 'png', 'svg', 'eps' -PassThru -Wait
 Check ($p.ExitCode -eq 0) 'the analysis ran'
+foreach ($f in 'pdf', 'tiff', 'png', 'svg', 'eps') {
+    Check (@(Get-ChildItem installed_results\figures -Filter "*_hw.$f").Count -eq 1) "a figure was saved as $f"
+}
 Check ((Get-Content installed_results\SYNTHETIC_CeO2_Lvol34nm_report.txt -Raw -Encoding utf8) -match '34\.0 ± 0\.3 nm') 'the size is 34.0 ± 0.3 nm'
 
 Write-Host '--- start it as a user would, and try to install over it while it is open'

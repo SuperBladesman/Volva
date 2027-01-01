@@ -69,4 +69,4 @@ Below the verdict, the *Results* tab gives the key numbers as tiles, the finding
 
 ## In Longstone
 
-*File ▸ Export results* writes a report with every number and its uncertainty, CSV tables of the reflections and methods, the figures, the Methods text and a session file that records every setting and the file's checksum. The *Record ▸ Report* tab shows the report before you export it, and the *Record ▸ Log* tab shows every step of the analysis, including each fit and each rejection.
+*File ▸ Export results* writes a report with every number and its uncertainty, CSV tables of the reflections and methods, the figures at a journal's column width with a draft legend and the plotted numbers for each, the Methods text and a session file that records every setting and the file's checksum. The *Record ▸ Report* tab shows the report before you export it, and the *Record ▸ Log* tab shows every step of the analysis, including each fit and each rejection.

@@ -185,7 +185,9 @@ The window has the four steps of an analysis down its left side, numbered, with 
 6. **Check the fits.** Under *Pattern*, use the *Whole pattern*, *Peak* (◀ ▶, or Alt+← and Alt+→; moving through the *Reflections* table moves it too) and *Gallery* views. Residuals are plotted as (obs − calc)/σ, with σ the counting noise used for each fit's χ²ν, on a fixed ±5σ axis with lines at ±3σ: almost all noise lies between the lines at any intensity, and a misfit stands out of them. Points beyond ±5σ are marked at the edge and counted; *View ▸ Fit the residual axis to the data* widens the axis to show them. Exported pattern figures keep the conventional difference curve, obs − calc on the counts scale. Untick doubtful peaks in the *Reflections* tab, and type hkl labels if known; the results update straight away, and a later **Analyse** of the same pattern keeps these choices (a choice whose peak is no longer fitted is dropped, with a warning). The table gives each reflection's status (single, composite, ambiguous, unindexed) and, with a stacking model, its family.
 7. **Read the result.** The verdict (a resolved size, size and strain, a lower bound only, anisotropic, faulted, or not reported) and the headline stay in the strip above the tabs; hold the pointer over the verdict for its full wording. The *Results* tab opens with the key numbers as tiles: the size and strain quoted and the spread across methods, or, with a stacking model, the family-fit sizes, Λ_c and the fault probabilities. With a stacking model it then shows the fault plot, a checklist of the tests that decided the verdict and the reflection families, each with its Williamson–Hall fit. Below are what the methods say together, the full method table and the Methods text. Each tab's tooltip says what it shows and, for the method tabs, what the method assumes.
 8. **Edit ▸ Copy methods text** (Ctrl+Shift+C) copies a Methods paragraph describing the analysis as run, with the version, DOI and citation.
-9. **File ▸ Export results** writes a report, CSV tables, figures, the methods text and a session file (see [Outputs](#outputs)).
+9. **File ▸ Export results** writes a report, CSV tables, journal-ready figures with their draft legends and data, the methods text and a session file (see [Outputs](#outputs)).
+
+***View ▸ Colour scheme*** changes the window: dark blue (the default), dark grey, dark purple, high contrast, light or cream. Plots stay on white in all of them, as they will be published.
 
 ## Indexing
 
@@ -271,9 +273,30 @@ CIFs are read with [gemmi](https://gemmi.readthedocs.io/). Before gemmi sees a f
 | `<name>_summary.csv` | per method: size ± error or bound, strain ± error or limit, R², n, warnings |
 | `<name>_session.json` | complete record: software and library versions, SHA-256 of sample and standard files, all settings, profile parameters, results, log |
 | `<name>_methods.txt` | a Methods paragraph describing the analysis as run, with the version, DOI and citation |
-| `<name>_*.png` | pattern, sizes by reflection, comparison, Williamson–Hall, Voigt Williamson–Hall, Halder–Wagner, instrument (300 dpi) |
+| `figures/<name>_*.pdf`, `.png` | pattern, sizes by reflection, comparison, Monshi–Scherrer, Williamson–Hall, Voigt Williamson–Hall, Halder–Wagner, instrument and, with a stacking model, faults: at a journal's column width (below) |
+| `figures/<name>_*_data.csv` | the numbers plotted in each figure |
+| `figures/<name>_legends.txt` | a draft legend for each figure: what the symbols, error bars and bands are, n, and the results |
 
 Every CSV starts with `#` header lines giving the version, run time, file checksum, instrument profile, wavelength and K.
+
+### Figures for a paper
+
+Exported figures are drawn at the width they will be printed, so 8 pt text is 8 pt on the page. They have no gridlines, titles or boxes of results, which belong in the legend; text in the PDF stays editable; and series differ in symbol or line style as well as colour, so a figure still works in greyscale. Each is saved as a PDF (vector) and a PNG (600 dpi).
+
+*File ▸ Save current figure* saves the plot on show, with the zoom you have set, for the publisher, column width and format (PDF, TIFF, PNG, SVG or EPS) you choose. It saves what is on screen: the pattern keeps its residuals in units of σ, where the exported pattern has the usual difference curve, so the draft legend fits the exported one. *File ▸ Export results* then uses the same publisher. On the command line, use `--journal`, and `--figure-formats` for other formats (`--figure-formats tiff svg`):
+
+| `--journal` | Single column / mm | Full width / mm | Text / pt |
+|---|---|---|---|
+| `general` (default) | 90 | 180 | 8 |
+| `acs` | 82.5 | 177.8 | 7 to 8 |
+| `elsevier` | 90 | 190 | 7 to 8 |
+| `iucr` | 88.5 | 180 | 8 |
+| `nature` | 89 | 180 | 7 |
+| `rsc` | 83 | 171 | 7 to 8 |
+
+These follow each publisher's general artwork guide (addresses in `longstone/figures.py`). A journal may differ, so check its own page too. The legends are drafts: read them against your figure before you use them.
+
+The colours are from Fabio Crameri's Scientific colour maps (batlowS for the data, vik for fits), chosen for contrast on white. If you publish a figure, please cite F. Crameri, *Scientific colour maps*, Zenodo, https://doi.org/10.5281/zenodo.1243862, and F. Crameri, G. E. Shephard and P. J. Heron, *Nat. Commun.*, 2020, **11**, 5444.
 
 ## Settings
 

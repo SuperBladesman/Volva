@@ -471,7 +471,8 @@ def session_dict(res: AnalysisResult) -> dict:
 
 
 def write_bundle(res: AnalysisResult, out_dir: str, base: str | None = None, figures: bool = True,
-                 dpi: int = 300) -> list:
+                 dpi: int = 600, journal: str = "general",
+                 formats=("png", "pdf")) -> list:
     os.makedirs(out_dir, exist_ok=True)
     base = base or os.path.splitext(res.pattern.name)[0]
     paths = []
@@ -498,23 +499,8 @@ def write_bundle(res: AnalysisResult, out_dir: str, base: str | None = None, fig
         f.write(methods_text(res) + "\n")
     paths.append(p)
     if figures:
-        from matplotlib.figure import Figure
-        from . import plots
-        meta = {"Software": f"Longstone {__version__}", "Source": res.pattern.name}
-        # the exported pattern keeps the conventional difference curve on the data's scale (#74)
-        for name, fn in ([("pattern", lambda fg: plots.plot_pattern(fg, res, residuals="difference")),
-                         ("sizes", lambda fg: plots.plot_sizes(fg, res)),
-                         ("comparison", lambda fg: plots.plot_comparison(fg, res)),
-                         ("wh", lambda fg: plots.plot_linear(fg, res, "wh")),
-                         ("voigt_wh", lambda fg: plots.plot_linear(fg, res, "voigt_wh")),
-                         ("hw", lambda fg: plots.plot_linear(fg, res, "hw")),
-                         ("instrument", lambda fg: plots.plot_instrument(fg, res.profile, res))]
-                        + ([("faults", lambda fg: plots.plot_faults(fg, res))] if res.stacking is not None else [])):
-            fig = Figure(figsize=(9, 5.5))
-            fn(fig)
-            p = os.path.join(out_dir, f"{base}_{name}.png")
-            fig.savefig(p, dpi=dpi, facecolor="white", metadata=meta)
-            paths.append(p)
+        from .figures import write_figures
+        paths += write_figures(res, os.path.join(out_dir, "figures"), base, journal, dpi, formats)
     return paths
 
 

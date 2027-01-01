@@ -16,7 +16,7 @@ def test_bundle_and_provenance(tmp_path, profile):
     paths = write_bundle(r, str(tmp_path), figures=True, dpi=80)
     names = {p.split("/")[-1].split("\\")[-1] for p in paths}
     assert any(n.endswith("_session.json") for n in names)
-    assert sum(n.endswith(".png") for n in names) == 7
+    assert sum(n.endswith(".png") for n in names) == 8
     js = json.load(open([p for p in paths if p.endswith("_session.json")][0], encoding="utf-8"))
     assert js["provenance"]["software"] == f"Longstone {__version__}"
     assert js["provenance"]["instrument_profile"]["FU"] == profile.FU

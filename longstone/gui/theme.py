@@ -1,8 +1,8 @@
 """
 Colours and the Qt style sheet for the desktop app (4.2).
 
-The app chrome uses the oslo and batlow tokens of Crameri's Scientific colour maps, dark by default with a
-light option; plots stay on white in the white-safe batlowS colours (longstone/plots.py), so that figures
+The app chrome uses tokens of Crameri's Scientific colour maps: dark blue by default, with five others under
+View > Colour scheme; plots stay on white in the white-safe batlowS colours (longstone/plots.py), so that figures
 export as they are seen. Text colours reach 4.5:1 against their backgrounds.
 
 Crameri, F. (2018). Scientific colour maps. Zenodo. https://doi.org/10.5281/zenodo.1243862
@@ -25,11 +25,47 @@ DARK = dict(
 LIGHT = dict(
     page="#F4F5F7", band="#FFFFFF", card="#FFFFFF", rule="#B8C3D6", divider="#D1D3D9",
     text="#0D1925", body="#1F2A3A", label="#3B4F6B", quiet="#3B6BAB",
-    accent="#C85A1E", accent_hover="#A8480F", on_accent="#FFFFFF", input="#FFFFFF", selection="#D6E2F3",
+    accent="#BE541A", accent_hover="#A8480F", on_accent="#FFFFFF", input="#FFFFFF", selection="#D6E2F3",
     pass_bg="#185562", pass_fg="#FFFFFF", flag_bg="#B38E2F", flag_fg="#011959", fail_bg="#7C1B06", fail_fg="#FFFFFF",
     info_bg="#E6EEF8",
 )
-THEMES = {"dark": DARK, "light": LIGHT}
+# Further schemes, each built on one of Crameri's maps. Backgrounds follow the map's own dark or pale end.
+CREAM = dict(                                   # lajolla, pale end: softer than white, for long reading
+    page="#FBF6E6", band="#F4ECD3", card="#FFFBEF", rule="#CDBB91", divider="#E3D8B8",
+    text="#241D06", body="#3F2615", label="#5E4A2E", quiet="#7D3B35",
+    accent="#A33F31", accent_hover="#7D3B35", on_accent="#FFFFFF", input="#FFFDF5", selection="#F3DFA9",
+    pass_bg="#185562", pass_fg="#FFFFFF", flag_bg="#B38E2F", flag_fg="#011959", fail_bg="#7C1B06", fail_fg="#FFFFFF",
+    info_bg="#F7E9C2",
+)
+PLUM = dict(                                    # tokyo, dark end
+    page="#1C0E34", band="#27163F", card="#27163F", rule="#5A3F6B", divider="#3A2452",
+    text="#F3EEF6", body="#D6CCDD", label="#B9ABC6", quiet="#A9C48F",
+    accent="#95CB78", accent_hover="#C7F0B2", on_accent="#1C0E34", input="#1C0E34", selection="#503463",
+    pass_bg="#185562", pass_fg="#ECEDEE", flag_bg="#B38E2F", flag_fg="#011959", fail_bg="#7C1B06", fail_fg="#ECEDEE",
+    info_bg="#33204C",
+)
+SLATE = dict(                                   # grayC, dark end, with batlow's orange
+    page="#202020", band="#2C2C2C", card="#2C2C2C", rule="#636363", divider="#414141",
+    text="#F2F2F2", body="#D6D6D6", label="#BDBDBD", quiet="#A3A3A3",
+    accent="#F19D6B", accent_hover="#FDB4B4", on_accent="#131313", input="#202020", selection="#4E4E4E",
+    pass_bg="#185562", pass_fg="#ECEDEE", flag_bg="#B38E2F", flag_fg="#011959", fail_bg="#7C1B06", fail_fg="#ECEDEE",
+    info_bg="#383838",
+)
+CONTRAST = dict(                                # black and white, with lajolla's yellow: every text at least 7:1
+    page="#000000", band="#000000", card="#000000", rule="#BDBDBD", divider="#8B8B8B",
+    text="#FFFFFF", body="#FFFFFF", label="#EEEEEE", quiet="#F9E384",
+    accent="#F9E384", accent_hover="#FFFECB", on_accent="#000000", input="#000000", selection="#195387",
+    pass_bg="#003B47", pass_fg="#FFFFFF", flag_bg="#F9E384", flag_fg="#000000", fail_bg="#7C1B06", fail_fg="#FFFFFF",
+    info_bg="#131313",
+)
+THEMES = {"dark": DARK, "slate": SLATE, "plum": PLUM, "contrast": CONTRAST, "light": LIGHT, "cream": CREAM}
+THEME_NAMES = {"dark": "&Dark blue (oslo)", "slate": "Dark &grey (grayC)", "plum": "Dark &purple (tokyo)",
+               "contrast": "&High contrast", "light": "&Light (oslo)", "cream": "&Cream (lajolla)"}
+# text colours of the finding levels on each page colour (each at least 4.5:1)
+_ON_DARK = {"critical": "#FDAFA7", "warning": "#E3C16F", "info": "#9DB6E0", "ok": "#7CC6B8"}
+_ON_PALE = {"critical": "#7C1B06", "warning": "#7A5A00", "info": "#1F4E79", "ok": "#185562"}
+LEVEL_TEXT = {k: (_ON_PALE if k in ("light", "cream") else _ON_DARK) for k in THEMES}
+
 
 # verdict levels (Interpretation.verdict_level) -> chip colours
 LEVEL_CHIP = {"ok": ("pass_bg", "pass_fg"), "info": ("pass_bg", "pass_fg"), "warning": ("flag_bg", "flag_fg"),

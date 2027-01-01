@@ -15,7 +15,7 @@ import warnings
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox,
@@ -29,7 +29,8 @@ from matplotlib.figure import Figure  # noqa: E402
 
 from .. import __version__  # noqa: E402
 from .. import constants as C  # noqa: E402
-from .. import plots, updates  # noqa: E402
+from .. import figures, plots, updates  # noqa: E402
+from ..figures import FORMATS  # noqa: E402
 from ..instrument import InstrumentProfile, calibrate_from_standard, monochromatic  # noqa: E402
 from ..io import LoadError, load_pattern  # noqa: E402
 from ..wording import count  # noqa: E402
@@ -39,7 +40,7 @@ from ..citation import citation  # noqa: E402
 from ..report import methods_text, text_report, write_bundle  # noqa: E402
 from ..typeset import hm, rich  # noqa: E402
 from .panels import ElidedLabel, GuidePane, RichCombo, RichHeader, radiation_text, short_verdict, soft, verdict_tip, PhasesDialog, ResultsView, StepCard, label  # noqa: E402
-from .theme import THEMES, chip_style, stylesheet  # noqa: E402
+from .theme import LEVEL_TEXT, THEME_NAMES, THEMES, chip_style, stylesheet  # noqa: E402
 
 A = ASSUMPTIONS
 # which part of the guide explains each tab (#77); docs/guide/src holds the anchors
@@ -74,9 +75,6 @@ TAB_TIPS = {
     "Log": "What was done, step by step",
 }
 
-# text colours of the finding levels on each theme's page colour (each at least 4.5:1)
-LEVEL_TEXT = {"dark": {"critical": "#FDAFA7", "warning": "#E3C16F", "info": "#9DB6E0", "ok": "#7CC6B8"},
-              "light": {"critical": "#7C1B06", "warning": "#7A5A00", "info": "#1F4E79", "ok": "#185562"}}
 
 LEVEL_STYLE = {
     "critical": ("CRITICAL", "#b00020"),
@@ -120,18 +118,27 @@ class PlotTab(QWidget):
         lay = QVBoxLayout(card)
         lay.setContentsMargins(8, 6, 8, 8)
         top = QHBoxLayout()
-        top.addWidget(NavigationToolbar2QT(self.canvas, self))
+        self.toolbar = NavigationToolbar2QT(self.canvas, self)
+        for a in self.toolbar.actions():
+            if a.text() == "Save":              # File > Save current figure makes one fit for a journal
+                self.toolbar.removeAction(a)
+        top.addWidget(self.toolbar)
         if extra is not None:
             top.addWidget(extra)
         top.addStretch()
         lay.addLayout(top)
         lay.addWidget(self.canvas, 1)
 
+    def zoomed(self):
+        """Whether the axes have been zoomed or moved since the plot was drawn."""
+        return any(a.get_xlim() != x or a.get_ylim() != y for a, (x, y) in zip(self.fig.axes, self._drawn))
+
     def redraw(self):
         try:
             self.draw_fn(self.fig)
         except Exception as e:  # never let a plot crash the app
             plots._empty(self.fig, f"Plot error: {e}")
+        self._drawn = [(a.get_xlim(), a.get_ylim()) for a in self.fig.axes]
         self.canvas.draw_idle()
 
 
@@ -253,10 +260,16 @@ class MainWindow(QMainWindow):
         a.triggered.connect(self.edit_phases)
         e.addAction(a)
         v = self.menuBar().addMenu("&View")
-        self.act_theme = QAction("&Light theme", self, checkable=True)
-        self.act_theme.setChecked(self.theme == "light")
-        self.act_theme.toggled.connect(lambda on: self.apply_theme("light" if on else "dark"))
-        v.addAction(self.act_theme)
+        menu = v.addMenu("&Colour scheme")
+        group = QActionGroup(self)
+        self.act_themes = {}
+        for key, text in THEME_NAMES.items():
+            a = QAction(text, self, checkable=True)
+            a.setChecked(key == self.theme)
+            a.triggered.connect(lambda _=False, key=key: self.apply_theme(key))
+            group.addAction(a)
+            menu.addAction(a)
+            self.act_themes[key] = a
         self.act_resid = QAction("&Fit the residual axis to the data", self, checkable=True)
         self.act_resid.setToolTip("Residuals are shown as (obs − calc) / σ on a fixed ±5σ axis; tick to widen it "
                                   "to the largest residual")
@@ -562,8 +575,8 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(stylesheet(self.theme))
-        if hasattr(self, "act_theme") and self.act_theme.isChecked() != (self.theme == "light"):
-            self.act_theme.setChecked(self.theme == "light")
+        if hasattr(self, "act_themes"):
+            self.act_themes[self.theme].setChecked(True)
         if hasattr(self, "results_view"):
             self._update_cards()
             self._refresh_all()
@@ -1052,7 +1065,11 @@ class MainWindow(QMainWindow):
         d = QFileDialog.getExistingDirectory(self, "Choose a folder for the results", self._dir())
         if not d:
             return
-        paths = write_bundle(self.result, d)
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            paths = write_bundle(self.result, d, journal=self.journal())
+        finally:
+            QApplication.restoreOverrideCursor()
         self.log("Exported:\n  " + "\n  ".join(paths))
         QMessageBox.information(self, "Exported", f"{len(paths)} files written to\n{d}")
 
@@ -1061,14 +1078,61 @@ class MainWindow(QMainWindow):
         if not isinstance(w, PlotTab):
             QMessageBox.information(self, "Longstone", "Select a plot tab first.")
             return
+        view = self.current_view()
+        if not self.can_print(view):
+            QMessageBox.information(self, "Longstone", "There is nothing on this plot to save yet.")
+            return
+        from .figure_dialog import FigureDialog
+        d = FigureDialog(self.current_view(), self.journal(), self)
+        if d.exec() != QDialog.Accepted:
+            return
+        self.qs.setValue("journal", d.journal())
         base = os.path.splitext(self.pattern.name if self.pattern else "longstone")[0]
-        name = self.current_view().replace(" ", "_")
-        fp, _ = QFileDialog.getSaveFileName(self, "Save figure", os.path.join(self._dir(), f"{base}_{name}.png"),
-                                            "PNG (*.png);;PDF (*.pdf);;SVG (*.svg);;TIFF (*.tiff)")
+        ext = d.format()
+        fp, _ = QFileDialog.getSaveFileName(
+            self, "Save figure", os.path.join(self._dir(), f"{base}_{self.current_view().replace(' ', '_')}.{ext}"),
+            f"{FORMATS[ext]} (*.{ext})")
         if fp:
-            w.fig.savefig(fp, dpi=600, facecolor="white",
-                          metadata={"Software": f"Longstone {__version__}"} if fp.lower().endswith((".png", ".pdf", ".svg")) else None)
+            if os.path.splitext(fp)[1].lower().lstrip(".") not in (*FORMATS, "tif"):
+                fp = f"{fp}.{ext}"
+            try:
+                figures.save(self.printed_figure(view, d.journal(), d.width(), d.keep_zoom()), fp, base)
+            except OSError as e:
+                QMessageBox.warning(self, "Longstone", f"Could not save the figure. If it is open in another program, "
+                                                       f"close it there and try again.\n\n{e}")
+                return
             self.log(f"Saved figure: {fp}")
+
+    VIEW_FIGURES = {"Pattern": "pattern", "Comparison": "comparison", "Size by reflection": "sizes", "Monshi": "monshi",
+                    "Williamson-Hall": "wh", "Voigt W-H": "voigt_wh", "Halder-Wagner": "hw", "Instrument": "instrument",
+                    "Faults": "faults"}
+
+    def can_print(self, view):
+        if view == "Instrument" and self.result is None:
+            return self.profile is not None
+        if self.result is None:
+            return False
+        if view in ("Peak", "Gallery"):
+            return bool(self.result.peaks)
+        return bool(figures.FIGURES[self.VIEW_FIGURES[view]].available(self.result))
+
+    def journal(self):
+        """The publisher whose figure sizes are used, as last chosen in Save figure."""
+        j = str(self.qs.value("journal", figures.DEFAULT))
+        return j if j in figures.SPECS else figures.DEFAULT
+
+    def printed_figure(self, view, journal, width=None, keep_zoom=True):
+        """The view redrawn for the page, with the same axis ranges as on screen if asked."""
+        key = self.VIEW_FIGURES.get(view, view)
+        tab = self.plot_tabs[view]
+        def draw(f, _res):
+            tab.draw_fn(f)
+            if keep_zoom and tab.zoomed() and len(f.axes) == len(tab.fig.axes):
+                for a, b in zip(f.axes, tab.fig.axes):
+                    a.set_xlim(b.get_xlim())
+                    a.set_ylim(b.get_ylim())
+        # the pattern keeps the panels on show: residuals in σ below it, rather than the difference curve
+        return figures.build(key, self.result, journal, width, draw=draw, letters=view != "Gallery")
 
     # ------------------------------------------------------------------ guide (#77)
     def _build_guide(self):
