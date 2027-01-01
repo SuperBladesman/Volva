@@ -66,6 +66,12 @@ jobs:
         shell: pwsh
         run: ./windows/test_installer.ps1
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: picture of the window as it opens
+          path: window.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
         with:
           name: installer
           path: out/*.exe

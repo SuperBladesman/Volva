@@ -73,7 +73,7 @@ A fit whose *η* ends at 0 or 1 is flagged: its shape is not determined, and the
 
 ## Reading the residuals
 
-The *Pattern* and *Peak* tabs plot the fit's residuals as (obs − calc)/*σ*, the misfit at each point in units of its own counting noise. Because the noise grows with intensity, residuals in counts look large under strong peaks even when the fit is perfect; in units of *σ*, noise looks the same everywhere.
+The *Whole pattern* and *Peak* views, under the *Pattern* tab, plot the fit's residuals as (obs − calc)/*σ*, the misfit at each point in units of its own counting noise. Because the noise grows with intensity, residuals in counts look large under strong peaks even when the fit is perfect; in units of *σ*, noise looks the same everywhere.
 
 - For a good fit, the residuals scatter about zero and almost all lie between the dashed lines at ±3*σ*; with Gaussian noise about three points in a thousand fall outside them by chance.
 - A **systematic** pattern, such as a wave across a peak or a run of points on one side, means the model misses something: an unfitted shoulder, the wrong shape, or a background that cuts into a tail.
@@ -86,6 +86,6 @@ Exported pattern figures use the conventional difference curve, obs − calc in 
 
 ## In Longstone
 
-The *Peak* tab shows one reflection at a time: the data, the group's fit, the Kα<sub>1</sub> and Kα<sub>2</sub> components, the residuals and the numbers for that peak. Step through the peaks with ◀ ▶ or Alt+← and Alt+→. The *Gallery* tab shows every fit at once, which is the quickest way to spot a bad one. Untick a doubtful peak in the *Reflections* tab and the results update; your choice is kept when you press **Analyse** again.
+The *Pattern ▸ Peak* tab shows one reflection at a time: the data, the group's fit, the Kα<sub>1</sub> and Kα<sub>2</sub> components, the residuals and the numbers for that peak. Step through the peaks with ◀ ▶ or Alt+← and Alt+→. The *Pattern ▸ Gallery* tab shows every fit at once, which is the quickest way to spot a bad one. Untick a doubtful peak in the *Reflections* tab and the results update; your choice is kept when you press **Analyse** again.
 
 The log lists every fit with its FWHM, *η*, *R*<sup>2</sup> and the reason for any rejection.

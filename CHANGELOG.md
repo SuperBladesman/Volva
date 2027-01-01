@@ -24,6 +24,10 @@ Old code still works: `import volva` gives Longstone's own modules with a `Depre
 - The README has a photo of Longstone Edge, by Jonathan Clitheroe (CC BY-SA 2.0) (#104).
 - The Zenodo DOI of 4.3.2 is recorded in `longstone/citation.py`, `CITATION.cff` and the README (#94).
 - The app icon is redrawn in claret, white and sky blue, the colours the author's tools now share, with the smallest sizes drawn separately so that they stay legible (#98).
+- The fifteen tabs are now seven (#108): *Reflections*, *Results* (the one that opens), *Pattern*, *Methods*, *Faults*, *Instrument* and *Record*. *Pattern* holds the whole pattern, the single peak and the gallery; *Methods* opens on the comparison of all six methods, with each method's own plot beside it; *Record* holds the report and the log.
+
+### Fixed
+- The window opens maximised when the screen has no room for its usual size, as on a laptop scaled to 125 % (#108). The Analyse button was hidden below the edge of the screen. The steps on the left are never cut off at the side, and the scroll bars no longer have a hatched background.
 
 ## 4.3.2: 22nd December 2026
 

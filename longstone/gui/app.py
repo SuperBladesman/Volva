@@ -14,7 +14,7 @@ import traceback
 import warnings
 
 import numpy as np
-from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QFontDatabase, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
                                QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
@@ -149,11 +149,43 @@ def open_settings(org="UniversityOfSheffield", new="Longstone", old="Volva"):
     return qs
 
 
+class TabGroup(QTabWidget):
+    """Related views under one of the main tabs. It stays on the view last used."""
+
+    def __init__(self, tip):
+        super().__init__()
+        self.setObjectName("views")
+        self.tip = tip
+
+
+class RailScroll(QScrollArea):
+    """Scrolls the workflow steps up and down only: always as wide as the steps need, whatever font, display
+    scaling or theme changes that width, so nothing is cut off at the side."""
+
+    def __init__(self, content):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWidget(content)
+        content.installEventFilter(self)
+        self._fit()
+
+    def _fit(self):
+        bar = self.verticalScrollBar().sizeHint().width()
+        self.setMinimumWidth(self.widget().minimumSizeHint().width() + bar + 2)
+
+    def eventFilter(self, obj, event):
+        if obj is self.widget() and event.type() in (QEvent.LayoutRequest, QEvent.Show, QEvent.FontChange,
+                                                     QEvent.StyleChange, QEvent.Polish):
+            self._fit()
+        return super().eventFilter(obj, event)
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(f"Longstone {__version__}: crystallite size and strain")
-        self.resize(1500, 950)
+        self._fit_screen(1500, 950)
         self.qs = open_settings()
         self.pattern = None
         self.profile = None
@@ -177,6 +209,16 @@ class MainWindow(QMainWindow):
         self._refresh_all()
 
     # ------------------------------------------------------------------ UI
+    def _fit_screen(self, width, height):
+        """Open at this size if the screen has room for it, and maximised if not (a laptop, or a display scaled
+        to 125 % or more), so that the Analyse button is never below the edge."""
+        room = self.screen().availableGeometry().size()
+        if width > room.width() or height + 40 > room.height():         # 40 for the title bar
+            self.resize(min(width, int(0.9 * room.width())), min(height, int(0.85 * room.height())))
+            self.setWindowState(Qt.WindowMaximized)
+        else:
+            self.resize(width, height)
+
     def _build_menu(self):
         m = self.menuBar().addMenu("&File")
         for text, slot, key in [
@@ -289,9 +331,9 @@ class MainWindow(QMainWindow):
         for sp in (self.sp_tmin, self.sp_tmax):
             sp.valueChanged.connect(self._range_edited)
         rr.addWidget(self.chk_range)
-        rr.addWidget(self.sp_tmin)
+        rr.addWidget(self.sp_tmin, 1)
         rr.addWidget(QLabel("–"))
-        rr.addWidget(self.sp_tmax)
+        rr.addWidget(self.sp_tmax, 1)
         c.add(rr)
         lv.addWidget(c)
 
@@ -362,13 +404,13 @@ class MainWindow(QMainWindow):
         self.progress.setRange(0, 0)
         self.progress.setVisible(False)
 
+        # boxes side by side may be narrower than Qt suggests, which allows for more digits than they hold
+        for sp, w in ((self.sp_tmin, 84), (self.sp_tmax, 84), (self.sp_ka1, 104), (self.sp_ka2, 104), (self.sp_bg, 84)):
+            sp.setMinimumWidth(w)
         for cb in (self.cmb_standard, self.cmb_wl, self.cmb_size):
             cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
             cb.setMinimumContentsLength(14)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        scroll.setWidget(left)
+        self.rail_scroll = scroll = RailScroll(left)
         rail = QWidget()
         rail.setObjectName("page")
         rv = QVBoxLayout(rail)
@@ -384,7 +426,7 @@ class MainWindow(QMainWindow):
         self.rail, self.rail_content = rail, left
         split.addWidget(rail)
 
-        # ---------------- main area: title, verdict strip and the tabs (the reflections table is the second tab)
+        # ---------------- main area: title, verdict strip and the tabs
         top = QWidget()
         top.setObjectName("page")
         tv = QVBoxLayout(top)
@@ -395,11 +437,11 @@ class MainWindow(QMainWindow):
         self.strip.setObjectName("verdict")
         sh = QHBoxLayout(self.strip)
         self.strip_chip = QLabel("")
-        sh.addWidget(self.strip_chip)
+        sh.addWidget(self.strip_chip, 0, Qt.AlignVCenter)         # a label, however tall the headline beside it
         self.strip_text = label("", "headline")
         sh.addWidget(self.strip_text, 1)
         self.btn_open_results = b = QPushButton("Open results →")
-        b.clicked.connect(lambda: self.tabs.setCurrentWidget(self.results_view))
+        b.clicked.connect(lambda: self.show_view("Results"))
         sh.addWidget(b)
         tv.addWidget(self.strip)
         self.tabs = QTabWidget()
@@ -412,24 +454,33 @@ class MainWindow(QMainWindow):
         tv.addWidget(self.tabs, 1)
         split.addWidget(top)
         split.setStretchFactor(1, 1)
+        split.setChildrenCollapsible(False)
         self.main_split = split
-        split.setSizes([480, 1050])
+        split.setSizes([480, 1020])
 
         self.txt_result = QTextBrowser()
         self.results_view = ResultsView(self.txt_result)
-        self.tabs.addTab(self.results_view, "Results")
         self.refl_tab = QWidget()
         self.refl_tab.setObjectName("page")
-        self.tabs.addTab(self.refl_tab, "Reflections")
+        # every view by name; those that belong together share a main tab
+        self.views = {"Results": self.results_view, "Reflections": self.refl_tab}
         self.plot_tabs = {}
+        self.group_pattern = TabGroup("The fits against the data: the whole pattern, one peak at a time, or all at once")
+        self.group_methods = TabGroup("The six methods: side by side, then each with its own plot and assumptions")
+        self.group_record = TabGroup("The text report, and what was done step by step")
+        self.tabs.addTab(self.refl_tab, "Reflections")
+        self.tabs.addTab(self.results_view, "Results")
+        self.tabs.addTab(self.group_pattern, "Pattern")
+        self.tabs.addTab(self.group_methods, "Methods")
 
-        def add(name, fn, extra=None):
+        def add(name, fn, extra=None, group=self.tabs, text=""):
             t = PlotTab(fn, extra=extra)
-            self.plot_tabs[name] = t
-            self.tabs.addTab(t, name)
+            self.views[name] = self.plot_tabs[name] = t
+            group.addTab(t, text or name)
 
         add("Pattern", lambda fg: plots.plot_pattern(fg, self.result, **self._resid_args()) if self.result else
-            (plots.plot_raw(fg, self.pattern) if self.pattern else plots._empty(fg, "Open a pattern")))
+            (plots.plot_raw(fg, self.pattern) if self.pattern else plots._empty(fg, "Open a pattern")),
+            group=self.group_pattern, text="Whole pattern")
         nav = QWidget()
         nl = QHBoxLayout(nav)
         nl.setContentsMargins(0, 0, 0, 0)
@@ -444,27 +495,36 @@ class MainWindow(QMainWindow):
         self.lbl_peak = QLabel("")
         for w in (bp, self.lbl_peak, bn):
             nl.addWidget(w)
-        add("Peak", lambda fg: plots.plot_peak(fg, self.result, self.peak_index, **self._resid_args()), extra=nav)
-        add("Gallery", lambda fg: plots.plot_gallery(fg, self.result))
+        add("Peak", lambda fg: plots.plot_peak(fg, self.result, self.peak_index, **self._resid_args()), extra=nav,
+            group=self.group_pattern)
+        add("Gallery", lambda fg: plots.plot_gallery(fg, self.result), group=self.group_pattern)
         add("Faults", lambda fg: plots.plot_faults(fg, self.result))
         add("Instrument", lambda fg: plots.plot_instrument(fg, self.profile, self.result))
-        add("Size by reflection", lambda fg: plots.plot_sizes(fg, self.result))
-        add("Williamson-Hall", lambda fg: plots.plot_linear(fg, self.result, "wh"))
-        add("Voigt W-H", lambda fg: plots.plot_linear(fg, self.result, "voigt_wh"))
-        add("Halder-Wagner", lambda fg: plots.plot_linear(fg, self.result, "hw"))
-        add("Monshi", lambda fg: plots.plot_linear(fg, self.result, "monshi"))
-        add("Comparison", lambda fg: plots.plot_comparison(fg, self.result))
+        m = self.group_methods
+        add("Comparison", lambda fg: plots.plot_comparison(fg, self.result), group=m)
+        add("Size by reflection", lambda fg: plots.plot_sizes(fg, self.result), group=m)
+        add("Monshi", lambda fg: plots.plot_linear(fg, self.result, "monshi"), group=m, text="Monshi–Scherrer")
+        add("Williamson-Hall", lambda fg: plots.plot_linear(fg, self.result, "wh"), group=m, text="Williamson–Hall")
+        add("Voigt W-H", lambda fg: plots.plot_linear(fg, self.result, "voigt_wh"), group=m, text="Voigt W–H")
+        add("Halder-Wagner", lambda fg: plots.plot_linear(fg, self.result, "hw"), group=m, text="Halder–Wagner")
         mono = QFontDatabase.systemFont(QFontDatabase.FixedFont)
         self.txt_report = QPlainTextEdit(readOnly=True)
         self.txt_report.setFont(mono)
-        self.tabs.addTab(self.txt_report, "Report")
+        self.group_record.addTab(self.txt_report, "Report")
         self.txt_log = QPlainTextEdit(readOnly=True)
         self.txt_log.setFont(mono)
-        self.tabs.addTab(self.txt_log, "Log")
-        for i in range(self.tabs.count()):
-            self.tabs.setTabToolTip(i, TAB_TIPS.get(self.tabs.tabText(i), ""))
+        self.group_record.addTab(self.txt_log, "Log")
+        self.tabs.addTab(self.group_record, "Record")
+        self.views.update({"Report": self.txt_report, "Log": self.txt_log})
+        for name, w in self.views.items():
+            g = self._tabs_of(w)
+            g.setTabToolTip(g.indexOf(w), TAB_TIPS[name])
+        for g in (self.group_pattern, self.group_methods, self.group_record):
+            self.tabs.setTabToolTip(self.tabs.indexOf(g), g.tip)
+            g.currentChanged.connect(self._tab_changed)
+        self.tabs.setCurrentWidget(self.results_view)
         self.tabs.currentChanged.connect(self._tab_changed)
-        self.btn_open_results.setVisible(self.tabs.currentWidget() is not self.results_view)
+        self.btn_open_results.setVisible(self.current_view() != "Results")
 
         gl = QVBoxLayout(self.refl_tab)
         gl.setContentsMargins(4, 8, 4, 4)
@@ -502,13 +562,6 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.setStyleSheet(stylesheet(self.theme))
-        if hasattr(self, "rail"):
-            # the steps' width under this style sheet, plus the scroll bar and margins
-            w = self.rail_content.minimumSizeHint().width() + 40
-            self.rail.setMinimumWidth(w)
-            sizes = self.main_split.sizes()
-            if sizes and sizes[0] < w:
-                self.main_split.setSizes([w, max(sum(sizes) - w, 600)])
         if hasattr(self, "act_theme") and self.act_theme.isChecked() != (self.theme == "light"):
             self.act_theme.setChecked(self.theme == "light")
         if hasattr(self, "results_view"):
@@ -752,7 +805,7 @@ class MainWindow(QMainWindow):
                 self.log(v)
         self.log(f"Loaded {p.path}")
         self._refresh_all()
-        self.tabs.setCurrentWidget(self.plot_tabs["Pattern"])
+        self.show_view("Pattern")
 
     def _build_calibration_dialog(self):
         """New from standard: the standard, a note on the optics, and the standard's pattern."""
@@ -841,7 +894,7 @@ class MainWindow(QMainWindow):
             self.result = None
         self._show_profile()
         self._refresh_all()
-        self.tabs.setCurrentWidget(self.plot_tabs["Instrument"])
+        self.show_view("Instrument")
         msg = prof.summary()
         if prof.warnings:
             QMessageBox.warning(self, "Calibration warnings", msg)
@@ -945,7 +998,7 @@ class MainWindow(QMainWindow):
             self.log("⚠ " + w)
         self._fill_table()
         self._refresh_all()
-        self.tabs.setCurrentWidget(self.results_view)
+        self.show_view("Results")
         kept = len(res.settings.peak_choices)
         done = "Analysis finished" + (f", keeping {count(kept, 'choice')} made by hand in the Reflections table"
                                       if kept else "")
@@ -1004,12 +1057,12 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Exported", f"{len(paths)} files written to\n{d}")
 
     def save_figure(self):
-        w = self.tabs.currentWidget()
+        w = self.views[self.current_view()]
         if not isinstance(w, PlotTab):
             QMessageBox.information(self, "Longstone", "Select a plot tab first.")
             return
         base = os.path.splitext(self.pattern.name if self.pattern else "longstone")[0]
-        name = self.tabs.tabText(self.tabs.currentIndex()).replace(" ", "_")
+        name = self.current_view().replace(" ", "_")
         fp, _ = QFileDialog.getSaveFileName(self, "Save figure", os.path.join(self._dir(), f"{base}_{name}.png"),
                                             "PNG (*.png);;PDF (*.pdf);;SVG (*.svg);;TIFF (*.tiff)")
         if fp:
@@ -1037,7 +1090,7 @@ class MainWindow(QMainWindow):
         self.dock_guide.raise_()
 
     def explain_tab(self):
-        self.show_guide(TAB_HELP.get(self.tabs.tabText(self.tabs.currentIndex()).split(" (")[0], "contents"))
+        self.show_guide(TAB_HELP.get(self.current_view(), "contents"))
 
     def check_for_updates(self):
         from .updates import UpdateDialog
@@ -1162,7 +1215,7 @@ class MainWindow(QMainWindow):
     def _table_dbl(self, row, col):
         if col != 2:
             self.peak_index = row
-            self.tabs.setCurrentWidget(self.plot_tabs["Peak"])
+            self.show_view("Peak")
             self._refresh_all()
 
     def _set_all(self, on):
@@ -1215,8 +1268,8 @@ class MainWindow(QMainWindow):
                 self._syncing = True
                 self.table.setCurrentCell(self.peak_index, max(self.table.currentColumn(), 0))
                 self._syncing = False
-            if show and self.tabs.currentWidget() is not self.plot_tabs["Peak"]:
-                self.tabs.setCurrentWidget(self.plot_tabs["Peak"])
+            if show and self.current_view() != "Peak":
+                self.show_view("Peak")
             self._redraw_current()
 
     def _table_current(self, row, *_):
@@ -1225,7 +1278,7 @@ class MainWindow(QMainWindow):
             return
         if row != self.peak_index:
             self.peak_index = row
-            if self.tabs.currentWidget() is self.plot_tabs["Peak"]:
+            if self.current_view() == "Peak":
                 self._redraw_current()
 
     def _resid_axis_changed(self, on):
@@ -1236,12 +1289,31 @@ class MainWindow(QMainWindow):
         on = self.act_resid.isChecked()
         return dict(fit_axis=on, hint="" if on else "View ▸ Fit the residual axis to the data")
 
+    def _tabs_of(self, widget):
+        """The row of tabs a view is in: the main one, or a group's."""
+        return next((g for g in (self.group_pattern, self.group_methods, self.group_record) if g.indexOf(widget) >= 0),
+                    self.tabs)
+
+    def current_view(self):
+        """The name of the view on show, whichever row of tabs it is in."""
+        w = self.tabs.currentWidget()
+        if isinstance(w, TabGroup):
+            w = w.currentWidget()
+        return next(name for name, x in self.views.items() if x is w)
+
+    def show_view(self, name):
+        w = self.views[name]
+        g = self._tabs_of(w)
+        g.setCurrentWidget(w)
+        if g is not self.tabs:
+            self.tabs.setCurrentWidget(g)
+
     def _tab_changed(self, _):
-        self.btn_open_results.setVisible(self.tabs.currentWidget() is not self.results_view)
+        self.btn_open_results.setVisible(self.current_view() != "Results")
         self._redraw_current()
 
     def _redraw_current(self):
-        w = self.tabs.currentWidget()
+        w = self.views[self.current_view()]
         if isinstance(w, PlotTab):
             w.redraw()
         if self.result and self.result.peaks:
@@ -1280,7 +1352,7 @@ class MainWindow(QMainWindow):
                 "<li><b>Open</b> the sample pattern (.xy, .xye, .csv, .txt, .xrdml or powder CIF).</li>"
                 "<li>Optionally, add the phase's CIF under <b>Phases</b>, to label hkl and, for a layered structure, "
                 "analyse stacking faults.</li>"
-                "<li>Press <b>Analyse</b>. Check the Pattern and Peak tabs; untick doubtful peaks in the "
+                "<li>Press <b>Analyse</b>. Check the fits under <b>Pattern</b>; untick doubtful peaks in the "
                 "Reflections tab.</li>"
                 "<li>Read the verdict above the tabs and the <b>Results</b> tab: it compares the methods and says "
                 "which assumptions hold.</li>"

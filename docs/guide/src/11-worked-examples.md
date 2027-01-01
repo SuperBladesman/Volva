@@ -46,7 +46,7 @@ This time the verdict is "{{ss.verdict}}", and the headline reads: *{{ss.headlin
 
 ![The strained CeO2 pattern with its fit and residuals](fig/ex_pattern.png)
 
-*The* Pattern *tab: data, background, the fitted profile, the peaks used, and the residuals in units of the counting noise.*
+*The* Pattern ▸ Whole pattern *tab: data, background, the fitted profile, the peaks used, and the residuals in units of the counting noise.*
 
 Work through the evidence for strain:
 
@@ -56,7 +56,7 @@ Work through the evidence for strain:
 
 So the Scherrer sizes are lower bounds, and the headline moves to Voigt Williamson–Hall: {{ss.voigt_wh.size}} nm and {{ss.voigt_wh.strain}}, against the *L*<sub>vol</sub> ≈ 34 nm and *e* ≈ 0.106 % the pattern was made with. Halder–Wagner agrees on the size ({{ss.hw.size}} nm) and gives a somewhat higher strain ({{ss.hw.strain}}); plain Williamson–Hall, which adds the breadths, gives a larger size and a smaller strain ({{ss.wh.size}} nm, {{ss.wh.strain}}), as [chapter 7](07-methods.md) explains.
 
-Now look at one peak. Open the *Peak* tab and step to the 311 reflection at {{pk.tt}}°.
+Now look at one peak. Open the *Pattern ▸ Peak* tab and step to the 311 reflection at {{pk.tt}}°.
 
 ![The 311 reflection of the strained example](fig/ex_peak.png)
 
@@ -78,7 +78,7 @@ The verdict is "{{p3.verdict}}", and the headline reads: *{{p3.headline}}*
 
 ![The layered example's pattern](fig/ex_p3_pattern.png)
 
-*The* Pattern *tab for the layered example.*
+*The* Pattern ▸ Whole pattern *tab for the layered example.*
 
 The *Faults* tab shows why. The affected lines lie on a line through the origin of the fault plot; the 00l and hk0 lines lie near zero. This example sits just below the detection floor for ABC stacking ([chapter 10](10-stacking-faults.md)), so its verdict also rests on the control line 116 agreeing with the size model.
 

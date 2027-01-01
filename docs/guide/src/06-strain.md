@@ -50,4 +50,4 @@ An error in the instrument's Gaussian width grows with tan *θ*, exactly as stra
 
 ## In Longstone
 
-The strain is in the headline whenever it is resolved, and every method's strain, or its upper limit, is in the method table on the *Results* tab. The *Size by reflection* tab plots the single-line strains of each reflection against 2*θ*: if strain is isotropic they scatter about one value.
+The strain is in the headline whenever it is resolved, and every method's strain, or its upper limit, is in the method table on the *Results* tab. The *Methods ▸ Size by reflection* tab plots the single-line strains of each reflection against 2*θ*: if strain is isotropic they scatter about one value.

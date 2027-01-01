@@ -50,13 +50,13 @@ The safe habit is to report which breadth and which *K* you used, and what the n
 
 ## Size from one reflection
 
-The Scherrer equation applied to each reflection on its own gives a size per reflection: the *Size by reflection* tab plots them against 2*θ*. If all the broadening is from size, these sizes scatter about one value (or several, by direction, if the crystallites are not equiaxed). If there is also strain, they fall steadily with angle, because strain broadening grows with tan *θ* while size broadening does not. Each per-reflection Scherrer size is then a *lower bound* on the column length, and a size–strain method is needed ([chapter 7](07-methods.md)).
+The Scherrer equation applied to each reflection on its own gives a size per reflection: the *Methods ▸ Size by reflection* tab plots them against 2*θ*. If all the broadening is from size, these sizes scatter about one value (or several, by direction, if the crystallites are not equiaxed). If there is also strain, they fall steadily with angle, because strain broadening grows with tan *θ* while size broadening does not. Each per-reflection Scherrer size is then a *lower bound* on the column length, and a size–strain method is needed ([chapter 7](07-methods.md)).
 
 <a id="tab-sizes"></a>
 
 ![Sizes and strains by reflection for the strained CeO2 example](../../longstone/guide/fig/ex_sizes.png)
 
-*The* Size by reflection *tab for the bundled strained CeO<sub>2</sub> example. The Scherrer sizes fall from 31.9 nm at 28.5° to 22.9 nm at 117.3°: the signature of strain. The single-line sizes, which take only the Lorentzian part of each breadth, stay level.*
+*The* Methods ▸ Size by reflection *tab for the bundled strained CeO<sub>2</sub> example. The Scherrer sizes fall from 31.9 nm at 28.5° to 22.9 nm at 117.3°: the signature of strain. The single-line sizes, which take only the Lorentzian part of each breadth, stay level.*
 
 ## How well does it work?
 
@@ -64,4 +64,4 @@ On NIST's own certification data for SRM 1979 (ZnO, measured at the APS 11-BM be
 
 ## In Longstone
 
-The *Size reported as* setting, in step 4, chooses *L*<sub>vol</sub> (*K* = 1), the sphere diameter (*K* = 4/3) or a custom *K*. Changing it rescales every size at once without refitting. Hover over the *Size by reflection* tab for what it assumes.
+The *Size reported as* setting, in step 4, chooses *L*<sub>vol</sub> (*K* = 1), the sphere diameter (*K* = 4/3) or a custom *K*. Changing it rescales every size at once without refitting. Hover over the *Methods ▸ Size by reflection* tab for what it assumes.

@@ -53,16 +53,29 @@ assert w.result.interpretation.verdict and w.result.interpretation.verdict in w.
 assert w.result.interpretation.headline not in w.txt_result.toPlainText(), "the headline is repeated in the details"
 assert not w.btn_open_results.isVisible(), "'Open results' shown on the Results tab"
 assert all(w.tabs.tabToolTip(i) for i in range(w.tabs.count())), "a tab has no tooltip"
-assert "Assumes" in w.tabs.tabToolTip([w.tabs.tabText(i) for i in range(w.tabs.count())].index("Voigt W-H"))
+assert [w.tabs.tabText(i).split(" (")[0] for i in range(w.tabs.count())] == [
+    "Reflections", "Results", "Pattern", "Methods", "Faults", "Instrument", "Record"]
+assert w.current_view() == "Results", "Results is not the tab shown"
+for name, view in w.views.items():
+    g = w._tabs_of(view)
+    assert g.tabToolTip(g.indexOf(view)), f"{name} has no tooltip"
+    w.show_view(name); app.processEvents()
+    assert w.current_view() == name and view.isVisible(), f"{name} cannot be shown"
+    if name in w.plot_tabs:
+        assert w.plot_tabs[name].fig.axes, f"{name} was not drawn when opened"
+assert "Assumes" in w.group_methods.tabToolTip(w.group_methods.indexOf(w.views["Voigt W-H"]))
+assert w.group_methods.tabText(0) == "Comparison"
+w.show_view("Monshi"); w.show_view("Results"); w.tabs.setCurrentWidget(w.group_methods); app.processEvents()
+assert w.current_view() == "Monshi", "a group did not stay on the view last used"
 w.peak_index = 0
 w._step_peak(1, show=True)
-assert w.peak_index == 1 and w.tabs.currentWidget() is w.plot_tabs["Peak"] and w.table.currentRow() == 1
+assert w.peak_index == 1 and w.current_view() == "Peak" and w.table.currentRow() == 1
 w.table.setCurrentCell(3, 1); app.processEvents()
 assert w.peak_index == 3, "moving through the table did not move the Peak tab"
 for ax in w.plot_tabs["Pattern"].fig.axes:
     assert "(" not in ax.get_xlabel() or "/" in ax.get_xlabel(), ax.get_xlabel()
 # residuals in σ on a fixed ±5σ axis, widened on request (#74)
-w.tabs.setCurrentWidget(w.plot_tabs["Pattern"]); app.processEvents()
+w.show_view("Pattern"); app.processEvents()
 ylims = [ax.get_ylim() for ax in w.plot_tabs["Pattern"].fig.axes if "σ" in ax.get_ylabel()]
 assert ylims and abs(ylims[0][1] - 5.0) < 1e-9 and abs(ylims[0][0] + 5.0) < 1e-9, f"residual axis {ylims}"
 was = w.act_resid.isChecked()
@@ -78,11 +91,11 @@ if out:
     w._prepare_new_profile()
     w.dlg_cal.resize(560, 260); w.dlg_cal.show(); app.processEvents()
     w.dlg_cal.grab().save(os.path.join(out, "new_profile_dialog.png")); w.dlg_cal.hide()
-for i in range(w.tabs.count()):
-    w.tabs.setCurrentIndex(i); app.processEvents()
+for i, name in enumerate(w.views):
+    w.show_view(name); app.processEvents()
     if out:
         os.makedirs(out, exist_ok=True)
-        w.grab().save(os.path.join(out, f"tab_{i:02d}_{w.tabs.tabText(i).replace(' ', '_')}.png"))
+        w.grab().save(os.path.join(out, f"tab_{i:02d}_{name.replace(' ', '_')}.png"))
 w.cmb_size.setCurrentText("Sphere diameter (K = 4/3)"); w._rerun()
 print("sphere:", w.result.interpretation.headline)
 w.cmb_size.setCurrentIndex(0)
@@ -179,9 +192,9 @@ w.lbl_title.setText(long); w.lbl_sample.setText(soft(long)); app.processEvents()
 assert w.minimumSizeHint().width() < 2000, f"window minimum width {w.minimumSizeHint().width()}"
 if out:
     for name in ("Results", "Faults", "Pattern"):
-        w.tabs.setCurrentIndex([w.tabs.tabText(i) for i in range(w.tabs.count())].index(name)); app.processEvents()
+        w.show_view(name); app.processEvents()
         w.grab().save(os.path.join(out, f"stacking_{name}.png"))
-    w.tabs.setCurrentWidget(w.refl_tab); app.processEvents()
+    w.show_view("Reflections"); app.processEvents()
     w.grab().save(os.path.join(out, "stacking_Reflections.png"))
 # the guide: every tab has a section, F1 opens it beside the results (#77)
 from longstone.gui.app import TAB_HELP
@@ -189,8 +202,8 @@ w.show_guide("contents")
 assert w.dock_guide.isVisible() and w.guide.available(), "the guide did not open"
 missing = [t for t in TAB_HELP.values() if t not in w.guide.anchors]
 assert not missing, f"tabs with no section in the guide: {missing}"
-assert all(w.tabs.tabText(i).split(" (")[0] in TAB_HELP for i in range(w.tabs.count())), "a tab has no guide entry"
-w.tabs.setCurrentWidget(w.plot_tabs["Williamson-Hall"]); app.processEvents()
+assert set(w.views) == set(TAB_HELP), "a view has no guide entry"
+w.show_view("Williamson-Hall"); app.processEvents()
 w.explain_tab(); app.processEvents()
 assert w.guide.source_anchor() == "tab-wh" and w.guide.view.source().fileName() == w.guide.anchors["tab-wh"]
 assert "Williamson" in w.guide.view.toPlainText()

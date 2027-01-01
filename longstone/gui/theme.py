@@ -113,6 +113,11 @@ QTabWidget::pane {{ border: none; border-top: 1px solid {t['divider']}; }}
 QTabBar::tab {{ background: transparent; color: {t['label']}; padding: 8px 14px; border: none; }}
 QTabBar::tab:selected {{ color: {t['text']}; font-weight: 600; border-bottom: 2px solid {t['accent']}; }}
 QTabBar::tab:hover {{ color: {t['text']}; }}
+QTabWidget#views::pane {{ border: none; }}
+QTabWidget#views::tab-bar {{ left: 2px; }}
+QTabWidget#views QTabBar::tab {{ padding: 5px 12px; margin: 8px 4px 2px 0; border: 1px solid {t['divider']};
+    border-radius: 8px; }}
+QTabWidget#views QTabBar::tab:selected {{ background: {t['selection']}; border: 1px solid {t['rule']}; }}
 QTableWidget, QListWidget {{ background: {t['page']}; color: {t['body']}; gridline-color: {t['divider']};
     border: 1px solid {t['divider']}; border-radius: 8px; selection-background-color: {t['selection']};
     selection-color: {t['text']}; alternate-background-color: {t['band']}; }}
@@ -126,6 +131,7 @@ QScrollBar::handle:vertical {{ background: {t['rule']}; border-radius: 5px; min-
 QScrollBar:horizontal {{ background: {t['page']}; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: {t['rule']}; border-radius: 5px; min-width: 24px; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QSplitter::handle {{ background: {t['divider']}; }}
 QProgressBar {{ border: 1px solid {t['rule']}; border-radius: 6px; background: {t['page']}; height: 8px; }}
 QProgressBar::chunk {{ background: {t['accent']}; }}

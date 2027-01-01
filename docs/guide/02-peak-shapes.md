@@ -106,4 +106,4 @@ At low angle, axial divergence of the beam gives peaks a tail on their low-angle
 
 ## In Longstone
 
-Each peak is fitted as a split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair on a local straight-line background; overlapping peaks are fitted together. The fit gives *H*, *η* and their covariance; TCH turns them into *G* and *L*; Langford's formula turns those into an integral breadth. The *Peak* tab shows each fit with its Kα<sub>1</sub> and Kα<sub>2</sub> components, and the *Reflections* tab lists every FWHM and *η*.
+Each peak is fitted as a split pseudo-Voigt Kα<sub>1</sub> and Kα<sub>2</sub> pair on a local straight-line background; overlapping peaks are fitted together. The fit gives *H*, *η* and their covariance; TCH turns them into *G* and *L*; Langford's formula turns those into an integral breadth. The *Pattern ▸ Peak* tab shows each fit with its Kα<sub>1</sub> and Kα<sub>2</sub> components, and the *Reflections* tab lists every FWHM and *η*.

@@ -135,11 +135,11 @@ The methods are not six attempts at one answer: each tests something. Longstone'
 - **Is there strain?** Longstone asks whether the size–strain methods find a strain that is significant and material ([chapter 6](06-strain.md)), and whether the Scherrer sizes fall with angle. If they do, the Scherrer sizes are lower bounds and the headline moves to a size–strain method.
 - **Is the size the same in every direction?** If the per-reflection sizes scatter by more than their uncertainties (a χ² test at *p* < 0.01, with a coefficient of variation above 20 %), one size does not describe the sample, and Longstone reports the range instead. If a single reflection causes the spread, Longstone names it.
 - **Is the profile shape determined?** If *η* sits at 0 or 1 for most reflections, the Lorentzian–Gaussian split is not determined, and the two methods that depend on it are left out of the decision.
-- **Do the methods agree?** The *Comparison* tab plots every method's size and strain with their uncertainties.
+- **Do the methods agree?** The *Methods ▸ Comparison* tab plots every method's size and strain with their uncertainties.
 
 ![Comparison of the six methods for the strained CeO2 example](../../longstone/guide/fig/ex_comparison.png)
 
-*The* Comparison *tab for the strained example: each method's size and strain with its uncertainty.*
+*The* Methods ▸ Comparison *tab for the strained example: each method's size and strain with its uncertainty.*
 
 On the strained example the verdict is "Size and strain resolved", and the headline reads: *L_vol = 33.1 ± 1.3 nm, strain e = 0.110 ± 0.003 % (Voigt Williamson-Hall, 13 reflections). Halder-Wagner: 34.0 nm, 0.123 %. Across methods: 26.1–39.0 nm. Instrument-calibration systematic: ± 0.3 nm, ± 0.00033 % strain.*
 

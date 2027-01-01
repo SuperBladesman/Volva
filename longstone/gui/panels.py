@@ -753,7 +753,8 @@ class ResultsView(QWidget):
         dl = QVBoxLayout(dcard)
         self.details_title = label("Getting started", "h2")
         dl.addWidget(self.details_title)
-        details.setMinimumHeight(640)
+        self.details = details
+        details.setMinimumHeight(200)
         dl.addWidget(details)
         self.v.addWidget(dcard)
 
@@ -784,9 +785,11 @@ class ResultsView(QWidget):
         self._clear_tiles()
         if res is None or res.interpretation is None:
             self.details_title.setText("Getting started")
+            self.details.setMinimumHeight(200)
             for w in (self.plot_card, self.tests_card, self.fam_card):
                 w.setVisible(False)
             return
+        self.details.setMinimumHeight(640)
         self.details_title.setText("Details: findings, the six methods and the Methods text")
         # the verdict and headline sit in the strip above the tabs; this page starts with the numbers
         it = res.interpretation

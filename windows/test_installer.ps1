@@ -46,6 +46,12 @@ Write-Host '--- start it as a user would, and try to install over it while it is
 Start-Process $desktop
 $p = WaitForWindow 90
 Check ($null -ne $p) 'the window opened from the desktop shortcut'
+Start-Sleep 3
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+[System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+$picture.Save("$PWD\window.png")
 Check ((RunSetup @()) -ne 0) 'the installer refuses while Longstone is open'
 Check (-not $p.HasExited) 'and leaves it open'
 CloseLongstone $p

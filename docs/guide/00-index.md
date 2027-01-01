@@ -6,7 +6,7 @@
 
 Longstone measures crystallite size and microstrain from the breadths of powder diffraction peaks. This guide explains how: where peak breadth comes from, how a peak is measured, how the instrument's share is removed, and how six methods turn what is left into a size and a strain. It is written for final-year undergraduates and MSc students who know Bragg's law and a little statistics. Boxes marked **Derivation** take the mathematics further for anyone who wants it; you can skip them on a first read.
 
-Each chapter ends with what Longstone does in practice, and the worked examples use the patterns that come with Longstone, so you can open the same files and get the same numbers. In the application, **F1** or the **?** beside the tabs opens the part of this guide that explains the tab you are on, beside your results; *Help ▸ Longstone guide* opens these contents.
+Each chapter ends with what Longstone does in practice, and the worked examples use the patterns that come with Longstone, so you can open the same files and get the same numbers. In the application, **F1** or the **?** beside the tabs opens the part of this guide that explains the tab you are on, beside your results; *Help ▸ Longstone guide* opens these contents. Some tabs hold several views: *Pattern ▸ Peak* means the *Peak* view under the *Pattern* tab.
 
 ## Contents
 
